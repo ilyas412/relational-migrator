@@ -146,7 +146,8 @@ export async function getCatalog(connectionId: string, refresh = false): Promise
       state = await load()
     }
   }
-  return { tables: overlayCatalog(listing, state.cached), refreshedAt: state.refreshedAt }
+  // the listing was just read from the source, so that is when this catalog was read
+  return { tables: overlayCatalog(listing, state.cached), refreshedAt: new Date().toISOString() }
 }
 
 /** Shared schema repository: introspects once, reused by every pipeline/job. */

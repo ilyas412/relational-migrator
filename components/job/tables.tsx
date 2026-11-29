@@ -28,8 +28,12 @@ const PHASE_VARIANT: Record<
   failed: "danger",
 }
 
+// Once a job has ended, no table is following changes any more: "streaming" there means CDC ran until the end.
+const ENDED = new Set(["completed", "cancelled", "failed"])
+
 export function JobTables({ detail }: { detail: JobDetail }) {
   const { tables, metrics } = detail
+  const ended = ENDED.has(detail.job.status)
   if (!tables.length)
     return (
       <EmptyState
@@ -84,9 +88,13 @@ export function JobTables({ detail }: { detail: JobDetail }) {
                 )}
               </td>
               <td>
-                <Badge variant={PHASE_VARIANT[t.phase] ?? "neutral"}>
-                  {PHASE_LABEL[t.phase] ?? t.phase}
-                </Badge>
+                {ended && t.phase === "streaming" ? (
+                  <Badge variant="sage">CDC selesai</Badge>
+                ) : (
+                  <Badge variant={PHASE_VARIANT[t.phase] ?? "neutral"}>
+                    {PHASE_LABEL[t.phase] ?? t.phase}
+                  </Badge>
+                )}
               </td>
               <td>
                 <div className="flex items-center gap-2">
