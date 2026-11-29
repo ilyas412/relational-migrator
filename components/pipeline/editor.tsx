@@ -158,10 +158,24 @@ export function PipelineEditor({
   const { data: conns } = useSWR<{ connections: Connection[] }>(
     "/api/connections"
   )
+  // Schemas of the pipeline's own tables only (reading a whole MongoDB database is slow and loads a shared source).
+  const pipelineSources = draft.definition.tables.map((t) => t.source)
   const { data: schemaData, error: schemaError } = useSWR<{
     tables: TableSchema[]
     refreshedAt: string
-  }>(`/api/connections/${draft.sourceConnectionId}/schema`, {
+  }>(
+    `/api/connections/${draft.sourceConnectionId}/schema${
+      pipelineSources.length
+        ? `?tables=${encodeURIComponent(pipelineSources.join(","))}`
+        : ""
+    }`,
+    { revalidateOnFocus: false, keepPreviousData: true }
+  )
+  // The full list of source tables is only needed when adding tables
+  const { data: catalog, error: catalogError } = useSWR<{
+    tables: TableSchema[]
+    refreshedAt: string
+  }>(addOpen ? `/api/connections/${draft.sourceConnectionId}/schema` : null, {
     revalidateOnFocus: false,
   })
   const { data: versions } = useSWR<{
@@ -968,14 +982,22 @@ export function PipelineEditor({
           </>
         }
       >
-        <TablePicker
-          tables={schema}
-          sourceType={source.type}
-          selected={addKeys}
-          onChange={setAddKeys}
-          disabledKeys={tables.map((t) => t.source)}
-          className="h-[55vh]"
-        />
+        {catalogError ? (
+          <Alert tone="danger" title="Daftar tabel tidak bisa dibaca">
+            {catalogError.message}
+          </Alert>
+        ) : catalog ? (
+          <TablePicker
+            tables={catalog.tables}
+            sourceType={source.type}
+            selected={addKeys}
+            onChange={setAddKeys}
+            disabledKeys={tables.map((t) => t.source)}
+            className="h-[55vh]"
+          />
+        ) : (
+          <Skeleton className="h-[55vh]" />
+        )}
       </Dialog>
 
       <Dialog

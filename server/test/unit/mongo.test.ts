@@ -8,6 +8,7 @@ import type { TableSchema } from "../../src/core/canonical.js"
 import type { PipelineDefinition, TableMapping } from "../../src/core/definition.js"
 import { typeMapperFor } from "../../src/pipelines/service.js"
 import { MongoConnector, mongoUri } from "../../src/connectors/mongodb/connector.js"
+import { overlayCatalog } from "../../src/connections/repo.js"
 
 const metrics: StageMetrics = { stage: () => ({ in: 0, out: 0, dropped: 0, errors: 0, ms: 0 }) }
 
@@ -349,6 +350,62 @@ describe("MongoDB → relational", () => {
     await conn.introspect({ tables: ["shop.orders", "other.x", "shop.items"] })
     await conn.introspect()
     expect(seen).toEqual([{ type: "collection", name: { $in: ["orders", "items"] } }, { type: "collection" }])
+  })
+
+  it("lists collections cheaply: names and estimated sizes only, no sampling or index reads", async () => {
+    const conn = new MongoConnector({ type: "mongodb", host: "h", port: 27017, database: "shop", username: "u", password: "p", options: {} })
+    const calls: string[] = []
+    ;(conn as any).db = async () => ({
+      listCollections: (filter: unknown) => {
+        calls.push(`list ${JSON.stringify(filter)}`)
+        return { toArray: async () => [{ name: "orders" }, { name: "system.views" }, { name: "items" }, { name: "broken" }] }
+      },
+      collection: (name: string) => ({
+        // the real client returns Int32/Long wrappers (promoteValues: false)
+        estimatedDocumentCount: async () => {
+          if (name === "broken") throw new Error("not authorized")
+          return { valueOf: () => (name === "orders" ? 250_000 : 12) }
+        },
+        aggregate: () => {
+          throw new Error("must not sample documents")
+        },
+        indexes: () => {
+          throw new Error("must not read indexes")
+        },
+      }),
+    })
+    const list = await conn.listTables()
+    expect(calls).toEqual(['list {"type":"collection"}'])
+    expect(list.map((t) => [t.key, t.estimatedRows])).toEqual([
+      ["shop.broken", 0],
+      ["shop.items", 12],
+      ["shop.orders", 250_000],
+    ])
+    expect(list.every((t) => t.light === true && t.columns.length === 0 && t.primaryKey[0] === "_id" && t.kind === "collection")).toBe(true)
+  })
+
+  it("catalog: a listing keeps full schemas for tables read before, with fresh sizes", () => {
+    const light = (name: string, rows: number): TableSchema => ({
+      key: `shop.${name}`,
+      namespace: "shop",
+      name,
+      kind: "collection",
+      columns: [],
+      primaryKey: ["_id"],
+      uniqueKeys: [],
+      estimatedRows: rows,
+      light: true,
+    })
+    const full: TableSchema = { ...light("orders", 100), light: undefined, columns: [{ name: "total", sourceType: "double", type: "float64", nullable: true }] }
+    const stale: TableSchema = { ...light("gone", 5), light: undefined, columns: [{ name: "x", sourceType: "int", type: "int32", nullable: true }] }
+    const out = overlayCatalog([light("items", 3), light("orders", 250)], [full, stale, light("items", 1)])
+    expect(out.map((t) => t.key)).toEqual(["shop.items", "shop.orders"]) // dropped collections disappear
+    expect(out[0].light).toBe(true) // never read: stays a listing entry
+    expect(out[1].light).toBeUndefined() // read before: columns are kept
+    expect(out[1].columns.map((c) => c.name)).toEqual(["total"])
+    expect(out[1].estimatedRows).toBe(250) // sizes come from the fresh listing
+    // a light cache entry never hides the listing
+    expect(overlayCatalog([light("items", 3)], [light("items", 99)])[0].estimatedRows).toBe(3)
   })
 
   it("builds connection URIs", () => {

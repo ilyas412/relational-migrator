@@ -6,7 +6,7 @@ import { badRequest, conflict, HttpError } from "../http/errors.js"
 import { audit } from "../audit.js"
 import { DEFAULT_PORTS, withConnector } from "../connectors/registry.js"
 import type { ConnectionConfig } from "../connectors/types.js"
-import { encryptPassword, getConnection, getConnectionConfig, getSchema, getSchemaFor, publicConnection, toConfig } from "./repo.js"
+import { encryptPassword, getCatalog, getConnection, getConnectionConfig, getSchemaFor, publicConnection, toConfig } from "./repo.js"
 import { toDisplay } from "../core/serde.js"
 
 const optionsSchema = z
@@ -210,7 +210,7 @@ export async function connectionRoutes(app: FastifyInstance) {
       // ?tables=a.b,c.d: read/refresh only those tables (a full read of a large MongoDB database can take long)
       const only = q.tables?.split(",").map((t) => t.trim()).filter(Boolean)
       if (only?.length) return await getSchemaFor(id, only, q.refresh === "1")
-      return await getSchema(id, q.refresh === "1")
+      return await getCatalog(id, q.refresh === "1")
     } catch (err) {
       if (err instanceof HttpError) throw err
       throw badRequest(`Gagal membaca skema: ${friendlyDbError(err)}`)

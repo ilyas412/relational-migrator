@@ -113,6 +113,42 @@ export async function getSchemaFor(connectionId: string, tables: string[], refre
   return { tables: fresh.rows[0].schema as TableSchema[], refreshedAt: fresh.rows[0].refreshed_at }
 }
 
+/** Listing entries, with the full schema (columns, keys) wherever one has been read before. Listing sizes win. */
+export function overlayCatalog(listing: TableSchema[], cached: TableSchema[]): TableSchema[] {
+  const detailed = new Map(cached.filter((t) => !t.light).map((t) => [t.key, t]))
+  return listing.map((t) => {
+    const d = detailed.get(t.key)
+    return d ? { ...d, estimatedRows: t.estimatedRows } : t
+  })
+}
+
+/**
+ * What the table picker and schema browser show. For sources where reading a schema is expensive (MongoDB) this is a
+ * cheap listing of names and sizes, with full schemas only for tables read before (by a pipeline or a job); the schema
+ * of any other table is read on demand with getSchemaFor. Other sources read and cache everything (it is cheap).
+ */
+export async function getCatalog(connectionId: string, refresh = false): Promise<CachedSchema> {
+  const cfg = await getConnectionConfig(connectionId)
+  const listing = await withConnector(cfg, async (c) => (c.listTables ? await c.listTables() : null))
+  if (!listing) return getSchema(connectionId, refresh)
+  const load = async () => {
+    const { rows } = await pool.query("SELECT schema, refreshed_at FROM schema_cache WHERE connection_id = $1", [connectionId])
+    return { cached: (rows[0]?.schema as TableSchema[] | undefined) ?? [], refreshedAt: (rows[0]?.refreshed_at as string | undefined) ?? new Date().toISOString() }
+  }
+  let state = await load()
+  if (refresh) {
+    // refresh only what was read before (the tables pipelines and jobs use), never the whole database
+    const live = new Set(listing.map((t) => t.key))
+    const keys = state.cached.filter((t) => !t.light && live.has(t.key)).map((t) => t.key)
+    if (keys.length) {
+      const read = await withConnector(cfg, (c) => c.introspect({ tables: keys }))
+      await mergeSchemaCache(connectionId, read)
+      state = await load()
+    }
+  }
+  return { tables: overlayCatalog(listing, state.cached), refreshedAt: state.refreshedAt }
+}
+
 /** Shared schema repository: introspects once, reused by every pipeline/job. */
 export async function getSchema(connectionId: string, refresh = false): Promise<CachedSchema> {
   if (!refresh) {

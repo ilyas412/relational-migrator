@@ -108,7 +108,20 @@ export default function ConnectionDetailPage() {
     t.key.toLowerCase().includes(query.trim().toLowerCase())
   )
   const currentKey = selected ?? tables[0]?.key ?? null
-  const table = tables.find((t) => t.key === currentKey) ?? null
+  const listed = tables.find((t) => t.key === currentKey) ?? null
+  // MongoDB lists collections without reading columns; the columns of the open collection are read on demand
+  const { data: detail, error: detailError } = useSWR<{
+    tables: TableSchema[]
+  }>(
+    listed?.light
+      ? `/api/connections/${id}/schema?tables=${encodeURIComponent(listed.key)}`
+      : null,
+    { revalidateOnFocus: false }
+  )
+  const table =
+    (listed?.light ? detail?.tables.find((t) => t.key === listed.key) : null) ??
+    listed
+  const columnsPending = Boolean(table?.light)
 
   const refresh = async () => {
     setRefreshing(true)
@@ -372,7 +385,9 @@ export default function ConnectionDetailPage() {
                   <CardDescription>
                     {table.kind === "collection" ? "Koleksi" : "Tabel"} · ~
                     {formatNumber(table.estimatedRows)} baris ·{" "}
-                    {table.columns.length} kolom
+                    {columnsPending
+                      ? "membaca kolom…"
+                      : `${table.columns.length} kolom`}
                     {table.replicaIdentity
                       ? ` · replica identity ${table.replicaIdentity}`
                       : ""}
@@ -396,7 +411,14 @@ export default function ConnectionDetailPage() {
                 />
               </CardHeader>
 
-              {tab === "columns" && (
+              {columnsPending && tab !== "sample" && (
+                <p className="px-6 pb-6 text-sm text-muted-foreground">
+                  {detailError
+                    ? `Gagal membaca skema koleksi: ${detailError.message}`
+                    : "Membaca skema koleksi (hanya koleksi ini, bukan seluruh database)…"}
+                </p>
+              )}
+              {tab === "columns" && !columnsPending && (
                 <DataTable>
                   <thead>
                     <tr>
@@ -472,7 +494,7 @@ export default function ConnectionDetailPage() {
                 </DataTable>
               )}
 
-              {tab === "keys" && (
+              {tab === "keys" && !columnsPending && (
                 <div className="space-y-4 text-sm">
                   <div>
                     <p className="mb-1.5 font-semibold">Primary key</p>

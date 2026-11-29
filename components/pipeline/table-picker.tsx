@@ -114,7 +114,7 @@ export function TablePicker({
                           {t.name}
                         </span>
                         <span className="block truncate text-xs text-muted-foreground">
-                          {t.columns.length} kolom
+                          {t.light ? "koleksi" : `${t.columns.length} kolom`}
                           {isDisabled ? " · sudah ada di pipeline" : ""}
                         </span>
                       </span>

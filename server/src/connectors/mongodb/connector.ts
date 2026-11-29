@@ -143,6 +143,34 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     return t.getTime()
   }
 
+  async listTables(): Promise<TableSchema[]> {
+    const db = await this.db()
+    const colls = (await db.listCollections({ type: "collection" }, { nameOnly: false }).toArray()).filter((c) => !c.name.startsWith("system."))
+    const out: TableSchema[] = new Array(colls.length)
+    // estimatedDocumentCount reads collection metadata only (no scan, no sampling); a few at a time
+    let next = 0
+    const worker = async () => {
+      while (next < colls.length) {
+        const i = next++
+        const name = colls[i].name
+        const estimated = Number(await db.collection(name).estimatedDocumentCount().catch(() => 0))
+        out[i] = {
+          key: `${this.cfg.database}.${name}`,
+          namespace: this.cfg.database,
+          name,
+          kind: "collection",
+          columns: [],
+          primaryKey: ["_id"],
+          uniqueKeys: [],
+          estimatedRows: estimated,
+          light: true,
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(8, colls.length) }, worker))
+    return out.sort((a, b) => a.name.localeCompare(b.name))
+  }
+
   async introspect(opts: { tables?: string[] } = {}): Promise<TableSchema[]> {
     const db = await this.db()
     const sampleSize = Math.max(10, Math.min(this.cfg.options.sampleSize ?? 1000, 50000))

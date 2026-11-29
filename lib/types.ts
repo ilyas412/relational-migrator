@@ -102,6 +102,8 @@ export interface TableSchema {
   }[]
   estimatedRows: number
   replicaIdentity?: string
+  /** Listing entry only: columns have not been read from the source yet. */
+  light?: boolean
 }
 
 export interface ColumnMapping {
@@ -349,7 +351,8 @@ export interface JobMetrics {
   cdc: CdcMetrics
 }
 
-export type CdcState = "connecting" | "streaming" | "idle" | "catching_up" | "stalled"
+export type CdcState =
+  "connecting" | "streaming" | "idle" | "catching_up" | "stalled"
 
 export interface CdcBacklog {
   head: string
