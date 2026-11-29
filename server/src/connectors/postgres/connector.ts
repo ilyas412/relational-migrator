@@ -145,7 +145,14 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     return Number(rows[0].ms)
   }
 
-  async introspect(): Promise<TableSchema[]> {
+  async introspect(opts: { tables?: string[] } = {}): Promise<TableSchema[]> {
+    const all = await this.introspectAll()
+    if (!opts.tables) return all
+    const wanted = new Set(opts.tables)
+    return all.filter((t) => wanted.has(t.key))
+  }
+
+  private async introspectAll(): Promise<TableSchema[]> {
     const pool = await this.getPool()
     const schemas = this.cfg.options.schemas?.filter(Boolean)
     const params: unknown[] = [SYSTEM_SCHEMAS]

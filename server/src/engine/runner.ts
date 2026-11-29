@@ -6,7 +6,7 @@ import { transformEvents } from "../core/transform.js"
 import { decodeStorable, encodeStorable } from "../core/serde.js"
 import { createConnector, isTransientError, type Connector } from "../connectors/registry.js"
 import type { CdcPosition, CdcStream, CdcTransaction, ChangeEvent, ChunkState, SnapshotPoint } from "../connectors/types.js"
-import { getConnection, toConfig } from "../connections/repo.js"
+import { getConnection, mergeSchemaCache, toConfig } from "../connections/repo.js"
 import { getCheckpoint, getJobTables, jobSettings, type JobRow, type JobTableRow } from "../jobs/repo.js"
 import { JobMetrics, PgKeyMap, SourceClock, jobLog, saveErrorRecords, throttle, type PendingError } from "./support.js"
 import { writeWithIsolation } from "./writer.js"
@@ -208,16 +208,15 @@ export class JobRunner {
     this.target = createConnector(toConfig(targetRow))
     this.metrics.phase = "introspecting"
     let schema: TableSchema[]
+    // Only the pipeline's own tables: reading a whole source database at every start/restart can take very long
+    // (MongoDB samples documents of every collection) and loads a source shared with other applications.
+    const sourceTables = [...new Set(this.job.definition.tables.map((t) => t.source))]
     try {
-      schema = await this.source.introspect()
+      schema = await this.source.introspect({ tables: sourceTables })
     } catch (err) {
       throw Object.assign(new Error(`Gagal membaca skema sumber: ${(err as Error).message}`), { code: (err as { code?: string }).code })
     }
-    await pool.query(
-      `INSERT INTO schema_cache(connection_id, schema, refreshed_at) VALUES ($1, $2, now())
-       ON CONFLICT (connection_id) DO UPDATE SET schema = EXCLUDED.schema, refreshed_at = now()`,
-      [this.job.source_connection_id, JSON.stringify(schema)]
-    )
+    await mergeSchemaCache(this.job.source_connection_id, schema)
     this.compiled = compilePipeline(this.job.definition, schema, sourceRow.type, this.target)
     if (this.compiled.errors.length) {
       throw new JobConfigError(

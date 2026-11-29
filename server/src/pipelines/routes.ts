@@ -6,7 +6,7 @@ import { badRequest, conflict, notFound } from "../http/errors.js"
 import { audit } from "../audit.js"
 import { pipelineDefinitionSchema, type PipelineDefinition } from "../core/definition.js"
 import { draftMapping, suggestEmbeds } from "../core/draft.js"
-import { getConnection, getSchema } from "../connections/repo.js"
+import { getConnection, getSchemaFor } from "../connections/repo.js"
 import { buildPlan, previewTable } from "./service.js"
 
 const upsertSchema = z.object({
@@ -152,7 +152,7 @@ export async function pipelineRoutes(app: FastifyInstance) {
     )
     const source = await getConnection(body.sourceConnectionId)
     const target = await getConnection(body.targetConnectionId)
-    const schema = await getSchema(body.sourceConnectionId)
+    const schema = await getSchemaFor(body.sourceConnectionId, body.tables)
     const tables = schema.tables.filter((t) => body.tables.includes(t.key))
     if (!tables.length) throw badRequest("Tabel yang dipilih tidak ada di skema sumber")
     const definition: PipelineDefinition = {

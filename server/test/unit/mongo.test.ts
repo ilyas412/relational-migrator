@@ -337,6 +337,20 @@ describe("MongoDB → relational", () => {
     expect(used).toEqual(["customers", "logs"])
   })
 
+  it("introspects only the requested collections (a job reads its own tables, not the whole database)", async () => {
+    const seen: unknown[] = []
+    const conn = new MongoConnector({ type: "mongodb", host: "h", port: 27017, database: "shop", options: {} })
+    ;(conn as any).db = async () => ({
+      listCollections: (filter: unknown) => {
+        seen.push(filter)
+        return { toArray: async () => [] }
+      },
+    })
+    await conn.introspect({ tables: ["shop.orders", "other.x", "shop.items"] })
+    await conn.introspect()
+    expect(seen).toEqual([{ type: "collection", name: { $in: ["orders", "items"] } }, { type: "collection" }])
+  })
+
   it("builds connection URIs", () => {
     expect(mongoUri({ type: "mongodb", host: "db", port: 27017, database: "shop", username: "u@x", password: "p/w", options: { authSource: "admin", replicaSet: "rs0" } })).toBe(
       "mongodb://u%40x:p%2Fw@db:27017/shop?authSource=admin&replicaSet=rs0"

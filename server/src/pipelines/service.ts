@@ -3,7 +3,7 @@ import { compilePipeline, type CompiledPipeline } from "../core/compile.js"
 import type { PipelineDefinition } from "../core/definition.js"
 import { createConnector } from "../connectors/registry.js"
 import type { DbType, Prerequisite } from "../connectors/types.js"
-import { getConnection, getConnectionConfig, getSchema, toConfig } from "../connections/repo.js"
+import { getConnection, getConnectionConfig, getSchemaFor, toConfig } from "../connections/repo.js"
 import { mapRecord, rowHash } from "../core/transform.js"
 import { toDisplay } from "../core/serde.js"
 import { canonicalToPg } from "../connectors/postgres/types.js"
@@ -26,11 +26,10 @@ export async function compileFor(
 ): Promise<{ compiled: CompiledPipeline; sourceType: DbType; targetType: DbType; schema: TableSchema[] }> {
   const source = await getConnection(sourceConnectionId)
   const target = await getConnection(targetConnectionId)
-  let schema = opts.schema ?? (await getSchema(sourceConnectionId, opts.refreshSchema)).tables
-  // tables missing from the cache (e.g. created after the last refresh) → refresh once
-  if (!opts.schema && def.tables.some((t) => t.enabled && !schema.some((s) => s.key === t.source))) {
-    schema = (await getSchema(sourceConnectionId, true)).tables
-  }
+  // only the pipeline's tables are (re)read from the source when needed; tables created after the last refresh
+  // are picked up the same way
+  const schema =
+    opts.schema ?? (await getSchemaFor(sourceConnectionId, def.tables.filter((t) => t.enabled).map((t) => t.source), opts.refreshSchema)).tables
   const compiled = compilePipeline(def, schema, source.type, typeMapperFor(target.type))
   return { compiled, sourceType: source.type, targetType: target.type, schema }
 }

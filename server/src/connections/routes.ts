@@ -6,7 +6,7 @@ import { badRequest, conflict, HttpError } from "../http/errors.js"
 import { audit } from "../audit.js"
 import { DEFAULT_PORTS, withConnector } from "../connectors/registry.js"
 import type { ConnectionConfig } from "../connectors/types.js"
-import { encryptPassword, getConnection, getConnectionConfig, getSchema, publicConnection, toConfig } from "./repo.js"
+import { encryptPassword, getConnection, getConnectionConfig, getSchema, getSchemaFor, publicConnection, toConfig } from "./repo.js"
 import { toDisplay } from "../core/serde.js"
 
 const optionsSchema = z
@@ -205,8 +205,11 @@ export async function connectionRoutes(app: FastifyInstance) {
   app.get("/api/connections/:id/schema", async (req) => {
     requireUser(req)
     const { id } = parseBody(uuidParam, req.params)
-    const q = parseBody(z.object({ refresh: z.enum(["0", "1"]).optional() }), req.query)
+    const q = parseBody(z.object({ refresh: z.enum(["0", "1"]).optional(), tables: z.string().max(20_000).optional() }), req.query)
     try {
+      // ?tables=a.b,c.d: read/refresh only those tables (a full read of a large MongoDB database can take long)
+      const only = q.tables?.split(",").map((t) => t.trim()).filter(Boolean)
+      if (only?.length) return await getSchemaFor(id, only, q.refresh === "1")
       return await getSchema(id, q.refresh === "1")
     } catch (err) {
       if (err instanceof HttpError) throw err
@@ -218,7 +221,7 @@ export async function connectionRoutes(app: FastifyInstance) {
     requireUser(req)
     const { id } = parseBody(uuidParam, req.params)
     const body = parseBody(z.object({ tables: z.array(z.string()).default([]), cdc: z.boolean().default(true) }), req.body)
-    const schema = await getSchema(id)
+    const schema = await getSchemaFor(id, body.tables)
     const tables = schema.tables.filter((t) => body.tables.includes(t.key))
     const cfg = await getConnectionConfig(id)
     try {
@@ -233,7 +236,7 @@ export async function connectionRoutes(app: FastifyInstance) {
     const { id } = parseBody(uuidParam.extend({ table: z.string() }), req.params)
     const q = parseBody(z.object({ limit: z.coerce.number().int().min(1).max(200).default(20) }), req.query)
     const table = (req.params as { table: string }).table
-    const schema = await getSchema(id)
+    const schema = await getSchemaFor(id, [table])
     const t = schema.tables.find((x) => x.key === table)
     if (!t) throw badRequest("Tabel tidak ditemukan di skema; muat ulang skema")
     const cfg = await getConnectionConfig(id)
@@ -246,7 +249,7 @@ export async function connectionRoutes(app: FastifyInstance) {
     requireUser(req)
     const { id } = parseBody(uuidParam, req.params)
     const body = parseBody(z.object({ table: z.string(), columns: z.array(z.string()).min(1) }), req.body)
-    const schema = await getSchema(id)
+    const schema = await getSchemaFor(id, [body.table])
     const t = schema.tables.find((x) => x.key === body.table)
     if (!t) throw badRequest("Tabel tidak ditemukan")
     for (const c of body.columns) if (!t.columns.some((x) => x.name === c)) throw badRequest(`Kolom ${c} tidak ada`)
