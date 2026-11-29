@@ -23,6 +23,7 @@ import {
   parseSettingsForm,
   toSettingsForm,
 } from "@/components/job-form"
+import { SchedulePreview } from "@/components/schedule-preview"
 
 export function JobSettingsPanel({
   detail,
@@ -121,7 +122,7 @@ export function JobSettingsPanel({
             <Field
               label="Jadwal cron"
               htmlFor="js-cron"
-              hint="Kosong = tanpa jadwal. Zona waktu komputer backend."
+              hint="Kosong = tanpa jadwal. Zona waktu diatur di Pengaturan → Notifikasi & jadwal."
               error={errors.cron}
             >
               <Input
@@ -148,9 +149,12 @@ export function JobSettingsPanel({
                   </button>
                 ))}
               </div>
-              {job.nextRunAt && (
+              {cron.trim() ? (
+                <SchedulePreview cron={cron} className="mt-2" />
+              ) : null}
+              {job.nextRunAt && cron.trim() === (job.scheduleCron ?? "") && (
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  Berikutnya: {formatDateTime(job.nextRunAt)}
+                  Run terjadwal berikutnya: {formatDateTime(job.nextRunAt)}
                 </p>
               )}
             </Field>

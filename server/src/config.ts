@@ -87,6 +87,10 @@ export const config = {
     pollIntervalMs: intEnv("WORKER_POLL_MS", 2000, 100),
     leaseSeconds: intEnv("WORKER_LEASE_SECONDS", 30, 5),
   },
+  notifications: {
+    dispatchMs: intEnv("NOTIFY_DISPATCH_MS", 5000, 200),
+    alertMs: intEnv("NOTIFY_ALERT_MS", 15000, 200),
+  },
   get secretKey(): Buffer {
     return secretKeyCache ?? (secretKeyCache = loadSecretKey())
   },

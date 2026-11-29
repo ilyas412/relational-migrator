@@ -33,8 +33,9 @@ import { Dialog, DialogBody, DialogFooter } from "@/components/ui/dialog"
 import { Checkbox, Field, Input, Select } from "@/components/ui/form"
 import { Alert, DataTable, Skeleton, Spinner, Tabs } from "@/components/ui/misc"
 import { useToast } from "@/components/ui/toast"
+import { NotificationsTab } from "@/components/settings/notifications"
 
-type Tab = "profile" | "users" | "audit" | "workers"
+type Tab = "profile" | "users" | "notifications" | "audit" | "workers"
 
 function ProfileTab() {
   const user = useUser()
@@ -501,6 +502,12 @@ const ACTION_LABEL: Record<string, string> = {
   retry_errors: "Mencoba ulang error records",
   ignore_errors: "Mengabaikan error records",
   run_validation: "Menjalankan validasi",
+  notification_channel_create: "Membuat kanal notifikasi",
+  notification_channel_update: "Mengubah kanal notifikasi",
+  notification_channel_delete: "Menghapus kanal notifikasi",
+  notification_test: "Menguji kanal notifikasi",
+  notification_retry: "Mengirim ulang notifikasi",
+  app_settings_update: "Mengubah pengaturan notifikasi & jadwal",
 }
 
 function AuditTab() {
@@ -666,6 +673,7 @@ export default function SettingsPage() {
     ...(isAdmin
       ? [
           { value: "users" as Tab, label: "Pengguna" },
+          { value: "notifications" as Tab, label: "Notifikasi & jadwal" },
           { value: "audit" as Tab, label: "Audit log" },
         ]
       : []),
@@ -675,11 +683,12 @@ export default function SettingsPage() {
     <>
       <PageHeader
         title="Pengaturan"
-        description="Akun, pengguna, audit, dan worker."
+        description="Akun, pengguna, notifikasi, audit, dan worker."
       />
       <Tabs value={tab} onChange={setTab} items={items} className="mb-5" />
       {tab === "profile" && <ProfileTab />}
       {tab === "users" && isAdmin && <UsersTab />}
+      {tab === "notifications" && isAdmin && <NotificationsTab />}
       {tab === "audit" && isAdmin && <AuditTab />}
       {tab === "workers" && <WorkersTab />}
     </>

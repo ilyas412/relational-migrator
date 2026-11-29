@@ -560,3 +560,74 @@ export interface ErrorRecord {
   created_at: string
   updated_at: string
 }
+
+// ---------------------------------------------------------------------------
+// Notifications & app settings
+
+export type NotificationSubscription =
+  | "job.failed"
+  | "job.retrying"
+  | "job.completed"
+  | "cdc.lag"
+  | "validation.failed"
+  | "schedule.skipped"
+
+export type ChannelType = "telegram" | "email" | "webhook"
+
+export interface NotificationChannel {
+  id: string
+  name: string
+  type: ChannelType
+  config: Record<string, unknown>
+  events: NotificationSubscription[]
+  jobIds: string[]
+  enabled: boolean
+  /** Which secret fields have a stored value (the values themselves never leave the server). */
+  secretSet: Record<string, boolean>
+  secretError: string | null
+  lastDelivery: { status: "sent" | "failed" | "pending"; error: string | null; at: string } | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface NotificationDelivery {
+  id: number
+  channelId: string
+  channelName: string
+  channelType: ChannelType
+  status: "pending" | "sending" | "sent" | "failed"
+  attempts: number
+  lastError: string | null
+  sentAt: string | null
+  nextAttemptAt: string
+}
+
+export interface NotificationEventItem {
+  id: number
+  kind: NotificationSubscription | "cdc.lag_recovered"
+  severity: "info" | "success" | "warning" | "critical"
+  title: string
+  body: string
+  jobId: string | null
+  jobName: string | null
+  createdAt: string
+  deliveries: NotificationDelivery[]
+}
+
+export interface AppSettings {
+  publicUrl: string | null
+  lagThresholdSeconds: number
+  lagSustainMinutes: number
+  scheduleTimezone: string | null
+}
+
+export interface AppSettingsView {
+  settings: AppSettings
+  effective: { scheduleTimezone: string; systemTimezone: string; envTimezone: string | null }
+}
+
+export interface SchedulePreview {
+  timezone: string
+  nextRuns: string[]
+  error: string | null
+}

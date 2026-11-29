@@ -255,11 +255,27 @@ Tab **Log** mencatat kemajuan: tiap 10 detik (30 detik setelah 5 menit) satu bar
 
 Saat CDC idle, posisi checkpoint tetap maju (keepalive PostgreSQL, resume token MongoDB), sehingga slot tidak menahan WAL dari tabel/database lain dan resume token tidak kedaluwarsa dari oplog.
 
+### Notifikasi (Telegram, email, webhook)
+
+**Pengaturan → Notifikasi & jadwal** (khusus admin):
+
+- **Kanal**: Telegram (token bot dari @BotFather + chat ID grup/kanal), email lewat SMTP (STARTTLS/TLS/tanpa enkripsi), atau webhook (JSON lengkap, format Slack/Teams/Mattermost, atau Discord). Tombol **Kirim uji** mengirim pesan percobaan sebelum disimpan. Token, password SMTP, dan kunci webhook disimpan terenkripsi dengan `RM_SECRET_KEY` dan tidak pernah dikirim balik ke browser.
+- **Kejadian** yang bisa dipilih per kanal: *Job gagal* (setelah percobaan ulang habis), *Koneksi terputus* (sekali per rangkaian gangguan), *Lag CDC tinggi* (plus pesan saat pulih), *Validasi gagal*, *Job selesai*, *Jadwal dilewati*. Kanal bisa untuk semua job atau job tertentu saja.
+- **Lag CDC**: dikabarkan bila lag ≥ *batas* (default 300 detik) dan bertahan ≥ *lama bertahan* (default 5 menit), sekali saat mulai dan sekali saat pulih.
+- **Alamat aplikasi**: dipakai untuk tautan “buka job” di setiap pesan.
+- Pengiriman lewat antrean (*outbox*): bila tujuan sedang tidak bisa dihubungi, dicoba lagi setelah 30 dtk, 2 mnt, 5 mnt, 15 mnt, 30 mnt, 1 jam. Error yang tidak akan hilang (token salah, chat tidak ditemukan, URL 4xx) langsung ditandai gagal. **Riwayat notifikasi** (disimpan 90 hari) menampilkan 100 kejadian terakhir, status per kanal, dan tombol **Kirim ulang**.
+- Webhook JSON berisi `event`, `severity`, `title`, `message`, `link`, `jobId`, `eventId`, `createdAt`, `data`. Bila kunci tanda tangan diisi, header `X-RM-Signature: sha256=<HMAC-SHA256(kunci, "<X-RM-Timestamp>.<body>")>` bisa dipakai penerima untuk memastikan pengirimnya.
+- Notifikasi dikirim oleh proses yang menjalankan worker (`WORKER_ENABLED=true`).
+
+### Jadwal job
+
+Job snapshot bisa dijadwalkan dengan ekspresi cron 5 bagian (menit jam tanggal bulan hari). Form job menampilkan **lima run berikutnya** dalam **zona waktu jadwal** (Pengaturan → Notifikasi & jadwal; bawaan: `SCHEDULE_TZ` atau zona waktu server). Bila zona waktu diganti, semua jadwal dihitung ulang. Bila waktu jadwal tiba saat job masih berjalan/antre/dijeda, run itu dilewati (tercatat di log dan bisa dikabarkan), dan jadwal berikutnya dihitung setelah job selesai. Dengan beberapa worker, satu waktu jadwal hanya menjalankan job sekali.
+
 ### Peran pengguna
 
 | Peran | Bisa |
 | --- | --- |
-| Admin | Semua, termasuk kelola pengguna dan audit log |
+| Admin | Semua, termasuk kelola pengguna, notifikasi, zona waktu jadwal, dan audit log |
 | Operator | Membuat/mengubah koneksi, pipeline, job, menjalankan validasi dan menangani error records |
 | Viewer | Hanya melihat |
 
@@ -280,7 +296,9 @@ Saat CDC idle, posisi checkpoint tetap maju (keepalive PostgreSQL, resume token 
 | `WORKER_POLL_MS` / `WORKER_LEASE_SECONDS` | `2000` / `30` | Interval cek antrean / masa sewa job |
 | `SESSION_TTL_HOURS` | `12` | Lama sesi login |
 | `COOKIE_SECURE` | `false` | `true` jika lewat HTTPS |
-| `SCHEDULE_TZ` | zona waktu komputer | Zona waktu cron, mis. `Asia/Jakarta` |
+| `SCHEDULE_TZ` | zona waktu komputer | Zona waktu cron bawaan, mis. `Asia/Jakarta` (bisa ditimpa di Pengaturan → Notifikasi & jadwal) |
+| `NOTIFY_DISPATCH_MS` / `NOTIFY_ALERT_MS` | `5000` / `15000` | Interval kirim antrean notifikasi / cek lag CDC |
+| `TELEGRAM_API_BASE` | `https://api.telegram.org` | Hanya bila Telegram harus lewat proxy/mirror internal |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `TEST_SLOW_FACTOR` | `1` | Hanya untuk tes: pengali semua timeout tes integrasi di mesin lambat |
 
@@ -295,6 +313,8 @@ npm run typecheck         # frontend + backend
 npm run lint
 npm test                  # tes unit + integrasi backend
 ```
+
+`notifications.test.ts` menjalankan job sungguhan dan memeriksa bahwa *selesai*, *validasi gagal*, *terputus → gagal*, *lag tinggi → pulih*, dan *jadwal dilewati* sampai ke penerima webhook, bahwa rahasia kanal tidak pernah keluar dari server, serta bahwa pesan yang gagal dikirim dicoba lagi.
 
 `monitoring.test.ts` memutus koneksi sumber di tengah snapshot, memutus walsender dan target di tengah CDC berbeban, serta memutus target MySQL, lalu memeriksa bahwa job pulih sendiri dan validasi penuh lolos.
 

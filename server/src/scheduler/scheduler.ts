@@ -7,10 +7,26 @@ import { JobRunner, type RunOutcome } from "../engine/runner.js"
 import { jobLog } from "../engine/support.js"
 import { jobSettings, type JobRow } from "../jobs/repo.js"
 import { runValidation } from "../validation/validator.js"
+import { refreshAppSettings, scheduleTimezone } from "../settings/app-settings.js"
+import { emitEvent } from "../notifications/service.js"
+import { messages, type JobRef } from "../notifications/messages.js"
 
-/** Next run time for a cron expression (server local time zone unless TZ is set). */
-export function nextCronRun(expr: string, from = new Date()): Date {
-  return CronExpressionParser.parse(expr, { currentDate: from, tz: process.env.SCHEDULE_TZ || undefined }).next().toDate()
+/** Cron fields: minute hour day-of-month month day-of-week (5 fields; seconds are not used). */
+function parseCron(expr: string, from: Date, tz: string) {
+  const fields = expr.trim().split(/\s+/)
+  if (fields.length !== 5) throw new Error(`harus 5 bagian (menit jam tanggal bulan hari), ini ${fields.length}`)
+  return CronExpressionParser.parse(expr, { currentDate: from, tz })
+}
+
+/** Next run time for a cron expression, read in the schedule time zone (Pengaturan → Notifikasi & jadwal). */
+export function nextCronRun(expr: string, from = new Date(), tz = scheduleTimezone()): Date {
+  return parseCron(expr, from, tz).next().toDate()
+}
+
+/** The next `count` run times (for the schedule preview). */
+export function nextCronRuns(expr: string, count: number, from = new Date(), tz = scheduleTimezone()): Date[] {
+  const it = parseCron(expr, from, tz)
+  return Array.from({ length: count }, () => it.next().toDate())
 }
 
 export function cronProblem(expr: string): string | null {
@@ -76,6 +92,7 @@ export class Scheduler {
     this.ticking = true
     try {
       await this.heartbeat()
+      await refreshAppSettings()
       await this.reapExpiredLeases()
       await this.enqueueScheduled()
       await this.applyQueuedCommands()
@@ -128,33 +145,38 @@ export class Scheduler {
     await pool.query("DELETE FROM workers WHERE heartbeat_at < now() - interval '5 minutes'")
   }
 
-  /** Cron schedules: queue jobs whose next run time has come. */
+  /**
+   * Cron schedules: queue jobs whose next run time has come. Each statement claims its rows atomically, so with
+   * several workers a run is queued once. A job still busy when its time comes skips that run (and says so).
+   */
   private async enqueueScheduled() {
     const { rows } = await pool.query<{ id: string; schedule_cron: string }>(
       `SELECT id, schedule_cron FROM jobs
-        WHERE schedule_cron IS NOT NULL AND next_run_at <= now()
-          AND status IN ('draft', 'completed', 'failed', 'cancelled')
-        FOR UPDATE SKIP LOCKED`
+        WHERE schedule_cron IS NOT NULL AND next_run_at <= now() AND status IN ('draft', 'completed', 'failed', 'cancelled')`
     )
     for (const r of rows) {
-      let next: Date | null = null
-      try {
-        next = nextCronRun(r.schedule_cron)
-      } catch {
-        next = null
-      }
-      await pool.query(
+      const next = safeNext(r.schedule_cron)
+      const { rows: queued } = await pool.query<JobRef>(
         `UPDATE jobs SET status = 'queued', queued_at = now(), next_run_at = $2, error = NULL, retry_count = 0,
                 restart_snapshot = (mode = 'snapshot') OR restart_snapshot, updated_at = now()
-          WHERE id = $1`,
-        [r.id, next?.toISOString() ?? null]
+          WHERE id = $1 AND schedule_cron IS NOT NULL AND next_run_at <= now() AND status IN ('draft', 'completed', 'failed', 'cancelled')
+          RETURNING id, name, mode`,
+        [r.id, next]
       )
+      if (!queued[0]) continue // another worker took it, or it changed meanwhile
       await jobLog(r.id, "info", "Job dijalankan sesuai jadwal")
+      if (!next) await jobLog(r.id, "warn", `Jadwal "${r.schedule_cron}" tidak bisa dihitung lagi; jadwal berikutnya kosong`)
     }
-    // jobs that are running/queued when their time comes just get the next time
-    await pool.query(
-      `UPDATE jobs SET next_run_at = NULL WHERE schedule_cron IS NOT NULL AND next_run_at <= now() AND status IN ('queued', 'running', 'paused')`
+    // jobs that are busy when their time comes skip this run; the next time is set when they finish
+    const { rows: skipped } = await pool.query<JobRef & { status: string; schedule_cron: string }>(
+      `UPDATE jobs SET next_run_at = NULL
+        WHERE schedule_cron IS NOT NULL AND next_run_at <= now() AND status IN ('queued', 'running', 'paused')
+        RETURNING id, name, mode, status, schedule_cron`
     )
+    for (const j of skipped) {
+      await jobLog(j.id, "warn", `Waktu jadwal tiba saat job masih ${j.status === "paused" ? "dijeda" : j.status === "queued" ? "antre" : "berjalan"}; run ini dilewati, jadwal berikutnya dihitung setelah job selesai`)
+      await emitEvent(messages.scheduleSkipped(j, j.status, j.schedule_cron))
+    }
   }
 
   /** Pause/cancel requested for jobs that are not running yet. */
@@ -185,10 +207,12 @@ export class Scheduler {
           )
           const broken = deps.find((d) => d.status === "failed" || d.status === "cancelled")
           if (broken) {
+            const error = `Job dependensi "${broken.name}" ${broken.status === "failed" ? "gagal" : "dibatalkan"}`
             await c.query(
               `UPDATE jobs SET status = 'failed', error = $2, finished_at = now(), updated_at = now() WHERE id = $1`,
-              [job.id, `Job dependensi "${broken.name}" ${broken.status === "failed" ? "gagal" : "dibatalkan"}`]
+              [job.id, error]
             )
+            await emitEvent(messages.jobFailed(job, error, 0), c)
             continue
           }
           const ready =
@@ -256,6 +280,7 @@ export class Scheduler {
     let error: string | null = null
     let notBefore: string | null = null
     let retry = job.retry_count
+    let notify: (() => Promise<unknown>) | null = null
     switch (outcome.status) {
       case "completed":
       case "paused":
@@ -283,6 +308,8 @@ export class Scheduler {
             `Koneksi terputus / gangguan sementara: ${outcome.error}. Dicoba lagi otomatis dalam ${wait} detik (percobaan ${retry}/${settings.maxRetries}) dan lanjut dari checkpoint terakhir`,
             { error: outcome.error, retry, maxRetries: settings.maxRetries, waitSeconds: wait }
           )
+          // once per streak of failures, not on every attempt
+          if (retry === 1) notify = () => emitEvent(messages.jobRetrying(job, outcome.error, retry, settings.maxRetries, wait))
         } else {
           status = "failed"
           error = outcome.error
@@ -294,12 +321,14 @@ export class Scheduler {
               : `Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Perbaiki penyebabnya lalu klik "Lanjutkan" (lanjut dari checkpoint terakhir)`,
             { error: outcome.error }
           )
+          const used = retry
+          notify = () => emitEvent(messages.jobFailed(job, outcome.error, used))
         }
         break
       }
     }
     const terminal = ["completed", "cancelled", "failed"].includes(status)
-    await pool.query(
+    const { rowCount: saved } = await pool.query(
       `UPDATE jobs SET status = $2, desired_state = NULL, worker_id = NULL, lease_until = NULL, error = $3,
               not_before = $4, retry_count = $5, finished_at = CASE WHEN $6 THEN now() ELSE finished_at END,
               queued_at = CASE WHEN $2 = 'queued' THEN now() ELSE queued_at END,
@@ -322,6 +351,9 @@ export class Scheduler {
         WHERE job_id = $1 AND run_number = $2`,
       [job.id, job.run_count, outcome.status, JSON.stringify(stats), error]
     )
+    // only the worker that still owned the job reports it (a reaped job is reported by whoever runs it next)
+    if (saved && status === "completed") notify = () => this.notifyCompleted(job, stats.startedAt)
+    if (saved && notify) await notify()
     if (status === "completed" && job.mode === "snapshot") {
       const mode = settings.autoValidate
       if (mode !== "none") {
@@ -330,6 +362,28 @@ export class Scheduler {
         )
       }
     }
+  }
+
+  private async notifyCompleted(job: JobRow, startedAt: string) {
+    let rows: { tables: number; written: string; errors: string }[] = []
+    try {
+      ;({ rows } = await pool.query<{ tables: number; written: string; errors: string }>(
+        `SELECT count(*)::int AS tables, COALESCE(sum(rows_written), 0) AS written, COALESCE(sum(rows_error), 0) AS errors
+           FROM job_tables WHERE job_id = $1`,
+        [job.id]
+      ))
+    } catch (err) {
+      log.warn("ringkasan job untuk notifikasi gagal dibaca", { job: job.id, err: (err as Error).message })
+    }
+    const started = Date.parse(startedAt)
+    await emitEvent(
+      messages.jobCompleted(job, {
+        tables: rows[0]?.tables ?? 0,
+        rowsWritten: Number(rows[0]?.written ?? 0),
+        rowsError: Number(rows[0]?.errors ?? 0),
+        durationMs: Number.isFinite(started) ? Date.now() - started : null,
+      })
+    )
   }
 }
 
