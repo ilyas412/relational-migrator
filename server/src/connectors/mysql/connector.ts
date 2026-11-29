@@ -1,0 +1,926 @@
+import mysql from "mysql2/promise"
+import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise"
+import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
+import { normalizeForCompare } from "../../core/canonical.js"
+import type {
+  CdcBacklog,
+  CdcPosition,
+  CdcResources,
+  CdcStream,
+  CdcTransaction,
+  ChunkState,
+  ConnectionConfig,
+  Prerequisite,
+  SnapshotPoint,
+  SourceConnector,
+  TableReader,
+  TargetColumn,
+  TargetConnector,
+  TargetTablePlan,
+  WriteOp,
+} from "../types.js"
+import { canonicalMysqlRow, canonicalToMysql, mysqlSelectList, mysqlToCanonical, qualifiedMy, quoteId, toMysqlParam } from "./types.js"
+import { startMysqlStream } from "./cdc.js"
+
+export function mysqlOptions(cfg: ConnectionConfig): mysql.PoolOptions {
+  return {
+    host: cfg.host,
+    port: cfg.port,
+    user: cfg.username ?? undefined,
+    password: cfg.password ?? undefined,
+    database: cfg.database,
+    ssl:
+      cfg.options.ssl === "require"
+        ? { rejectUnauthorized: false }
+        : cfg.options.ssl === "verify"
+          ? { rejectUnauthorized: true }
+          : undefined,
+    dateStrings: true,
+    supportBigNumbers: true,
+    bigNumberStrings: true,
+    decimalNumbers: false,
+    timezone: "Z",
+    charset: "utf8mb4",
+    connectTimeout: 15_000,
+    enableKeepAlive: true,
+    multipleStatements: false,
+    // mysql2's own float parser can be off in the last digit; parse the exact text instead
+    typeCast: (field, next) => {
+      if (field.type === "DOUBLE" || field.type === "FLOAT") {
+        const s = field.string()
+        return s === null ? null : Number(s)
+      }
+      return next()
+    },
+  }
+}
+
+/** Binlog position {file, pos}; files compare by their numeric suffix. */
+export function compareBinlog(a: SnapshotPoint, b: SnapshotPoint): number {
+  const seq = (f: unknown) => Number(String(f).split(".").pop())
+  const fa = seq(a.file)
+  const fb = seq(b.file)
+  if (fa !== fb) return fa < fb ? -1 : 1
+  const pa = Number(a.pos)
+  const pb = Number(b.pos)
+  return pa < pb ? -1 : pa > pb ? 1 : 0
+}
+
+export async function currentBinlogPosition(conn: Pool | PoolConnection): Promise<{ file: string; pos: number }> {
+  let rows: RowDataPacket[]
+  try {
+    ;[rows] = await conn.query<RowDataPacket[]>("SHOW BINARY LOG STATUS")
+  } catch {
+    ;[rows] = await conn.query<RowDataPacket[]>("SHOW MASTER STATUS")
+  }
+  if (!rows.length || !rows[0].File) throw new Error("Binary log tidak aktif di server MySQL (log_bin=OFF)")
+  return { file: String(rows[0].File), pos: Number(rows[0].Position) }
+}
+
+function keysetCondition(keyCols: string[], last: unknown[], values: unknown[], types: (CanonicalType | undefined)[]): string {
+  // (a > ?) OR (a = ? AND b > ?) OR ...  — index friendly in MySQL
+  const ors: string[] = []
+  for (let i = 0; i < keyCols.length; i++) {
+    const ands: string[] = []
+    for (let j = 0; j < i; j++) {
+      values.push(toMysqlParam(last[j], types[j]))
+      ands.push(`${quoteId(keyCols[j])} = ?`)
+    }
+    values.push(toMysqlParam(last[i], types[i]))
+    ands.push(`${quoteId(keyCols[i])} > ?`)
+    ors.push(`(${ands.join(" AND ")})`)
+  }
+  return `(${ors.join(" OR ")})`
+}
+
+export class MysqlConnector implements SourceConnector, TargetConnector {
+  readonly type = "mysql" as const
+  private pool: Pool | null = null
+  private readonly targetPlans = new Map<string, TargetTablePlan>()
+
+  constructor(private readonly cfg: ConnectionConfig) {}
+
+  getPool(): Pool {
+    if (!this.pool) {
+      this.pool = mysql.createPool({
+        ...mysqlOptions(this.cfg),
+        connectionLimit: Math.max(4, (this.cfg.maxParallelReaders ?? 4) + 2),
+        waitForConnections: true,
+      })
+      // Every session works in UTC so TIMESTAMP values are unambiguous.
+      ;(this.pool as unknown as { pool: { on(ev: string, fn: (c: { query(sql: string): void }) => void): void } }).pool.on(
+        "connection",
+        (conn) => conn.query("SET time_zone = '+00:00'")
+      )
+    }
+    return this.pool
+  }
+
+  async close(): Promise<void> {
+    const p = this.pool
+    this.pool = null
+    if (p) await p.end()
+  }
+
+  get database(): string {
+    return this.cfg.database
+  }
+
+  // ------------------------------------------------------------------ source
+
+  async test() {
+    const started = Date.now()
+    const conn = await mysql.createConnection(mysqlOptions(this.cfg))
+    try {
+      const [rows] = await conn.query<RowDataPacket[]>("SELECT VERSION() AS v")
+      return { version: `MySQL ${rows[0].v}`, latencyMs: Date.now() - started }
+    } finally {
+      await conn.end()
+    }
+  }
+
+  async serverClockMs(): Promise<number> {
+    // UNIX_TIMESTAMP is independent of the session time zone
+    const [rows] = await this.getPool().query<RowDataPacket[]>("SELECT CAST(UNIX_TIMESTAMP(NOW(6)) * 1000 AS CHAR) AS ms")
+    return Number(rows[0].ms)
+  }
+
+  async introspect(): Promise<TableSchema[]> {
+    const pool = this.getPool()
+    const db = this.cfg.database
+    const [cols] = await pool.query<RowDataPacket[]>(
+      `SELECT c.TABLE_NAME AS tbl, c.COLUMN_NAME AS col, c.DATA_TYPE AS dataType, c.COLUMN_TYPE AS columnType,
+              c.IS_NULLABLE AS nullable, c.CHARACTER_MAXIMUM_LENGTH AS charLen, c.NUMERIC_PRECISION AS prec,
+              c.NUMERIC_SCALE AS scale, c.EXTRA AS extra, t.TABLE_ROWS AS est
+         FROM information_schema.COLUMNS c
+         JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
+        WHERE c.TABLE_SCHEMA = ? AND t.TABLE_TYPE = 'BASE TABLE'
+        ORDER BY c.TABLE_NAME, c.ORDINAL_POSITION`,
+      [db]
+    )
+    const [idx] = await pool.query<RowDataPacket[]>(
+      `SELECT TABLE_NAME AS tbl, INDEX_NAME AS name, COLUMN_NAME AS col, SEQ_IN_INDEX AS seq, SUB_PART AS subPart, EXPRESSION AS expr
+         FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = ? AND NON_UNIQUE = 0
+        ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX`,
+      [db]
+    ).catch(async () =>
+      // MySQL 5.7 has no EXPRESSION column
+      pool.query<RowDataPacket[]>(
+        `SELECT TABLE_NAME AS tbl, INDEX_NAME AS name, COLUMN_NAME AS col, SEQ_IN_INDEX AS seq, SUB_PART AS subPart, NULL AS expr
+           FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? AND NON_UNIQUE = 0
+          ORDER BY TABLE_NAME, INDEX_NAME, SEQ_IN_INDEX`,
+        [db]
+      )
+    )
+    const tables = new Map<string, TableSchema>()
+    for (const r of cols) {
+      const key = `${db}.${r.tbl}`
+      let t = tables.get(key)
+      if (!t) {
+        t = { key, namespace: db, name: r.tbl, kind: "table", columns: [], primaryKey: [], uniqueKeys: [], estimatedRows: Number(r.est ?? 0) }
+        tables.set(key, t)
+      }
+      const mapped = mysqlToCanonical(
+        String(r.dataType),
+        String(r.columnType),
+        r.charLen === null ? null : Number(r.charLen),
+        r.prec === null ? null : Number(r.prec),
+        r.scale === null ? null : Number(r.scale)
+      )
+      const col: ColumnDef = {
+        name: r.col,
+        sourceType: String(r.columnType),
+        nullable: r.nullable === "YES",
+        autoIncrement: /auto_increment/i.test(String(r.extra ?? "")),
+        ...mapped,
+      }
+      t.columns.push(col)
+    }
+    const groups = new Map<string, { tbl: string; name: string; cols: string[]; usable: boolean }>()
+    for (const r of idx) {
+      const k = `${r.tbl}\u0000${r.name}`
+      let g = groups.get(k)
+      if (!g) {
+        g = { tbl: r.tbl, name: r.name, cols: [], usable: true }
+        groups.set(k, g)
+      }
+      if (!r.col || r.expr || r.subPart !== null) g.usable = false
+      else g.cols.push(r.col)
+    }
+    const [fkRows] = await pool.query<RowDataPacket[]>(
+      `SELECT TABLE_NAME AS tbl, CONSTRAINT_NAME AS name, COLUMN_NAME AS col,
+              REFERENCED_TABLE_SCHEMA AS refDb, REFERENCED_TABLE_NAME AS refTbl, REFERENCED_COLUMN_NAME AS refCol
+         FROM information_schema.KEY_COLUMN_USAGE
+        WHERE TABLE_SCHEMA = ? AND REFERENCED_TABLE_NAME IS NOT NULL
+        ORDER BY TABLE_NAME, CONSTRAINT_NAME, ORDINAL_POSITION`,
+      [db]
+    )
+    const fkGroups = new Map<string, { tbl: string; name: string; cols: string[]; refTable: string; refCols: string[] }>()
+    for (const r of fkRows) {
+      const k = `${r.tbl}\u0000${r.name}`
+      let g = fkGroups.get(k)
+      if (!g) {
+        g = { tbl: r.tbl, name: r.name, cols: [], refTable: `${r.refDb}.${r.refTbl}`, refCols: [] }
+        fkGroups.set(k, g)
+      }
+      g.cols.push(r.col)
+      g.refCols.push(r.refCol)
+    }
+    for (const g of fkGroups.values()) {
+      const t = tables.get(`${db}.${g.tbl}`)
+      if (t) (t.foreignKeys ??= []).push({ name: g.name, columns: g.cols, refTable: g.refTable, refColumns: g.refCols })
+    }
+    for (const g of groups.values()) {
+      const t = tables.get(`${db}.${g.tbl}`)
+      if (!t || !g.usable || !g.cols.length) continue
+      if (g.name === "PRIMARY") t.primaryKey = g.cols
+      else {
+        const nullable = g.cols.some((c) => t.columns.find((x) => x.name === c)?.nullable ?? true)
+        t.uniqueKeys.push({ name: g.name, columns: g.cols, nullable })
+      }
+    }
+    return [...tables.values()]
+  }
+
+  async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
+    const order = table.primaryKey.length ? ` ORDER BY ${table.primaryKey.map(quoteId).join(", ")}` : ""
+    const [rows] = await this.getPool().query<RowDataPacket[]>(
+      `SELECT ${mysqlSelectList(table.columns)} FROM ${qualifiedMy(table.namespace, table.name)}${order} LIMIT ${Math.max(1, Math.min(limit, 1000))}`
+    )
+    return rows.map((r) => canonicalMysqlRow(r as Row, table))
+  }
+
+  async countRows(table: TableSchema | TargetTablePlan, filter?: Row): Promise<number> {
+    const values: unknown[] = []
+    let where = ""
+    if (filter && Object.keys(filter).length) {
+      where =
+        " WHERE " +
+        Object.entries(filter)
+          .map(([k, v]) => (values.push(toMysqlParam(v)), `${quoteId(k)} = ?`))
+          .join(" AND ")
+    }
+    const [rows] = await this.getPool().query<RowDataPacket[]>(
+      `SELECT COUNT(*) AS n FROM ${qualifiedMy(table.namespace ?? this.cfg.database, table.name)}${where}`,
+      values
+    )
+    return Number(rows[0].n)
+  }
+
+  async checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]> {
+    const pool = this.getPool()
+    const out: Prerequisite[] = []
+    const [vrows] = await pool.query<RowDataPacket[]>(
+      `SHOW GLOBAL VARIABLES WHERE Variable_name IN ('version', 'log_bin', 'binlog_format', 'binlog_row_image',
+        'binlog_row_metadata', 'binlog_transaction_compression', 'binlog_row_value_options', 'gtid_mode',
+        'binlog_expire_logs_seconds', 'server_id')`
+    )
+    const v = Object.fromEntries(vrows.map((r) => [String(r.Variable_name), String(r.Value)]))
+    const [grantRows] = await pool.query<RowDataPacket[]>("SHOW GRANTS")
+    const grants = grantRows.map((r) => String(Object.values(r)[0])).join("\n").toUpperCase()
+    const hasGlobal = (priv: string) => grants.includes("ALL PRIVILEGES ON *.*") || new RegExp(`GRANT [^\\n]*\\b${priv}\\b[^\\n]* ON \\*\\.\\*`).test(grants)
+    const [[me]] = await pool.query<RowDataPacket[]>("SELECT CURRENT_USER() AS u")
+    const user = String(me.u)
+    const userSql = user.replace(/^([^@]+)@(.+)$/, "'$1'@'$2'")
+
+    out.push({
+      key: "version",
+      label: "Versi MySQL",
+      ok: !/^5\.[0-6]\./.test(v.version ?? ""),
+      severity: "error",
+      detail: `Versi ${v.version}`,
+      fix: /^5\.[0-6]\./.test(v.version ?? "") ? "Butuh MySQL 5.7 atau lebih baru" : undefined,
+    })
+    if (!forCdc) return out
+
+    out.push({
+      key: "log_bin",
+      label: "Binary log aktif",
+      ok: v.log_bin === "ON",
+      severity: "error",
+      detail: `log_bin = ${v.log_bin ?? "?"}`,
+      fix: v.log_bin === "ON" ? undefined : "Tambahkan di my.cnf: log_bin=mysql-bin dan server_id=1, lalu restart MySQL",
+    })
+    out.push({
+      key: "binlog_format",
+      label: "binlog_format = ROW",
+      ok: v.binlog_format === "ROW",
+      severity: "error",
+      detail: `binlog_format = ${v.binlog_format ?? "?"}`,
+      fix: v.binlog_format === "ROW" ? undefined : "SET GLOBAL binlog_format = 'ROW';  -- dan simpan di my.cnf",
+    })
+    out.push({
+      key: "binlog_row_image",
+      label: "binlog_row_image = FULL",
+      ok: (v.binlog_row_image ?? "FULL") === "FULL",
+      severity: "error",
+      detail: `binlog_row_image = ${v.binlog_row_image ?? "FULL"} (dibutuhkan untuk tabel tanpa primary key dan validasi)`,
+      fix: (v.binlog_row_image ?? "FULL") === "FULL" ? undefined : "SET GLOBAL binlog_row_image = 'FULL';",
+    })
+    const compressed = v.binlog_transaction_compression === "ON"
+    out.push({
+      key: "binlog_compression",
+      label: "Kompresi transaksi binlog nonaktif",
+      ok: !compressed,
+      severity: "error",
+      detail: compressed ? "binlog_transaction_compression=ON tidak bisa dibaca" : "OK",
+      fix: compressed ? "SET GLOBAL binlog_transaction_compression = OFF;" : undefined,
+    })
+    const partialJson = /PARTIAL_JSON/i.test(v.binlog_row_value_options ?? "")
+    out.push({
+      key: "partial_json",
+      label: "binlog_row_value_options tanpa PARTIAL_JSON",
+      ok: !partialJson,
+      severity: "error",
+      detail: partialJson ? "Update JSON parsial tidak bisa dibaca" : "OK",
+      fix: partialJson ? "SET GLOBAL binlog_row_value_options = '';" : undefined,
+    })
+    out.push({
+      key: "binlog_row_metadata",
+      label: "binlog_row_metadata = FULL (disarankan)",
+      ok: v.binlog_row_metadata === "FULL" || v.binlog_row_metadata === undefined,
+      severity: "warning",
+      detail: `binlog_row_metadata = ${v.binlog_row_metadata ?? "-"}. Dengan FULL, perubahan skema (ALTER TABLE) saat CDC berjalan terbaca lebih aman.`,
+      fix: v.binlog_row_metadata === "FULL" || v.binlog_row_metadata === undefined ? undefined : "SET GLOBAL binlog_row_metadata = 'FULL';",
+    })
+    const replOk = hasGlobal("REPLICATION SLAVE") || hasGlobal("REPLICATION REPLICA")
+    const clientOk = hasGlobal("REPLICATION CLIENT")
+    out.push({
+      key: "replication_grants",
+      label: "Hak REPLICATION SLAVE dan REPLICATION CLIENT",
+      ok: replOk && clientOk,
+      severity: "error",
+      detail: replOk && clientOk ? `User ${user} boleh membaca binlog` : `User ${user} belum punya hak replikasi`,
+      fix: replOk && clientOk ? undefined : `GRANT REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO ${userSql};`,
+    })
+    const lockOk = hasGlobal("LOCK TABLES") || hasGlobal("RELOAD") || grants.includes("ALL PRIVILEGES")
+    out.push({
+      key: "lock_tables",
+      label: "Hak LOCK TABLES (snapshot konsisten)",
+      ok: lockOk,
+      severity: "warning",
+      detail: lockOk
+        ? "Snapshot tiap tabel bisa dikunci sesaat untuk mendapat titik binlog yang tepat"
+        : "Tanpa LOCK TABLES/RELOAD, tabel tanpa primary key tidak bisa ikut CDC (hanya snapshot)",
+      fix: lockOk ? undefined : `GRANT LOCK TABLES ON ${quoteId(this.cfg.database)}.* TO ${userSql};`,
+    })
+    const expire = Number(v.binlog_expire_logs_seconds ?? 0)
+    out.push({
+      key: "binlog_retention",
+      label: "Retensi binlog cukup",
+      ok: expire === 0 || expire >= 86400,
+      severity: "warning",
+      detail: expire ? `Binlog dihapus setelah ${Math.round(expire / 3600)} jam. Job yang berhenti lebih lama dari itu harus snapshot ulang.` : "Binlog tidak dihapus otomatis",
+    })
+    if (tables.length) {
+      out.push({
+        key: "server_id",
+        label: "server_id unik",
+        ok: Number(v.server_id ?? 0) > 0,
+        severity: "info",
+        detail: `server_id sumber = ${v.server_id}. Setiap job memakai server id 1000000 + nomor job.`,
+      })
+    }
+    return out
+  }
+
+  async planChunks(table: TableSchema, keyColumns: string[], parallelism: number): Promise<ChunkState[]> {
+    const whole: ChunkState = { id: "c0", lower: null, upper: null, lastKey: null, done: false, rowsRead: 0 }
+    if (parallelism <= 1 || keyColumns.length === 0) return [whole]
+    const first = table.columns.find((c) => c.name === keyColumns[0])
+    if (!first || !["int16", "int32", "int64"].includes(first.type)) return [whole]
+    const col = quoteId(first.name)
+    const [rows] = await this.getPool().query<RowDataPacket[]>(
+      `SELECT CAST(MIN(${col}) AS CHAR) AS lo, CAST(MAX(${col}) AS CHAR) AS hi FROM ${qualifiedMy(table.namespace, table.name)}`
+    )
+    if (rows[0].lo === null) return [whole]
+    const lo = BigInt(rows[0].lo)
+    const hi = BigInt(rows[0].hi)
+    const span = hi - lo + 1n
+    const n = BigInt(Math.min(parallelism, 64))
+    if (span < n * 1000n) return [whole]
+    const step = span / n
+    const chunks: ChunkState[] = []
+    for (let i = 0n; i < n; i++) {
+      chunks.push({
+        id: `c${i}`,
+        lower: i === 0n ? null : (lo + step * i).toString(),
+        upper: i === n - 1n ? null : (lo + step * (i + 1n)).toString(),
+        lastKey: null,
+        done: false,
+        rowsRead: 0,
+      })
+    }
+    return chunks
+  }
+
+  async openTableReader(
+    table: TableSchema,
+    keyColumns: string[],
+    opts: { consistent: boolean; readers: number }
+  ): Promise<TableReader> {
+    const pool = this.getPool()
+    const readers: PoolConnection[] = []
+    let point: SnapshotPoint | null = null
+    let control: PoolConnection | null = null
+    const ref = qualifiedMy(table.namespace, table.name)
+    try {
+      const count = Math.max(1, opts.readers)
+      for (let i = 0; i < count; i++) readers.push(await pool.getConnection())
+      if (opts.consistent) {
+        control = await pool.getConnection()
+        let locked = false
+        try {
+          await control.query(`LOCK TABLES ${ref} READ`)
+          locked = true
+        } catch {
+          try {
+            await control.query("FLUSH TABLES WITH READ LOCK")
+            locked = true
+          } catch {
+            locked = false
+          }
+        }
+        if (locked) {
+          try {
+            point = await currentBinlogPosition(control)
+            for (const r of readers) {
+              await r.query("SET SESSION TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+              await r.query("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY")
+            }
+          } finally {
+            await control.query("UNLOCK TABLES")
+          }
+        }
+      }
+    } catch (err) {
+      for (const r of readers) r.release()
+      control?.release()
+      throw err
+    }
+    control?.release()
+    const inSnapshot = point !== null
+
+    const free = [...readers]
+    const waiters: ((c: PoolConnection) => void)[] = []
+    const acquire = () =>
+      new Promise<PoolConnection>((resolve) => {
+        const c = free.pop()
+        if (c) resolve(c)
+        else waiters.push(resolve)
+      })
+    const release = (c: PoolConnection) => {
+      const w = waiters.shift()
+      if (w) w(c)
+      else free.push(c)
+    }
+    const cols = mysqlSelectList(table.columns)
+    const keyTypes = keyColumns.map((k) => table.columns.find((c) => c.name === k)?.type)
+
+    return {
+      point: inSnapshot ? point : null,
+      readChunk: async (chunk, batchSize, onBatch, signal) => {
+        const conn = await acquire()
+        try {
+          if (keyColumns.length === 0) {
+            await this.streamWholeTable(conn, `SELECT ${cols} FROM ${ref}`, table, batchSize, onBatch, signal)
+            return
+          }
+          let last = chunk.lastKey
+          const first = quoteId(keyColumns[0])
+          for (;;) {
+            if (signal.aborted) throw new Error("dibatalkan")
+            const values: unknown[] = []
+            const conds: string[] = []
+            if (chunk.lower !== null) {
+              values.push(String(chunk.lower))
+              conds.push(`${first} >= ?`)
+            }
+            if (chunk.upper !== null) {
+              values.push(String(chunk.upper))
+              conds.push(`${first} < ?`)
+            }
+            if (last) conds.push(keysetCondition(keyColumns, last, values, keyTypes))
+            const where = conds.length ? ` WHERE ${conds.join(" AND ")}` : ""
+            const [rows] = await conn.query<RowDataPacket[]>(
+              `SELECT ${cols} FROM ${ref}${where} ORDER BY ${keyColumns.map(quoteId).join(", ")} LIMIT ${batchSize}`,
+              values
+            )
+            if (!rows.length) break
+            const canon = rows.map((r) => canonicalMysqlRow(r as Row, table))
+            const lastRow = canon[canon.length - 1]
+            last = keyColumns.map((k) => lastRow[k])
+            await onBatch(canon, last)
+            if (rows.length < batchSize) break
+          }
+        } finally {
+          release(conn)
+        }
+      },
+      close: async () => {
+        for (const r of readers) {
+          if (inSnapshot) await r.query("COMMIT").catch(() => {})
+          r.release()
+        }
+      },
+    }
+  }
+
+  /** Streams a query without a key (tables without primary key) with backpressure. */
+  private streamWholeTable(
+    conn: PoolConnection,
+    sql: string,
+    table: TableSchema,
+    batchSize: number,
+    onBatch: (rows: Row[], lastKey: unknown[] | null) => Promise<void>,
+    signal: AbortSignal
+  ): Promise<void> {
+    return new Promise((resolve, reject) => {
+      const raw = (conn as unknown as { connection: { query(sql: string): { stream(o: object): NodeJS.ReadableStream } } }).connection
+      const stream = raw.query(sql).stream({ highWaterMark: batchSize }) as NodeJS.ReadableStream & {
+        pause(): void
+        resume(): void
+        destroy(err?: Error): void
+      }
+      let buffer: Row[] = []
+      let busy = false
+      let ended = false
+      let failed = false
+      const flush = async () => {
+        if (!buffer.length) return
+        const rows = buffer
+        buffer = []
+        await onBatch(rows, null)
+      }
+      stream.on("data", (r: unknown) => {
+        if (failed) return
+        buffer.push(canonicalMysqlRow(r as Row, table))
+        if (buffer.length >= batchSize && !busy) {
+          busy = true
+          stream.pause()
+          flush()
+            .then(() => {
+              busy = false
+              if (signal.aborted) throw new Error("dibatalkan")
+              if (ended) {
+                flush().then(resolve, reject)
+              } else stream.resume()
+            })
+            .catch((err) => {
+              failed = true
+              stream.destroy()
+              reject(err)
+            })
+        }
+      })
+      stream.on("end", () => {
+        ended = true
+        if (!busy && !failed) flush().then(resolve, reject)
+      })
+      stream.on("error", (err: Error) => {
+        failed = true
+        reject(err)
+      })
+    })
+  }
+
+  async readByKeys(table: TableSchema | TargetTablePlan, keyColumns: string[], keys: unknown[][]): Promise<Row[]> {
+    if (!keys.length) return []
+    const ref = qualifiedMy(table.namespace ?? this.cfg.database, table.name)
+    const out: Row[] = []
+    const colDefs = table.columns as { name: string; type?: CanonicalType }[]
+    const types = keyColumns.map((k) => colDefs.find((c) => c.name === k)?.type)
+    for (let i = 0; i < keys.length; i += 1000) {
+      const part = keys.slice(i, i + 1000)
+      const values: unknown[] = []
+      const tuples = part.map((k) => `(${k.map((v, j) => (values.push(toMysqlParam(v, types[j])), "?")).join(", ")})`)
+      const [rows] = await this.getPool().query<RowDataPacket[]>(
+        `SELECT ${mysqlSelectList(colDefs)} FROM ${ref} WHERE (${keyColumns.map(quoteId).join(", ")}) IN (${tuples.join(", ")})`,
+        values
+      )
+      out.push(...(rows as Row[]))
+    }
+    if ("kind" in table && "primaryKey" in table && "estimatedRows" in table) {
+      return out.map((r) => canonicalMysqlRow(r, table as TableSchema))
+    }
+    return out
+  }
+
+  async prepareCdc(ctx: { jobSeq: number; jobKey: string; tables: TableSchema[]; resources: CdcResources }) {
+    // server_id must be unique among all replicas of the source: derive it from the job's UUID
+    // (1,000,000 … ~269,000,000) instead of the per-installation job number.
+    const derived = 1_000_000 + (parseInt(ctx.jobKey.slice(0, 7), 16) || ctx.jobSeq)
+    const resources: CdcResources = { ...ctx.resources, serverId: (ctx.resources.serverId as number) ?? derived }
+    const start = await currentBinlogPosition(this.getPool())
+    return { start: start as CdcPosition, resources }
+  }
+
+  async streamChanges(ctx: {
+    from: CdcPosition
+    tables: TableSchema[]
+    resources: CdcResources
+    onTransaction: (tx: CdcTransaction) => Promise<void>
+  }): Promise<CdcStream> {
+    return startMysqlStream({
+      options: mysqlOptions(this.cfg),
+      serverId: Number(ctx.resources.serverId),
+      from: { file: String(ctx.from.file), pos: Number(ctx.from.pos) },
+      tables: ctx.tables,
+      onTransaction: ctx.onTransaction,
+    })
+  }
+
+  async cdcBacklog(ctx: { resources: CdcResources; read: CdcPosition | null; applied: CdcPosition | null }): Promise<CdcBacklog> {
+    const pool = this.getPool()
+    const head = await currentBinlogPosition(pool)
+    const [logs] = await pool.query<RowDataPacket[]>("SHOW BINARY LOGS")
+    const sizes = new Map(logs.map((l) => [String(l.Log_name), Number(l.File_size)]))
+    const order = logs.map((l) => String(l.Log_name))
+    /** Bytes from `p` to the head, or null when p's file is no longer on the server. */
+    const distance = (p: CdcPosition | null): number | null => {
+      if (!p?.file) return null
+      const file = String(p.file)
+      const pos = Number(p.pos)
+      if (file === head.file) return Math.max(0, head.pos - pos)
+      const i = order.indexOf(file)
+      const h = order.indexOf(head.file)
+      if (i < 0 || h < 0 || i > h) return null
+      let total = Math.max(0, (sizes.get(file) ?? pos) - pos)
+      for (let k = i + 1; k < h; k++) total += sizes.get(order[k]) ?? 0
+      return total + head.pos
+    }
+    const applied = distance(ctx.applied)
+    const read = ctx.read ?? ctx.applied
+    let caughtUp: boolean | null = null
+    if (read?.file) {
+      if (String(read.file) === head.file) caughtUp = head.pos <= Number(read.pos)
+      else {
+        // right after a rotation the new file holds only its headers
+        const i = order.indexOf(String(read.file))
+        caughtUp = i >= 0 && order[i + 1] === head.file && sizes.get(String(read.file)) === Number(read.pos) && head.pos <= 4096
+      }
+    }
+    const purged = ctx.applied?.file && !sizes.has(String(ctx.applied.file))
+    return {
+      head: `${head.file}:${head.pos}`,
+      bytes: applied,
+      caughtUp,
+      warning: purged
+        ? `Binlog ${String(ctx.applied!.file)} sudah dihapus server (retensi binlog); CDC tidak bisa lanjut, pilih "Ulangi snapshot"`
+        : null,
+    }
+  }
+
+  describePosition(p: CdcPosition | SnapshotPoint | null | undefined): string {
+    return p?.file ? `${String(p.file)}:${String(p.pos)}` : "–"
+  }
+
+  async cleanupCdc(): Promise<void> {
+    // Nothing is created on the server for MySQL CDC.
+  }
+
+  comparePoints(a: SnapshotPoint, b: SnapshotPoint): number {
+    return compareBinlog(a, b)
+  }
+
+  // ------------------------------------------------------------------ target
+
+  nativeTypeFor(col: { type: CanonicalType; length?: number; precision?: number; scale?: number; isKey: boolean }) {
+    return canonicalToMysql(col)
+  }
+
+  private columnDdl(c: TargetColumn): string {
+    return `${quoteId(c.name)} ${c.nativeType}${c.nullable ? " NULL" : " NOT NULL"}`
+  }
+
+  private createSql(plan: TargetTablePlan): string[] {
+    const ref = qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)
+    const defs = plan.columns.map((c) => this.columnDdl(c))
+    if (plan.primaryKey.length) defs.push(`PRIMARY KEY (${plan.primaryKey.map(quoteId).join(", ")})`)
+    for (const idx of plan.indexes) {
+      defs.push(`${idx.unique ? "UNIQUE " : ""}KEY ${quoteId(idx.name)} (${idx.fields.map(quoteId).join(", ")})`)
+    }
+    return [`CREATE TABLE IF NOT EXISTS ${ref} (\n  ${defs.join(",\n  ")}\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
+  }
+
+  async describeEnsure(plans: TargetTablePlan[]): Promise<string[]> {
+    const out: string[] = []
+    for (const plan of plans) {
+      const ref = qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)
+      if (plan.action === "recreate") out.push(`DROP TABLE IF EXISTS ${ref}`)
+      out.push(...this.createSql(plan))
+      if (plan.action === "truncate") out.push(`TRUNCATE TABLE ${ref}`)
+    }
+    return out
+  }
+
+  async ensureTables(plans: TargetTablePlan[]): Promise<void> {
+    const pool = this.getPool()
+    for (const plan of plans) {
+      this.targetPlans.set(plan.id, plan)
+      for (const sql of this.createSql(plan)) await pool.query(sql)
+      const [rows] = await pool.query<RowDataPacket[]>(
+        `SELECT COLUMN_NAME AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?`,
+        [plan.namespace ?? this.cfg.database, plan.name]
+      )
+      const existing = new Set(rows.map((r) => String(r.c)))
+      for (const c of plan.columns) {
+        if (!existing.has(c.name)) {
+          await pool.query(`ALTER TABLE ${qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)} ADD COLUMN ${quoteId(c.name)} ${c.nativeType} NULL`)
+        }
+      }
+    }
+  }
+
+  registerPlans(plans: TargetTablePlan[]) {
+    for (const p of plans) this.targetPlans.set(p.id, p)
+  }
+
+  async clearTable(plan: TargetTablePlan): Promise<void> {
+    const pool = this.getPool()
+    const ref = qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)
+    if (plan.action === "recreate") {
+      await pool.query(`DROP TABLE IF EXISTS ${ref}`)
+      for (const sql of this.createSql(plan)) await pool.query(sql)
+      return
+    }
+    await pool.query(`TRUNCATE TABLE ${ref}`)
+  }
+
+  async swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void> {
+    const pool = this.getPool()
+    const db = plan.namespace ?? this.cfg.database
+    const old = `${plan.name}__rm_old`
+    await pool.query(`DROP TABLE IF EXISTS ${qualifiedMy(db, old)}`)
+    // RENAME TABLE with several pairs is atomic in MySQL
+    await pool.query(
+      `RENAME TABLE ${qualifiedMy(db, plan.name)} TO ${qualifiedMy(db, old)}, ${qualifiedMy(shadow.namespace ?? db, shadow.name)} TO ${qualifiedMy(db, plan.name)}`
+    )
+    await pool.query(`DROP TABLE IF EXISTS ${qualifiedMy(db, old)}`)
+  }
+
+  private planFor(tableId: string): TargetTablePlan {
+    const plan = this.targetPlans.get(tableId)
+    if (!plan) throw new Error(`Tabel target ${tableId} belum disiapkan`)
+    return plan
+  }
+
+  private colType(plan: TargetTablePlan, name: string): CanonicalType | undefined {
+    return plan.columns.find((c) => c.name === name)?.type
+  }
+
+  async write(ops: WriteOp[]): Promise<void> {
+    if (!ops.length) return
+    const conn = await this.getPool().getConnection()
+    try {
+      await conn.beginTransaction()
+      let i = 0
+      while (i < ops.length) {
+        const op = ops[i]
+        if (op.kind === "upsert" || op.kind === "insert") {
+          const signature = (o: WriteOp) =>
+            o.kind === op.kind && o.table === op.table
+              ? Object.keys((o as { row: Row }).row)
+                  .filter((k) => (o as { row: Row }).row[k] !== undefined)
+                  .join("\u0000")
+              : null
+          const sig = signature(op)
+          const group: Row[] = []
+          let j = i
+          while (j < ops.length && signature(ops[j]) === sig) {
+            group.push((ops[j] as { row: Row }).row)
+            j++
+          }
+          if (op.kind === "upsert") await this.execUpsert(conn, op.table, group, op.keyColumns)
+          else await this.execInsert(conn, op.table, group)
+          i = j
+          continue
+        }
+        if (op.kind === "delete") {
+          const keys: Row[] = []
+          let j = i
+          while (j < ops.length && ops[j].kind === "delete" && (ops[j] as { table: string }).table === op.table) {
+            keys.push((ops[j] as { key: Row }).key)
+            j++
+          }
+          await this.execDelete(conn, op.table, keys)
+          i = j
+          continue
+        }
+        if (op.kind === "deleteMatch") await this.execDeleteMatch(conn, op.table, op.row)
+        else if (op.kind === "replaceChildren") {
+          await this.execDelete(conn, op.table, [op.parentKey])
+          if (op.rows.length) await this.execInsert(conn, op.table, op.rows)
+        } else if (op.kind === "deleteChildren") await this.execDelete(conn, op.table, [op.parentKey])
+        else throw new Error(`Operasi ${op.kind} tidak didukung untuk target MySQL`)
+        i++
+      }
+      await conn.commit()
+    } catch (err) {
+      await conn.rollback().catch(() => {})
+      throw err
+    } finally {
+      conn.release()
+    }
+  }
+
+  private async execInsert(conn: PoolConnection, tableId: string, rows: Row[], suffix = "") {
+    if (!rows.length) return
+    const plan = this.planFor(tableId)
+    const cols = Object.keys(rows[0]).filter((k) => rows[0][k] !== undefined)
+    const perStmt = Math.max(1, Math.floor(20000 / Math.max(1, cols.length)))
+    for (let s = 0; s < rows.length; s += perStmt) {
+      const part = rows.slice(s, s + perStmt)
+      const values: unknown[] = []
+      const tuples = part.map((r) => `(${cols.map((c) => (values.push(toMysqlParam(r[c], this.colType(plan, c))), "?")).join(", ")})`)
+      await conn.query(
+        `INSERT INTO ${qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)} (${cols.map(quoteId).join(", ")}) VALUES ${tuples.join(", ")}${suffix}`,
+        values
+      )
+    }
+  }
+
+  private async execUpsert(conn: PoolConnection, tableId: string, rows: Row[], keyColumns: string[]) {
+    if (!rows.length) return
+    const byKey = new Map<string, Row>()
+    for (const r of rows) byKey.set(keyColumns.map((k) => normalizeForCompare(r[k])).join("\u0001"), r)
+    const unique = [...byKey.values()]
+    const cols = Object.keys(unique[0]).filter((k) => unique[0][k] !== undefined)
+    const updateCols = cols.filter((c) => !keyColumns.includes(c))
+    const suffix = updateCols.length
+      ? ` ON DUPLICATE KEY UPDATE ${updateCols.map((c) => `${quoteId(c)} = VALUES(${quoteId(c)})`).join(", ")}`
+      : ` ON DUPLICATE KEY UPDATE ${quoteId(keyColumns[0])} = ${quoteId(keyColumns[0])}`
+    await this.execInsert(conn, tableId, unique, suffix)
+  }
+
+  private async execDelete(conn: PoolConnection, tableId: string, keys: Row[]) {
+    if (!keys.length) return
+    const plan = this.planFor(tableId)
+    const cols = Object.keys(keys[0])
+    for (let s = 0; s < keys.length; s += 1000) {
+      const part = keys.slice(s, s + 1000)
+      const values: unknown[] = []
+      const tuples = part.map((k) => `(${cols.map((c) => (values.push(toMysqlParam(k[c], this.colType(plan, c))), "?")).join(", ")})`)
+      await conn.query(
+        `DELETE FROM ${qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)} WHERE (${cols.map(quoteId).join(", ")}) IN (${tuples.join(", ")})`,
+        values
+      )
+    }
+  }
+
+  private async execDeleteMatch(conn: PoolConnection, tableId: string, row: Row) {
+    const plan = this.planFor(tableId)
+    const values: unknown[] = []
+    const conds = Object.keys(row)
+      .filter((c) => row[c] !== undefined)
+      .map((c) => {
+        const t = this.colType(plan, c)
+        values.push(toMysqlParam(row[c], t))
+        // JSON columns compare as JSON values
+        return t === "json" || t === "array" || t === "document" ? `${quoteId(c)} <=> CAST(? AS JSON)` : `${quoteId(c)} <=> ?`
+      })
+    await conn.query(`DELETE FROM ${qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)} WHERE ${conds.join(" AND ")} LIMIT 1`, values)
+  }
+
+  async scanAll(plan: TargetTablePlan, batchSize: number, onBatch: (rows: Row[]) => Promise<void>): Promise<void> {
+    const conn = await this.getPool().getConnection()
+    try {
+      const pseudo: TableSchema = {
+        key: plan.id,
+        namespace: plan.namespace ?? this.cfg.database,
+        name: plan.name,
+        kind: "table",
+        columns: plan.columns.map((c) => ({ name: c.name, type: c.type, sourceType: c.nativeType, nullable: c.nullable })),
+        primaryKey: plan.primaryKey,
+        uniqueKeys: [],
+        estimatedRows: 0,
+      }
+      await this.streamWholeTable(
+        conn,
+        `SELECT ${mysqlSelectList(pseudo.columns)} FROM ${qualifiedMy(pseudo.namespace, plan.name)}`,
+        pseudo,
+        batchSize,
+        (rows) => onBatch(rows),
+        new AbortController().signal
+      )
+    } finally {
+      conn.release()
+    }
+  }
+
+  async readTargetByKeys(plan: TargetTablePlan, keyColumns: string[], keys: Row[]): Promise<Row[]> {
+    const rows = await this.readByKeys(plan, keyColumns, keys.map((k) => keyColumns.map((c) => k[c])))
+    const pseudo: TableSchema = {
+      key: plan.id,
+      namespace: plan.namespace ?? this.cfg.database,
+      name: plan.name,
+      kind: "table",
+      columns: plan.columns.map((c) => ({ name: c.name, type: c.type, sourceType: c.nativeType, nullable: c.nullable })),
+      primaryKey: plan.primaryKey,
+      uniqueKeys: [],
+      estimatedRows: 0,
+    }
+    return rows.map((r) => canonicalMysqlRow(r, pseudo))
+  }
+}

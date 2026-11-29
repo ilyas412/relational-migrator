@@ -1,0 +1,80 @@
+import crypto from "node:crypto"
+import { pool } from "../db/pool.js"
+import { config } from "../config.js"
+
+export type Role = "admin" | "operator" | "viewer"
+
+export interface SessionUser {
+  id: string
+  email: string
+  name: string
+  role: Role
+}
+
+export const SESSION_COOKIE = "rm_session"
+
+const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest("hex")
+
+export async function createSession(userId: string, ip: string | undefined, userAgent: string | undefined) {
+  const token = crypto.randomBytes(32).toString("base64url")
+  const expires = new Date(Date.now() + config.sessionTtlHours * 3600_000)
+  await pool.query(
+    `INSERT INTO sessions(id, user_id, expires_at, ip, user_agent) VALUES ($1, $2, $3, $4, $5)`,
+    [sha256(token), userId, expires.toISOString(), ip ?? null, userAgent?.slice(0, 300) ?? null]
+  )
+  return { token, expires }
+}
+
+export async function findSessionUser(token: string | undefined): Promise<SessionUser | null> {
+  if (!token) return null
+  const { rows } = await pool.query<SessionUser & { active: boolean }>(
+    `SELECT u.id, u.email, u.name, u.role, u.active
+       FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.id = $1 AND s.expires_at > now()`,
+    [sha256(token)]
+  )
+  const row = rows[0]
+  if (!row || !row.active) return null
+  return { id: row.id, email: row.email, name: row.name, role: row.role }
+}
+
+export async function deleteSession(token: string | undefined) {
+  if (!token) return
+  await pool.query("DELETE FROM sessions WHERE id = $1", [sha256(token)])
+}
+
+export async function deleteUserSessions(userId: string) {
+  await pool.query("DELETE FROM sessions WHERE user_id = $1", [userId])
+}
+
+export async function purgeExpiredSessions() {
+  await pool.query("DELETE FROM sessions WHERE expires_at < now()")
+}
+
+const rank: Record<Role, number> = { viewer: 1, operator: 2, admin: 3 }
+export const hasRole = (user: SessionUser, min: Role) => rank[user.role] >= rank[min]
+
+/** Simple in-memory limiter for failed logins: 5 failures per 15 minutes per ip+email. */
+const failures = new Map<string, { count: number; first: number }>()
+const WINDOW_MS = 15 * 60_000
+const MAX_FAILURES = 5
+
+export function loginBlocked(key: string): boolean {
+  const entry = failures.get(key)
+  if (!entry) return false
+  if (Date.now() - entry.first > WINDOW_MS) {
+    failures.delete(key)
+    return false
+  }
+  return entry.count >= MAX_FAILURES
+}
+
+export function recordLoginFailure(key: string) {
+  const entry = failures.get(key)
+  if (!entry || Date.now() - entry.first > WINDOW_MS) failures.set(key, { count: 1, first: Date.now() })
+  else entry.count++
+}
+
+export function clearLoginFailures(key: string) {
+  failures.delete(key)
+}

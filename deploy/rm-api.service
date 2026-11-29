@@ -1,0 +1,24 @@
+[Unit]
+Description=Universal DB Migrator - API + worker (127.0.0.1:4000)
+After=network-online.target postgresql.service mysqld.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=dev
+Group=dev
+WorkingDirectory=/home/dev/rm/server
+# server/.env (HOST=127.0.0.1, PORT=4000, DATABASE_URL, RM_SECRET_KEY) is read by the app itself.
+# The metadata database password comes from /home/dev/.pgpass (never from this file).
+Environment=NODE_ENV=production
+# A fixed worker id: after a crash/restart the worker takes its own jobs back at once (from the checkpoint)
+# instead of waiting for their lease to expire.
+Environment=WORKER_ID=rm-api-1
+ExecStart=/usr/bin/node dist/index.js
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

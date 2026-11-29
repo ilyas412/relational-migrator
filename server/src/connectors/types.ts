@@ -1,0 +1,253 @@
+import type { CanonicalType, Row, TableSchema } from "../core/canonical.js"
+
+export type DbType = "postgresql" | "mysql" | "mongodb"
+
+export interface ConnectionOptions {
+  /** TLS: disable | require (no CA check) | verify (CA check). */
+  ssl?: "disable" | "require" | "verify"
+  /** PostgreSQL: schemas to introspect (default: all non-system schemas). */
+  schemas?: string[]
+  /** MongoDB: authSource, replicaSet, directConnection. */
+  authSource?: string
+  replicaSet?: string
+  directConnection?: boolean
+  /** MongoDB: use a full connection string instead of host/port (password still from the field). */
+  uri?: string
+  /** MongoDB: number of documents sampled to infer the schema. */
+  sampleSize?: number
+}
+
+export interface ConnectionConfig {
+  id?: string
+  name?: string
+  type: DbType
+  host: string
+  port: number
+  database: string
+  username?: string | null
+  password?: string | null
+  options: ConnectionOptions
+  maxParallelReaders?: number
+  rowsPerSecond?: number
+}
+
+export interface Prerequisite {
+  key: string
+  label: string
+  ok: boolean
+  severity: "error" | "warning" | "info"
+  detail: string
+  /** SQL/command to fix the problem. */
+  fix?: string
+}
+
+/** A key range of a table that is read independently (and resumed independently). */
+export interface ChunkState {
+  id: string
+  /** Inclusive lower bound on the first key column (null = open). */
+  lower: unknown | null
+  /** Exclusive upper bound on the first key column (null = open). */
+  upper: unknown | null
+  /** Last key read (all key columns, JSON-serializable), null = not started. */
+  lastKey: unknown[] | null
+  done: boolean
+  rowsRead: number
+}
+
+/** Consistent point of a table snapshot, comparable with CDC positions of the same source. */
+export type SnapshotPoint = Record<string, unknown>
+/** Resume position of a CDC stream (JSON). */
+export type CdcPosition = Record<string, unknown>
+
+export interface TableReader {
+  /** Point the data read by this reader is consistent with (null when not consistent). */
+  point: SnapshotPoint | null
+  readChunk(
+    chunk: ChunkState,
+    batchSize: number,
+    onBatch: (rows: Row[], lastKey: unknown[] | null) => Promise<void>,
+    signal: AbortSignal
+  ): Promise<void>
+  close(): Promise<void>
+}
+
+export interface ChangeEvent {
+  op: "insert" | "update" | "delete"
+  tableKey: string
+  /** Row after the change (insert/update). Columns with undefined were not sent (unchanged TOAST). */
+  after?: Row | null
+  /** Full row before the change, when the source provides it. */
+  before?: Row | null
+  /** Key columns of the row (delete/update without full before image). */
+  key?: Row | null
+}
+
+export interface CdcTransaction {
+  /** Position to store after this transaction is written (resume point). */
+  position: CdcPosition
+  /** Comparable position of the commit, used against per-table snapshot points. */
+  commit: SnapshotPoint
+  events: ChangeEvent[]
+  timestampMs: number
+}
+
+export interface CdcStream {
+  /** Resolves when stopped, rejects on a stream error. */
+  done: Promise<void>
+  /** Confirms everything up to `position` is durably written (lets the source free logs). */
+  ack(position: CdcPosition): Promise<void>
+  stop(): Promise<void>
+}
+
+export interface CdcResources {
+  [k: string]: unknown
+}
+
+/** How far the source log is ahead of this job (GoldenGate-style backlog). */
+export interface CdcBacklog {
+  /** Current end of the source log, human readable (LSN, binlog file:pos, cluster time). */
+  head: string
+  /** Bytes of source log not yet applied by this job (PostgreSQL WAL / MySQL binlog); null when unknown. */
+  bytes: number | null
+  /** Source log the server keeps for this job (PostgreSQL slot). */
+  retainedBytes?: number | null
+  /** How long the source keeps its log (MongoDB oplog window), in seconds. */
+  retentionSeconds?: number | null
+  /** true when the reader has read everything up to the head; null when the source cannot tell. */
+  caughtUp: boolean | null
+  /** Something the operator should act on (slot about to be lost, binlog purged…). */
+  warning?: string | null
+}
+
+export interface SourceConnector {
+  readonly type: DbType
+  test(): Promise<{ version: string; latencyMs: number }>
+  introspect(): Promise<TableSchema[]>
+  sampleRows(table: TableSchema, limit: number): Promise<Row[]>
+  countRows(table: TableSchema): Promise<number>
+  checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]>
+  /** Splits a table into ranges on its key (or a single range when it can't be split). */
+  planChunks(table: TableSchema, keyColumns: string[], parallelism: number): Promise<ChunkState[]>
+  /** Opens a reader for one table. consistent=true captures a CDC-comparable snapshot point. */
+  openTableReader(table: TableSchema, keyColumns: string[], opts: { consistent: boolean; readers: number }): Promise<TableReader>
+  /** Reads rows by key (validation). */
+  readByKeys(table: TableSchema, keyColumns: string[], keys: unknown[][]): Promise<Row[]>
+  /** Prepares CDC (slot/publication/binlog position) and returns the starting position. */
+  /**
+   * jobKey: unique id of the job (UUID without dashes). Resource names (slot, publication, server id)
+   * include it so two installations — or a reset metadata database — never collide on one source.
+   */
+  prepareCdc(ctx: { jobSeq: number; jobKey: string; tables: TableSchema[]; resources: CdcResources; publication?: string }): Promise<{
+    start: CdcPosition
+    resources: CdcResources
+  }>
+  streamChanges(ctx: {
+    from: CdcPosition
+    tables: TableSchema[]
+    resources: CdcResources
+    onTransaction: (tx: CdcTransaction) => Promise<void>
+    /**
+     * Called when the source says the reader is caught up and every delivered transaction has been acknowledged.
+     * `position` (when given) is a later, safe resume point: an idle job can checkpoint it so the source frees its log.
+     */
+    onIdle?: (info: { position?: CdcPosition }) => void
+  }): Promise<CdcStream>
+  /** Measures the source log ahead of the job; `read` is the last position delivered, `applied` the last checkpoint. */
+  cdcBacklog?(ctx: { resources: CdcResources; read: CdcPosition | null; applied: CdcPosition | null }): Promise<CdcBacklog>
+  /**
+   * Current wall-clock time of the source server (ms since epoch). Commit timestamps come from the source's clock,
+   * so the engine uses this to correct lag for clock skew between the source and the worker.
+   */
+  serverClockMs?(): Promise<number>
+  /** Human readable CDC position or commit point. */
+  describePosition(p: CdcPosition | SnapshotPoint | null | undefined): string
+  /** Removes CDC resources created for a job (slot, publication). */
+  cleanupCdc(resources: CdcResources): Promise<void>
+  /** -1/0/1: a < b, equal, a > b (for commit positions vs snapshot points). */
+  comparePoints(a: SnapshotPoint, b: SnapshotPoint): number
+  close(): Promise<void>
+}
+
+// ---------------------------------------------------------------------------
+// Target side
+// ---------------------------------------------------------------------------
+
+export interface TargetColumn {
+  name: string
+  type: CanonicalType
+  nativeType: string
+  nullable: boolean
+  elementType?: CanonicalType
+  length?: number
+  precision?: number
+  scale?: number
+}
+
+export interface TargetTablePlan {
+  /** Unique id inside a job: "<namespace>.<name>". */
+  id: string
+  kind: "table" | "collection"
+  namespace?: string
+  name: string
+  columns: TargetColumn[]
+  primaryKey: string[]
+  indexes: { name: string; fields: string[]; unique: boolean }[]
+  action: "create" | "truncate" | "recreate"
+}
+
+export type WriteOp =
+  // relational
+  | { kind: "upsert"; table: string; row: Row; keyColumns: string[] }
+  | { kind: "insert"; table: string; row: Row }
+  | { kind: "delete"; table: string; key: Row }
+  | { kind: "deleteMatch"; table: string; row: Row }
+  | { kind: "replaceChildren"; table: string; parentKey: Row; rows: Row[] }
+  | { kind: "deleteChildren"; table: string; parentKey: Row }
+  // mongodb
+  | { kind: "replaceDoc"; table: string; id: unknown; doc: Row }
+  | { kind: "setFields"; table: string; id: unknown; fields: Row; unset?: string[] }
+  | { kind: "insertDoc"; table: string; doc: Row }
+  | { kind: "deleteDoc"; table: string; id: unknown }
+  | { kind: "embedArrayUpsert"; table: string; parentId: unknown; field: string; elementKey: Row; element: Row; pullFirst: boolean }
+  | { kind: "embedArrayPull"; table: string; field: string; elementKey: Row }
+  | { kind: "embedObjectSet"; table: string; parentId: unknown; field: string; element: Row; elementKey: Row; pullFirst: boolean }
+  | { kind: "embedObjectUnset"; table: string; field: string; elementKey: Row }
+
+export interface WriteOpMeta {
+  op: WriteOp
+  /** Index into the batch's source events, for error isolation. */
+  eventIndex: number
+}
+
+export interface TargetConnector {
+  readonly type: DbType
+  /** Native type for a canonical column + warnings about precision/range loss. */
+  nativeTypeFor(col: {
+    type: CanonicalType
+    length?: number
+    precision?: number
+    scale?: number
+    elementType?: CanonicalType
+    isKey: boolean
+  }): {
+    nativeType: string
+    warnings: string[]
+  }
+  /** DDL/commands that ensureTables would run (shown in the plan). */
+  describeEnsure(plans: TargetTablePlan[]): Promise<string[]>
+  ensureTables(plans: TargetTablePlan[]): Promise<void>
+  clearTable(plan: TargetTablePlan): Promise<void>
+  /** Replaces `plan` with the fully loaded `shadow` table atomically (fullRefresh). */
+  swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void>
+  /** Writes ops in order (one transaction for relational targets). */
+  write(ops: WriteOp[]): Promise<void>
+  countRows(plan: TargetTablePlan, filter?: Row): Promise<number>
+  /** Validation reads (keys are rows holding the key columns). */
+  readTargetByKeys(plan: TargetTablePlan, keyColumns: string[], keys: Row[]): Promise<Row[]>
+  /** Streams all rows (for multiset validation of tables without a key). */
+  scanAll(plan: TargetTablePlan, batchSize: number, onBatch: (rows: Row[]) => Promise<void>): Promise<void>
+  /** Validation of embedded children: counts and reads elements. */
+  countEmbedded?(collection: string, field: string, kind: "array" | "object"): Promise<number>
+  readEmbedded?(collection: string, field: string, keyFields: string[], keys: Row[]): Promise<Row[]>
+  close(): Promise<void>
+}

@@ -1,0 +1,80 @@
+import type { ConnectionConfig, SourceConnector, TargetConnector } from "./types.js"
+import { PostgresConnector } from "./postgres/connector.js"
+import { MysqlConnector } from "./mysql/connector.js"
+import { MongoConnector } from "./mongodb/connector.js"
+
+export type Connector = SourceConnector & TargetConnector
+
+export function createConnector(cfg: ConnectionConfig): Connector {
+  switch (cfg.type) {
+    case "postgresql":
+      return new PostgresConnector(cfg)
+    case "mysql":
+      return new MysqlConnector(cfg)
+    case "mongodb":
+      return new MongoConnector(cfg)
+  }
+}
+
+/** Human readable CDC position without opening a connection (describePosition uses no connection state). */
+export function describeCdcPosition(type: ConnectionConfig["type"], p: Record<string, unknown> | null | undefined): string | null {
+  if (!p) return null
+  try {
+    const proto = { postgresql: PostgresConnector, mysql: MysqlConnector, mongodb: MongoConnector }[type].prototype
+    return proto.describePosition.call(null as never, p)
+  } catch {
+    return null
+  }
+}
+
+export const DEFAULT_PORTS = { postgresql: 5432, mysql: 3306, mongodb: 27017 } as const
+
+/** Opens a connector, runs fn and always closes it. */
+export async function withConnector<T>(cfg: ConnectionConfig, fn: (c: Connector) => Promise<T>): Promise<T> {
+  const c = createConnector(cfg)
+  try {
+    return await fn(c)
+  } finally {
+    await c.close().catch(() => {})
+  }
+}
+
+/** Errors that mean "try again later" (network/server restarts) instead of "this data is bad". */
+export function isTransientError(err: unknown): boolean {
+  const e = err as { code?: string; name?: string; message?: string; errno?: string; errorLabels?: string[] }
+  const code = String(e?.code ?? e?.errno ?? "")
+  const msg = String(e?.message ?? "")
+  if (
+    [
+      "ECONNRESET",
+      "ECONNREFUSED",
+      "ETIMEDOUT",
+      "EPIPE",
+      "ECONNABORTED",
+      "EHOSTUNREACH",
+      "ENETUNREACH",
+      "ENETDOWN",
+      "ER_SERVER_SHUTDOWN",
+      "ENOTFOUND",
+      "EAI_AGAIN",
+      "PROTOCOL_CONNECTION_LOST",
+      "57P01", // admin_shutdown
+      "57P02",
+      "57P03", // cannot_connect_now
+      "08000",
+      "08003",
+      "08006",
+      "08001",
+      "40001", // serialization failure
+      "40P01", // deadlock
+      "ER_LOCK_DEADLOCK",
+      "ER_LOCK_WAIT_TIMEOUT",
+      "ER_CON_COUNT_ERROR",
+    ].includes(code)
+  ) {
+    return true
+  }
+  if (e?.name && /MongoNetwork|MongoServerSelection|MongoNotConnected|PoolClosed|MongoPoolCleared/i.test(e.name)) return true
+  if (Array.isArray(e?.errorLabels) && e.errorLabels.some((l) => /Retryable|TransientTransaction/i.test(l))) return true
+  return /Connection terminated|connection.*(closed|reset|lost)|socket hang up|timeout exceeded when trying to connect|Too many connections|closed state|server has gone away|terminating connection|server closed the connection|connection error|not queryable|Connection terminated unexpectedly|read ECONNRESET|write EPIPE/i.test(msg)
+}

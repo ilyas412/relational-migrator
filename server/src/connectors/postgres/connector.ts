@@ -1,0 +1,1024 @@
+import pg from "pg"
+import crypto from "node:crypto"
+import type { ColumnDef, Row, TableSchema, UniqueKey } from "../../core/canonical.js"
+import { normalizeForCompare, toPlainJson } from "../../core/canonical.js"
+import type {
+  CdcBacklog,
+  CdcPosition,
+  CdcResources,
+  CdcStream,
+  CdcTransaction,
+  ChunkState,
+  ConnectionConfig,
+  Prerequisite,
+  SnapshotPoint,
+  SourceConnector,
+  TableReader,
+  TargetColumn,
+  TargetConnector,
+  TargetTablePlan,
+  WriteOp,
+} from "../types.js"
+import { PgTypeRegistry, builtinPgTypes, canonicalToPg, pgToCanonical, qualified, quoteIdent } from "./types.js"
+import { startPgStream } from "./cdc.js"
+import { compareLsn } from "./lsn.js"
+
+export function pgClientConfig(cfg: ConnectionConfig): pg.ClientConfig {
+  const ssl =
+    cfg.options.ssl === "require"
+      ? { rejectUnauthorized: false }
+      : cfg.options.ssl === "verify"
+        ? { rejectUnauthorized: true }
+        : false
+  return {
+    host: cfg.host,
+    port: cfg.port,
+    database: cfg.database,
+    user: cfg.username ?? undefined,
+    password: cfg.password ?? undefined,
+    ssl,
+    application_name: "universal-db-migrator",
+    connectionTimeoutMillis: 15_000,
+    keepAlive: true,
+  }
+}
+
+const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema"]
+
+function tableRef(t: TableSchema) {
+  return qualified(t.namespace, t.name)
+}
+
+/** Converts a canonical value into a pg query parameter. */
+export function toPgParam(value: unknown, type?: string, nativeType?: string): unknown {
+  if (value === null || value === undefined) return null
+  if (Array.isArray(value) && nativeType?.endsWith("[]")) {
+    // native PostgreSQL array: node-pg builds the array literal from a JS array
+    const el = (v: unknown): unknown => (Array.isArray(v) ? v.map(el) : toPgParam(v))
+    return value.map(el)
+  }
+  if (typeof value === "bigint") return value.toString()
+  if (typeof value === "number") {
+    if (Number.isNaN(value)) return "NaN"
+    if (!Number.isFinite(value)) return value > 0 ? "Infinity" : "-Infinity"
+    return value
+  }
+  if (Buffer.isBuffer(value)) return value
+  if (type === "json" || type === "array" || type === "document") return JSON.stringify(toPlainJson(value))
+  if (typeof value === "object") return JSON.stringify(toPlainJson(value))
+  return value
+}
+
+export class PostgresConnector implements SourceConnector, TargetConnector {
+  readonly type = "postgresql" as const
+  private pool: pg.Pool | null = null
+  private registry: PgTypeRegistry | null = null
+  private readonly clientConfig: pg.ClientConfig
+  /** Column types of target tables (for parameter conversion), keyed by plan id. */
+  private readonly targetPlans = new Map<string, TargetTablePlan>()
+
+  constructor(private readonly cfg: ConnectionConfig) {
+    this.clientConfig = pgClientConfig(cfg)
+  }
+
+  private async getRegistry(): Promise<PgTypeRegistry> {
+    if (!this.registry) {
+      const client = new pg.Client({ ...this.clientConfig, types: builtinPgTypes })
+      await client.connect()
+      try {
+        this.registry = await PgTypeRegistry.load(client)
+      } finally {
+        await client.end()
+      }
+    }
+    return this.registry
+  }
+
+  async getPool(): Promise<pg.Pool> {
+    if (!this.pool) {
+      const registry = await this.getRegistry()
+      this.pool = new pg.Pool({
+        ...this.clientConfig,
+        max: Math.max(4, (this.cfg.maxParallelReaders ?? 4) + 2),
+        idleTimeoutMillis: 20_000,
+        types: registry.pgTypes,
+      })
+      this.pool.on("error", () => {
+        // idle client errors are surfaced on the next query
+      })
+    }
+    return this.pool
+  }
+
+  async newClient(): Promise<pg.Client> {
+    const registry = await this.getRegistry()
+    const client = new pg.Client({ ...this.clientConfig, types: registry.pgTypes })
+    await client.connect()
+    client.on("error", () => {})
+    return client
+  }
+
+  async close(): Promise<void> {
+    const p = this.pool
+    this.pool = null
+    if (p) await p.end()
+  }
+
+  // ------------------------------------------------------------------ source
+
+  async test() {
+    const started = Date.now()
+    const client = new pg.Client({ ...this.clientConfig, types: builtinPgTypes })
+    await client.connect()
+    try {
+      const { rows } = await client.query("SELECT version() AS v")
+      return { version: String(rows[0].v), latencyMs: Date.now() - started }
+    } finally {
+      await client.end()
+    }
+  }
+
+  async serverClockMs(): Promise<number> {
+    const pool = await this.getPool()
+    // text cast: independent of the type parsers registered on the pool
+    const { rows } = await pool.query("SELECT (extract(epoch FROM clock_timestamp()) * 1000)::text AS ms")
+    return Number(rows[0].ms)
+  }
+
+  async introspect(): Promise<TableSchema[]> {
+    const pool = await this.getPool()
+    const schemas = this.cfg.options.schemas?.filter(Boolean)
+    const params: unknown[] = [SYSTEM_SCHEMAS]
+    let schemaFilter = ""
+    if (schemas?.length) {
+      params.push(schemas)
+      schemaFilter = "AND n.nspname = ANY($2)"
+    }
+    const { rows } = await pool.query(
+      `SELECT n.nspname AS schema, c.relname AS table, c.relreplident AS replident,
+              GREATEST(c.reltuples, 0)::bigint::text AS reltuples,
+              a.attname AS column, a.attnum, a.attnotnull, a.atttypmod AS typmod, a.attidentity, a.attgenerated,
+              format_type(a.atttypid, a.atttypmod) AS formatted,
+              bt.typname, bt.typtype, bt.typcategory, et.typname AS elem_typname,
+              pg_get_expr(d.adbin, d.adrelid) AS default_expr
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+         JOIN pg_type t ON t.oid = a.atttypid
+         -- resolve domains to their base type
+         JOIN pg_type bt ON bt.oid = CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE t.oid END
+         LEFT JOIN pg_type et ON et.oid = bt.typelem AND bt.typcategory = 'A'
+         LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
+        WHERE c.relkind IN ('r', 'p')
+          AND NOT c.relispartition
+          AND n.nspname <> ALL($1)
+          AND n.nspname NOT LIKE 'pg\\_toast%'
+          AND n.nspname NOT LIKE 'pg\\_temp%'
+          ${schemaFilter}
+        ORDER BY n.nspname, c.relname, a.attnum`,
+      params
+    )
+    const keys = await pool.query(
+      `SELECT n.nspname AS schema, c.relname AS table, ic.relname AS index_name, i.indisprimary AS primary,
+              (i.indexprs IS NOT NULL OR i.indpred IS NOT NULL) AS special,
+              array(SELECT a.attname::text
+                      FROM unnest(i.indkey::int2[]) WITH ORDINALITY k(attnum, ord)
+                      JOIN pg_attribute a ON a.attrelid = c.oid AND a.attnum = k.attnum
+                     ORDER BY k.ord) AS columns,
+              array_length(i.indkey::int2[], 1) AS ncols
+         FROM pg_index i
+         JOIN pg_class c ON c.oid = i.indrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_class ic ON ic.oid = i.indexrelid
+        WHERE (i.indisprimary OR i.indisunique)
+          AND n.nspname <> ALL($1)
+          ${schemaFilter}
+        ORDER BY ic.relname`,
+      params
+    )
+
+    const fks = await pool.query(
+      `SELECT n.nspname AS schema, c.relname AS table, con.conname AS name,
+              rn.nspname AS ref_schema, rc.relname AS ref_table,
+              array(SELECT a.attname::text FROM unnest(con.conkey) WITH ORDINALITY k(attnum, ord)
+                      JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = k.attnum ORDER BY k.ord) AS columns,
+              array(SELECT a.attname::text FROM unnest(con.confkey) WITH ORDINALITY k(attnum, ord)
+                      JOIN pg_attribute a ON a.attrelid = con.confrelid AND a.attnum = k.attnum ORDER BY k.ord) AS ref_columns
+         FROM pg_constraint con
+         JOIN pg_class c ON c.oid = con.conrelid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+         JOIN pg_class rc ON rc.oid = con.confrelid
+         JOIN pg_namespace rn ON rn.oid = rc.relnamespace
+        WHERE con.contype = 'f' AND n.nspname <> ALL($1) ${schemaFilter}
+        ORDER BY con.conname`,
+      params
+    )
+    const tables = new Map<string, TableSchema>()
+    for (const r of rows) {
+      const key = `${r.schema}.${r.table}`
+      let t = tables.get(key)
+      if (!t) {
+        const ri = r.replident as string
+        t = {
+          key,
+          namespace: r.schema,
+          name: r.table,
+          kind: "table",
+          columns: [],
+          primaryKey: [],
+          uniqueKeys: [],
+          estimatedRows: Number(r.reltuples),
+          replicaIdentity: ri === "f" ? "full" : ri === "i" ? "index" : ri === "n" ? "nothing" : "default",
+        }
+        tables.set(key, t)
+      }
+      const mapped = pgToCanonical({
+        typname: r.typname,
+        typtype: r.typtype,
+        typcategory: r.typcategory,
+        formatted: r.formatted,
+        typmod: r.typmod,
+        elemTypname: r.elem_typname ?? undefined,
+      })
+      const col: ColumnDef = {
+        name: r.column,
+        sourceType: r.formatted,
+        nullable: !r.attnotnull,
+        autoIncrement: Boolean(r.attidentity) || /^nextval\(/.test(r.default_expr ?? ""),
+        ...mapped,
+      }
+      t.columns.push(col)
+    }
+    for (const k of keys.rows) {
+      const t = tables.get(`${k.schema}.${k.table}`)
+      if (!t || k.special) continue
+      const cols: string[] = k.columns
+      if (!cols.length || cols.length !== k.ncols) continue
+      if (k.primary) t.primaryKey = cols
+      else {
+        const nullable = cols.some((c) => t.columns.find((x) => x.name === c)?.nullable ?? true)
+        const uk: UniqueKey = { name: k.index_name, columns: cols, nullable }
+        t.uniqueKeys.push(uk)
+      }
+    }
+    for (const f of fks.rows) {
+      const t = tables.get(`${f.schema}.${f.table}`)
+      if (!t) continue
+      ;(t.foreignKeys ??= []).push({
+        name: f.name,
+        columns: f.columns,
+        refTable: `${f.ref_schema}.${f.ref_table}`,
+        refColumns: f.ref_columns,
+      })
+    }
+    return [...tables.values()]
+  }
+
+  async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
+    const pool = await this.getPool()
+    const order = table.primaryKey.length ? ` ORDER BY ${table.primaryKey.map(quoteIdent).join(", ")}` : ""
+    const { rows } = await pool.query(`SELECT * FROM ${tableRef(table)}${order} LIMIT ${Math.max(1, Math.min(limit, 1000))}`)
+    return rows
+  }
+
+  async countRows(table: TableSchema | TargetTablePlan, filter?: Row): Promise<number> {
+    const pool = await this.getPool()
+    const ref = "namespace" in table && table.namespace !== undefined ? qualified(table.namespace, table.name) : quoteIdent(table.name)
+    const values: unknown[] = []
+    let where = ""
+    if (filter && Object.keys(filter).length) {
+      where =
+        " WHERE " +
+        Object.entries(filter)
+          .map(([k, v]) => {
+            values.push(toPgParam(v))
+            return `${quoteIdent(k)} = $${values.length}`
+          })
+          .join(" AND ")
+    }
+    const { rows } = await pool.query(`SELECT count(*)::text AS n FROM ${ref}${where}`, values)
+    return Number(rows[0].n)
+  }
+
+  async checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]> {
+    const pool = await this.getPool()
+    const out: Prerequisite[] = []
+    const info = (
+      await pool.query(
+        `SELECT current_setting('server_version_num')::int AS version,
+                current_setting('wal_level') AS wal_level,
+                current_setting('max_replication_slots')::int AS max_slots,
+                current_setting('max_wal_senders')::int AS max_senders,
+                (SELECT count(*) FROM pg_replication_slots)::int AS used_slots,
+                r.rolreplication AS replication, r.rolsuper AS superuser, current_user AS username
+           FROM pg_roles r WHERE r.rolname = current_user`
+      )
+    ).rows[0]
+    out.push({
+      key: "version",
+      label: "Versi PostgreSQL",
+      ok: info.version >= 100000,
+      severity: "error",
+      detail: `Versi ${Math.floor(info.version / 10000)}.${info.version % 100}`,
+      fix: info.version >= 100000 ? undefined : "Butuh PostgreSQL 10 atau lebih baru",
+    })
+    // SELECT privileges
+    if (tables.length) {
+      const { rows } = await pool.query(
+        `SELECT t AS key FROM unnest($1::text[]) AS t
+          WHERE NOT has_table_privilege(current_user, (quote_ident(split_part(t, '.', 1)) || '.' || quote_ident(substr(t, length(split_part(t, '.', 1)) + 2)))::regclass, 'SELECT')`,
+        [tables.map((t) => t.key)]
+      )
+      out.push({
+        key: "select",
+        label: "Hak SELECT pada tabel",
+        ok: rows.length === 0,
+        severity: "error",
+        detail: rows.length ? `Tidak bisa membaca: ${rows.map((r) => r.key).join(", ")}` : "Semua tabel terpilih bisa dibaca",
+        fix: rows.length
+          ? rows.map((r) => `GRANT SELECT ON ${r.key.split(".").map(quoteIdent).join(".")} TO ${quoteIdent(info.username)};`).join("\n")
+          : undefined,
+      })
+    }
+    if (!forCdc) return out
+
+    out.push({
+      key: "wal_level",
+      label: "wal_level = logical",
+      ok: info.wal_level === "logical",
+      severity: "error",
+      detail: `wal_level sekarang: ${info.wal_level}`,
+      fix:
+        info.wal_level === "logical"
+          ? undefined
+          : "ALTER SYSTEM SET wal_level = logical;  -- lalu restart PostgreSQL",
+    })
+    out.push({
+      key: "replication_role",
+      label: "User punya hak REPLICATION",
+      ok: info.replication || info.superuser,
+      severity: "error",
+      detail: info.replication || info.superuser ? `User ${info.username} boleh membaca WAL` : `User ${info.username} belum punya REPLICATION`,
+      fix: info.replication || info.superuser ? undefined : `ALTER ROLE ${quoteIdent(info.username)} WITH REPLICATION;`,
+    })
+    const freeSlots = info.max_slots - info.used_slots
+    out.push({
+      key: "slots",
+      label: "Slot replikasi tersedia",
+      ok: freeSlots >= 2,
+      severity: freeSlots >= 1 ? "warning" : "error",
+      detail: `${freeSlots} dari ${info.max_slots} slot kosong (1 slot per job + 1 slot sementara per tabel yang sedang di-snapshot)`,
+      fix: freeSlots >= 2 ? undefined : "ALTER SYSTEM SET max_replication_slots = 20;  -- lalu restart",
+    })
+    // Tables without a usable replica identity: UPDATE/DELETE would fail ON THE SOURCE once published.
+    // read the replica identity live: the cached schema may predate an ALTER TABLE … REPLICA IDENTITY FULL
+    const liveIdentity = new Map<string, string>()
+    if (tables.length) {
+      const { rows } = await pool.query<{ key: string; ri: string }>(
+        `SELECT t AS key, c.relreplident AS ri FROM unnest($1::text[]) AS t
+           JOIN pg_class c ON c.oid = to_regclass(quote_ident(split_part(t, '.', 1)) || '.' || quote_ident(substr(t, length(split_part(t, '.', 1)) + 2)))`,
+        [tables.map((t) => t.key)]
+      )
+      for (const r of rows) liveIdentity.set(r.key, r.ri === "f" ? "full" : r.ri === "i" ? "index" : r.ri === "n" ? "nothing" : "default")
+    }
+    const identityOf = (t: TableSchema) => liveIdentity.get(t.key) ?? t.replicaIdentity
+    const risky = tables.filter(
+      (t) => (identityOf(t) === "default" && t.primaryKey.length === 0) || identityOf(t) === "nothing"
+    )
+    out.push({
+      key: "replica_identity",
+      label: "Replica identity tabel tanpa primary key",
+      ok: risky.length === 0,
+      severity: "error",
+      detail: risky.length
+        ? `Tabel tanpa primary key harus punya REPLICA IDENTITY FULL sebelum CDC. Tanpa itu, UPDATE/DELETE di aplikasi sumber akan GAGAL setelah tabel masuk publication: ${risky.map((t) => t.key).join(", ")}`
+        : "Semua tabel punya primary key atau replica identity",
+      fix: risky.length
+        ? risky.map((t) => `ALTER TABLE ${tableRef(t)} REPLICA IDENTITY FULL;`).join("\n")
+        : undefined,
+    })
+    if (!info.superuser && tables.length) {
+      const { rows } = await pool.query(
+        `SELECT t AS key FROM unnest($1::text[]) AS t
+          JOIN pg_class c ON c.oid = (quote_ident(split_part(t, '.', 1)) || '.' || quote_ident(substr(t, length(split_part(t, '.', 1)) + 2)))::regclass
+         WHERE NOT pg_has_role(current_user, c.relowner, 'USAGE')`,
+        [tables.map((t) => t.key)]
+      )
+      out.push({
+        key: "publication_owner",
+        label: "Bisa membuat publication",
+        ok: rows.length === 0,
+        severity: "warning",
+        detail: rows.length
+          ? `Membuat publication butuh kepemilikan tabel. Bukan pemilik: ${rows.map((r) => r.key).join(", ")}. Minta DBA membuat publication, lalu isi namanya di pengaturan job.`
+          : "User pemilik semua tabel terpilih",
+        fix: rows.length
+          ? `CREATE PUBLICATION rm_pub_manual FOR TABLE ${tables.map(tableRef).join(", ")};`
+          : undefined,
+      })
+    }
+    return out
+  }
+
+  async planChunks(table: TableSchema, keyColumns: string[], parallelism: number): Promise<ChunkState[]> {
+    const whole: ChunkState = { id: "c0", lower: null, upper: null, lastKey: null, done: false, rowsRead: 0 }
+    if (parallelism <= 1 || keyColumns.length === 0) return [whole]
+    const first = table.columns.find((c) => c.name === keyColumns[0])
+    if (!first || !["int16", "int32", "int64"].includes(first.type)) return [whole]
+    const pool = await this.getPool()
+    const col = quoteIdent(first.name)
+    const { rows } = await pool.query(`SELECT min(${col})::text AS lo, max(${col})::text AS hi FROM ${tableRef(table)}`)
+    if (rows[0].lo === null) return [whole]
+    const lo = BigInt(rows[0].lo)
+    const hi = BigInt(rows[0].hi)
+    const span = hi - lo + 1n
+    const n = BigInt(Math.min(parallelism, 64))
+    if (span < n * 1000n) return [whole]
+    const step = span / n
+    const chunks: ChunkState[] = []
+    for (let i = 0n; i < n; i++) {
+      const lower = i === 0n ? null : (lo + step * i).toString()
+      const upper = i === n - 1n ? null : (lo + step * (i + 1n)).toString()
+      chunks.push({ id: `c${i}`, lower, upper, lastKey: null, done: false, rowsRead: 0 })
+    }
+    return chunks
+  }
+
+  async openTableReader(
+    table: TableSchema,
+    keyColumns: string[],
+    opts: { consistent: boolean; readers: number }
+  ): Promise<TableReader> {
+    const readers: pg.Client[] = []
+    let replication: pg.Client | null = null
+    let point: SnapshotPoint | null = null
+    try {
+      let snapshotName: string | null = null
+      if (opts.consistent) {
+        replication = new pg.Client({ ...this.clientConfig, replication: "database", types: builtinPgTypes } as pg.ClientConfig)
+        await replication.connect()
+        replication.on("error", () => {})
+        const version = Number((await (await this.getPool()).query("SHOW server_version_num")).rows[0].server_version_num)
+        const slot = `rm_tmp_${crypto.randomBytes(6).toString("hex")}`
+        const sql =
+          version >= 150000
+            ? `CREATE_REPLICATION_SLOT ${slot} TEMPORARY LOGICAL pgoutput (SNAPSHOT 'export')`
+            : `CREATE_REPLICATION_SLOT ${slot} TEMPORARY LOGICAL pgoutput EXPORT_SNAPSHOT`
+        const res = await replication.query(sql)
+        snapshotName = res.rows[0].snapshot_name
+        point = { lsn: res.rows[0].consistent_point }
+      }
+      const count = Math.max(1, opts.readers)
+      for (let i = 0; i < count; i++) {
+        const c = await this.newClient()
+        readers.push(c)
+        if (snapshotName) {
+          await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+          await c.query(`SET TRANSACTION SNAPSHOT '${snapshotName.replace(/'/g, "''")}'`)
+        }
+      }
+    } catch (err) {
+      await Promise.allSettled(readers.map((c) => c.end()))
+      if (replication) await replication.end().catch(() => {})
+      throw err
+    }
+
+    const free = [...readers]
+    const waiters: ((c: pg.Client) => void)[] = []
+    const acquire = () =>
+      new Promise<pg.Client>((resolve) => {
+        const c = free.pop()
+        if (c) resolve(c)
+        else waiters.push(resolve)
+      })
+    const release = (c: pg.Client) => {
+      const w = waiters.shift()
+      if (w) w(c)
+      else free.push(c)
+    }
+    const inSnapshot = Boolean(point)
+    const cols = table.columns.map((c) => quoteIdent(c.name)).join(", ")
+    const ref = tableRef(table)
+
+    const reader: TableReader = {
+      point,
+      readChunk: async (chunk, batchSize, onBatch, signal) => {
+        const client = await acquire()
+        try {
+          if (keyColumns.length === 0) {
+            // No key: one cursor over the whole table (not resumable).
+            if (!inSnapshot) await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            const cursor = `rm_cur_${crypto.randomBytes(4).toString("hex")}`
+            await client.query(`DECLARE ${cursor} NO SCROLL CURSOR FOR SELECT ${cols} FROM ${ref}`)
+            try {
+              for (;;) {
+                if (signal.aborted) throw new Error("dibatalkan")
+                const { rows } = await client.query(`FETCH ${batchSize} FROM ${cursor}`)
+                if (!rows.length) break
+                await onBatch(rows, null)
+                if (rows.length < batchSize) break
+              }
+            } finally {
+              await client.query(`CLOSE ${cursor}`).catch(() => {})
+              if (!inSnapshot) await client.query("COMMIT").catch(() => {})
+            }
+            return
+          }
+          const keyList = keyColumns.map(quoteIdent)
+          const firstKey = keyList[0]
+          let last = chunk.lastKey
+          for (;;) {
+            if (signal.aborted) throw new Error("dibatalkan")
+            const values: unknown[] = []
+            const conds: string[] = []
+            if (chunk.lower !== null) {
+              values.push(toPgParam(chunk.lower))
+              conds.push(`${firstKey} >= $${values.length}`)
+            }
+            if (chunk.upper !== null) {
+              values.push(toPgParam(chunk.upper))
+              conds.push(`${firstKey} < $${values.length}`)
+            }
+            if (last) {
+              const ph = last.map((v) => {
+                values.push(toPgParam(v))
+                return `$${values.length}`
+              })
+              conds.push(`(${keyList.join(", ")}) > (${ph.join(", ")})`)
+            }
+            const where = conds.length ? ` WHERE ${conds.join(" AND ")}` : ""
+            const { rows } = await client.query(
+              `SELECT ${cols} FROM ${ref}${where} ORDER BY ${keyList.join(", ")} LIMIT ${batchSize}`,
+              values
+            )
+            if (!rows.length) break
+            const lastRow = rows[rows.length - 1]
+            last = keyColumns.map((k) => lastRow[k])
+            await onBatch(rows, last)
+            if (rows.length < batchSize) break
+          }
+        } finally {
+          release(client)
+        }
+      },
+      close: async () => {
+        await Promise.allSettled(
+          readers.map(async (c) => {
+            if (inSnapshot) await c.query("COMMIT").catch(() => {})
+            await c.end()
+          })
+        )
+        if (replication) await replication.end().catch(() => {})
+      },
+    }
+    return reader
+  }
+
+  async readByKeys(table: TableSchema | TargetTablePlan, keyColumns: string[], keys: unknown[][]): Promise<Row[]> {
+    if (!keys.length) return []
+    const pool = await this.getPool()
+    const ref = table.namespace !== undefined ? qualified(table.namespace, table.name) : quoteIdent(table.name)
+    const out: Row[] = []
+    const perQuery = Math.max(1, Math.floor(30000 / keyColumns.length))
+    for (let i = 0; i < keys.length; i += perQuery) {
+      const part = keys.slice(i, i + perQuery)
+      const values: unknown[] = []
+      const tuples = part.map((k) => `(${k.map((v) => (values.push(toPgParam(v)), `$${values.length}`)).join(", ")})`)
+      const { rows } = await pool.query(
+        `SELECT * FROM ${ref} WHERE (${keyColumns.map(quoteIdent).join(", ")}) IN (${tuples.join(", ")})`,
+        values
+      )
+      out.push(...rows)
+    }
+    return out
+  }
+
+  async prepareCdc(ctx: { jobSeq: number; jobKey: string; tables: TableSchema[]; resources: CdcResources; publication?: string }) {
+    const pool = await this.getPool()
+    // Protect the source: publishing a table without replica identity makes its UPDATE/DELETE fail.
+    const unsafe = ctx.tables.filter(
+      (t) => (t.replicaIdentity === "default" && t.primaryKey.length === 0) || t.replicaIdentity === "nothing"
+    )
+    if (unsafe.length) {
+      throw new Error(
+        `Tabel tanpa primary key harus diberi REPLICA IDENTITY FULL sebelum CDC (jika tidak, UPDATE/DELETE di aplikasi sumber akan gagal): ${unsafe
+          .map((t) => `ALTER TABLE ${tableRef(t)} REPLICA IDENTITY FULL;`)
+          .join(" ")}`
+      )
+    }
+    const resources: CdcResources = { ...ctx.resources }
+    const suffix = `${ctx.jobSeq}_${ctx.jobKey.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12)}`
+    let slot = (resources.slot as string) ?? `rm_slot_${suffix}`
+    if (resources.slot) {
+      // a stored slot that lives in another database was never ours (older versions named slots by job number only)
+      const { rows } = await pool.query("SELECT 1 FROM pg_replication_slots WHERE slot_name = $1 AND database <> current_database()", [slot])
+      if (rows.length) slot = `rm_slot_${suffix}`
+    }
+    let publication = ctx.publication || (resources.publication as string) || `rm_pub_${suffix}`
+    const tableList = ctx.tables.map(tableRef).join(", ")
+
+    if (ctx.publication) {
+      const { rows } = await pool.query("SELECT 1 FROM pg_publication WHERE pubname = $1", [ctx.publication])
+      if (!rows.length) throw new Error(`Publication "${ctx.publication}" tidak ditemukan di database sumber`)
+      resources.publicationCreated = false
+    } else {
+      const { rows } = await pool.query("SELECT 1 FROM pg_publication WHERE pubname = $1", [publication])
+      try {
+        if (rows.length) await pool.query(`ALTER PUBLICATION ${quoteIdent(publication)} SET TABLE ${tableList}`)
+        else await pool.query(`CREATE PUBLICATION ${quoteIdent(publication)} FOR TABLE ${tableList}`)
+      } catch (err) {
+        throw new Error(
+          `Gagal membuat publication ${publication}: ${(err as Error).message}. Minta DBA membuat publication untuk tabel-tabel ini lalu isi namanya di pengaturan job.`
+        )
+      }
+      resources.publicationCreated = true
+    }
+    publication = ctx.publication || publication
+    resources.publication = publication
+
+    const existing = await pool.query<{ lsn: string | null; database: string | null; same_db: boolean }>(
+      `SELECT confirmed_flush_lsn::text AS lsn, database, database = current_database() AS same_db
+         FROM pg_replication_slots WHERE slot_name = $1`,
+      [slot]
+    )
+    if (existing.rows.length && !existing.rows[0].same_db) {
+      throw new Error(
+        `Slot replikasi ${slot} sudah dipakai database lain (${existing.rows[0].database}). Hapus slot itu (SELECT pg_drop_replication_slot('${slot}')) atau ulangi snapshot job ini.`
+      )
+    }
+    let start: string
+    if (existing.rows.length) {
+      start = existing.rows[0].lsn ?? "0/0"
+    } else {
+      const { rows } = await pool.query("SELECT lsn::text AS lsn FROM pg_create_logical_replication_slot($1, 'pgoutput')", [slot])
+      start = rows[0].lsn
+    }
+    resources.slot = slot
+    return { start: { lsn: start }, resources }
+  }
+
+  async streamChanges(ctx: {
+    from: CdcPosition
+    tables: TableSchema[]
+    resources: CdcResources
+    onTransaction: (tx: CdcTransaction) => Promise<void>
+    onIdle?: (info: { position?: CdcPosition }) => void
+  }): Promise<CdcStream> {
+    const slotName = ctx.resources.slot as string
+    const pool = await this.getPool()
+    const { rows } = await pool.query<{ database: string | null; same_db: boolean }>(
+      "SELECT database, database = current_database() AS same_db FROM pg_replication_slots WHERE slot_name = $1",
+      [slotName]
+    )
+    if (!rows.length) {
+      throw new Error(
+        `Slot replikasi ${slotName} tidak ada lagi di sumber (mungkin dihapus manual). Perubahan sejak posisi terakhir tidak bisa diambil; pilih "Ulangi snapshot" agar slot baru dibuat dan data disalin ulang.`
+      )
+    }
+    if (!rows[0].same_db) {
+      throw new Error(
+        `Slot replikasi ${slotName} milik database lain (${rows[0].database}). Pilih "Ulangi snapshot" agar job membuat slot barunya sendiri.`
+      )
+    }
+    const registry = await this.getRegistry()
+    return startPgStream({
+      clientConfig: this.clientConfig,
+      registry,
+      slot: ctx.resources.slot as string,
+      publication: ctx.resources.publication as string,
+      fromLsn: (ctx.from.lsn as string) ?? "0/0",
+      tables: new Set(ctx.tables.map((t) => t.key)),
+      onTransaction: ctx.onTransaction,
+      onIdle: ctx.onIdle,
+    })
+  }
+
+  async cdcBacklog(ctx: { resources: CdcResources; read: CdcPosition | null; applied: CdcPosition | null }): Promise<CdcBacklog> {
+    const pool = await this.getPool()
+    const applied = String(ctx.applied?.lsn ?? "0/0")
+    const { rows } = await pool.query<{
+      head: string
+      behind: string | null
+      retained: string | null
+      wal_status: string | null
+      found: boolean
+      sent_caught_up: boolean | null
+    }>(
+      `WITH h AS (SELECT CASE WHEN pg_is_in_recovery() THEN pg_last_wal_replay_lsn() ELSE pg_current_wal_lsn() END AS head)
+       SELECT h.head::text AS head,
+              pg_wal_lsn_diff(h.head, GREATEST($2::pg_lsn, s.confirmed_flush_lsn))::bigint::text AS behind,
+              pg_wal_lsn_diff(h.head, s.restart_lsn)::bigint::text AS retained,
+              s.wal_status, s.slot_name IS NOT NULL AS found,
+              -- the walsender decodes all WAL (also other databases): when it has sent up to the head, nothing is unread
+              (SELECT r.sent_lsn >= h.head FROM pg_stat_replication r WHERE r.pid = s.active_pid) AS sent_caught_up
+         FROM h LEFT JOIN pg_replication_slots s ON s.slot_name = $1`,
+      [String(ctx.resources.slot ?? ""), applied]
+    )
+    const r = rows[0]
+    let warning: string | null = null
+    if (!r.found) warning = `Slot ${String(ctx.resources.slot)} tidak ada di server; CDC tidak bisa dilanjutkan tanpa "Ulangi snapshot"`
+    else if (r.wal_status === "lost") warning = "WAL yang dibutuhkan slot sudah dihapus server (wal_status=lost); pilih \"Ulangi snapshot\""
+    else if (r.wal_status === "unreserved") warning = "Slot melewati max_slot_wal_keep_size dan WAL-nya bisa segera dihapus; jalankan job agar mengejar"
+    else if (Number(r.retained ?? 0) > 5 * 1024 ** 3) warning = "Slot menahan lebih dari 5 GB WAL di server sumber"
+    return {
+      head: `LSN ${r.head}`,
+      bytes: r.behind === null ? null : Math.max(0, Number(r.behind)),
+      retainedBytes: r.retained === null ? null : Math.max(0, Number(r.retained)),
+      caughtUp: r.sent_caught_up ?? null,
+      warning,
+    }
+  }
+
+  describePosition(p: CdcPosition | SnapshotPoint | null | undefined): string {
+    if (!p?.lsn) return "–"
+    // the replication protocol pads LSNs ("00000000/8C412368"); show them like PostgreSQL does ("0/8C412368")
+    const [hi, lo] = String(p.lsn).split("/")
+    const trim = (x: string | undefined) => (x ?? "0").replace(/^0+(?=.)/, "").toUpperCase()
+    return `LSN ${trim(hi)}/${trim(lo)}`
+  }
+
+  async cleanupCdc(resources: CdcResources): Promise<void> {
+    const pool = await this.getPool()
+    if (resources.slot) {
+      // A slot can only be dropped when no walsender uses it.
+      await pool.query(
+        `SELECT pg_terminate_backend(active_pid) FROM pg_replication_slots WHERE slot_name = $1 AND active_pid IS NOT NULL`,
+        [resources.slot]
+      )
+      await pool.query(
+        `SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE slot_name = $1`,
+        [resources.slot]
+      )
+    }
+    if (resources.publication && resources.publicationCreated) {
+      await pool.query(`DROP PUBLICATION IF EXISTS ${quoteIdent(resources.publication as string)}`)
+    }
+  }
+
+  comparePoints(a: SnapshotPoint, b: SnapshotPoint): number {
+    return compareLsn(String(a.lsn), String(b.lsn))
+  }
+
+  // ------------------------------------------------------------------ target
+
+  nativeTypeFor(col: { type: import("../../core/canonical.js").CanonicalType; length?: number; precision?: number; scale?: number; isKey: boolean }) {
+    return canonicalToPg(col)
+  }
+
+  private columnDdl(c: TargetColumn): string {
+    return `${quoteIdent(c.name)} ${c.nativeType}${c.nullable ? "" : " NOT NULL"}`
+  }
+
+  private createSql(plan: TargetTablePlan): string[] {
+    const ref = qualified(plan.namespace, plan.name)
+    const defs = plan.columns.map((c) => this.columnDdl(c))
+    if (plan.primaryKey.length) defs.push(`PRIMARY KEY (${plan.primaryKey.map(quoteIdent).join(", ")})`)
+    const out: string[] = []
+    if (plan.namespace) out.push(`CREATE SCHEMA IF NOT EXISTS ${quoteIdent(plan.namespace)}`)
+    out.push(`CREATE TABLE IF NOT EXISTS ${ref} (\n  ${defs.join(",\n  ")}\n)`)
+    for (const idx of plan.indexes) {
+      out.push(
+        `CREATE ${idx.unique ? "UNIQUE " : ""}INDEX IF NOT EXISTS ${quoteIdent(idx.name)} ON ${ref} (${idx.fields.map(quoteIdent).join(", ")})`
+      )
+    }
+    return out
+  }
+
+  async describeEnsure(plans: TargetTablePlan[]): Promise<string[]> {
+    const out: string[] = []
+    for (const plan of plans) {
+      if (plan.action === "recreate") out.push(`DROP TABLE IF EXISTS ${qualified(plan.namespace, plan.name)}`)
+      out.push(...this.createSql(plan))
+      if (plan.action === "truncate") out.push(`TRUNCATE TABLE ${qualified(plan.namespace, plan.name)}`)
+    }
+    return out
+  }
+
+  async ensureTables(plans: TargetTablePlan[]): Promise<void> {
+    const pool = await this.getPool()
+    for (const plan of plans) {
+      this.targetPlans.set(plan.id, plan)
+      for (const sql of this.createSql(plan)) await pool.query(sql)
+      // Existing table: add columns that are missing (schema drift).
+      const { rows } = await pool.query(
+        `SELECT column_name FROM information_schema.columns WHERE table_schema = coalesce($1, current_schema()) AND table_name = $2`,
+        [plan.namespace ?? null, plan.name]
+      )
+      const existing = new Set(rows.map((r) => r.column_name as string))
+      for (const c of plan.columns) {
+        if (!existing.has(c.name)) {
+          await pool.query(`ALTER TABLE ${qualified(plan.namespace, plan.name)} ADD COLUMN ${quoteIdent(c.name)} ${c.nativeType}`)
+        }
+      }
+    }
+  }
+
+  registerPlans(plans: TargetTablePlan[]) {
+    for (const p of plans) this.targetPlans.set(p.id, p)
+  }
+
+  async clearTable(plan: TargetTablePlan): Promise<void> {
+    const pool = await this.getPool()
+    if (plan.action === "recreate") {
+      await pool.query(`DROP TABLE IF EXISTS ${qualified(plan.namespace, plan.name)}`)
+      for (const sql of this.createSql(plan)) await pool.query(sql)
+      return
+    }
+    await pool.query(`TRUNCATE TABLE ${qualified(plan.namespace, plan.name)}`)
+  }
+
+  async swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void> {
+    const pool = await this.getPool()
+    const client = await pool.connect()
+    const old = `${plan.name}__rm_old`
+    try {
+      await client.query("BEGIN")
+      await client.query(`DROP TABLE IF EXISTS ${qualified(plan.namespace, old)}`)
+      await client.query(`ALTER TABLE IF EXISTS ${qualified(plan.namespace, plan.name)} RENAME TO ${quoteIdent(old)}`)
+      await client.query(`ALTER TABLE ${qualified(shadow.namespace, shadow.name)} RENAME TO ${quoteIdent(plan.name)}`)
+      await client.query(`DROP TABLE IF EXISTS ${qualified(plan.namespace, old)}`)
+      await client.query("COMMIT")
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {})
+      throw err
+    } finally {
+      client.release()
+    }
+  }
+
+  private planFor(tableId: string): TargetTablePlan {
+    const plan = this.targetPlans.get(tableId)
+    if (!plan) throw new Error(`Tabel target ${tableId} belum disiapkan`)
+    return plan
+  }
+
+  private colType(plan: TargetTablePlan, name: string) {
+    return plan.columns.find((c) => c.name === name)?.type
+  }
+
+  private param(plan: TargetTablePlan, name: string, value: unknown) {
+    const col = plan.columns.find((c) => c.name === name)
+    return toPgParam(value, col?.type, col?.nativeType)
+  }
+
+  async write(ops: WriteOp[]): Promise<void> {
+    if (!ops.length) return
+    const pool = await this.getPool()
+    const client = await pool.connect()
+    try {
+      await client.query("BEGIN")
+      let i = 0
+      while (i < ops.length) {
+        const op = ops[i]
+        if (op.kind === "upsert" || op.kind === "insert") {
+          // Group consecutive upserts/inserts into the same table with the same column set.
+          const signature = (o: WriteOp) =>
+            o.kind === op.kind && o.table === op.table
+              ? Object.keys((o as { row: Row }).row)
+                  .filter((k) => (o as { row: Row }).row[k] !== undefined)
+                  .join("\u0000")
+              : null
+          const sig = signature(op)
+          const group: Row[] = []
+          let j = i
+          while (j < ops.length && signature(ops[j]) === sig) {
+            group.push((ops[j] as { row: Row }).row)
+            j++
+          }
+          if (op.kind === "upsert") await this.execUpsert(client, op.table, group, op.keyColumns)
+          else await this.execInsert(client, op.table, group)
+          i = j
+          continue
+        }
+        if (op.kind === "delete") {
+          const keys: Row[] = []
+          let j = i
+          while (j < ops.length && ops[j].kind === "delete" && (ops[j] as { table: string }).table === op.table) {
+            keys.push((ops[j] as { key: Row }).key)
+            j++
+          }
+          await this.execDelete(client, op.table, keys)
+          i = j
+          continue
+        }
+        if (op.kind === "deleteMatch") {
+          await this.execDeleteMatch(client, op.table, op.row)
+        } else if (op.kind === "replaceChildren") {
+          await this.execDelete(client, op.table, [op.parentKey])
+          if (op.rows.length) await this.execInsert(client, op.table, op.rows)
+        } else if (op.kind === "deleteChildren") {
+          await this.execDelete(client, op.table, [op.parentKey])
+        } else {
+          throw new Error(`Operasi ${op.kind} tidak didukung untuk target PostgreSQL`)
+        }
+        i++
+      }
+      await client.query("COMMIT")
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => {})
+      throw err
+    } finally {
+      client.release()
+    }
+  }
+
+  private async execInsert(client: pg.PoolClient, tableId: string, rows: Row[]) {
+    if (!rows.length) return
+    const plan = this.planFor(tableId)
+    const cols = Object.keys(rows[0]).filter((k) => rows[0][k] !== undefined)
+    const perStmt = Math.max(1, Math.floor(60000 / Math.max(1, cols.length)))
+    for (let s = 0; s < rows.length; s += perStmt) {
+      const part = rows.slice(s, s + perStmt)
+      const values: unknown[] = []
+      const tuples = part.map(
+        (r) => `(${cols.map((c) => (values.push(this.param(plan, c, r[c])), `$${values.length}`)).join(", ")})`
+      )
+      await client.query(
+        `INSERT INTO ${qualified(plan.namespace, plan.name)} (${cols.map(quoteIdent).join(", ")}) VALUES ${tuples.join(", ")}`,
+        values
+      )
+    }
+  }
+
+  private async execUpsert(client: pg.PoolClient, tableId: string, rows: Row[], keyColumns: string[]) {
+    if (!rows.length) return
+    const plan = this.planFor(tableId)
+    // The same key twice in one statement is an error in PostgreSQL: keep the last version.
+    const byKey = new Map<string, Row>()
+    for (const r of rows) byKey.set(keyColumns.map((k) => normalizeForCompare(r[k])).join("\u0001"), r)
+    const unique = [...byKey.values()]
+    const cols = Object.keys(unique[0]).filter((k) => unique[0][k] !== undefined)
+    const updateCols = cols.filter((c) => !keyColumns.includes(c))
+    const conflict = updateCols.length
+      ? `DO UPDATE SET ${updateCols.map((c) => `${quoteIdent(c)} = EXCLUDED.${quoteIdent(c)}`).join(", ")}`
+      : "DO NOTHING"
+    const perStmt = Math.max(1, Math.floor(60000 / Math.max(1, cols.length)))
+    for (let s = 0; s < unique.length; s += perStmt) {
+      const part = unique.slice(s, s + perStmt)
+      const values: unknown[] = []
+      const tuples = part.map(
+        (r) => `(${cols.map((c) => (values.push(this.param(plan, c, r[c])), `$${values.length}`)).join(", ")})`
+      )
+      await client.query(
+        `INSERT INTO ${qualified(plan.namespace, plan.name)} (${cols.map(quoteIdent).join(", ")}) VALUES ${tuples.join(", ")}
+         ON CONFLICT (${keyColumns.map(quoteIdent).join(", ")}) ${conflict}`,
+        values
+      )
+    }
+  }
+
+  private async execDelete(client: pg.PoolClient, tableId: string, keys: Row[]) {
+    if (!keys.length) return
+    const plan = this.planFor(tableId)
+    const cols = Object.keys(keys[0])
+    const perStmt = Math.max(1, Math.floor(60000 / Math.max(1, cols.length)))
+    for (let s = 0; s < keys.length; s += perStmt) {
+      const part = keys.slice(s, s + perStmt)
+      const values: unknown[] = []
+      const tuples = part.map(
+        (k) => `(${cols.map((c) => (values.push(this.param(plan, c, k[c])), `$${values.length}`)).join(", ")})`
+      )
+      await client.query(
+        `DELETE FROM ${qualified(plan.namespace, plan.name)} WHERE (${cols.map(quoteIdent).join(", ")}) IN (${tuples.join(", ")})`,
+        values
+      )
+    }
+  }
+
+  /** Deletes ONE row equal to `row` in every column (tables without a key). */
+  private async execDeleteMatch(client: pg.PoolClient, tableId: string, row: Row) {
+    const plan = this.planFor(tableId)
+    const ref = qualified(plan.namespace, plan.name)
+    const values: unknown[] = []
+    const conds = Object.keys(row)
+      .filter((c) => row[c] !== undefined)
+      .map((c) => {
+        values.push(this.param(plan, c, row[c]))
+        const t = this.colType(plan, c)
+        // json/jsonb equality needs a cast of the parameter
+        const cast = t === "json" || t === "array" || t === "document" ? "::jsonb" : ""
+        return `${quoteIdent(c)} IS NOT DISTINCT FROM $${values.length}${cast}`
+      })
+    await client.query(`DELETE FROM ${ref} WHERE ctid = (SELECT ctid FROM ${ref} WHERE ${conds.join(" AND ")} LIMIT 1)`, values)
+  }
+
+  async scanAll(plan: TargetTablePlan, batchSize: number, onBatch: (rows: Row[]) => Promise<void>): Promise<void> {
+    const client = await this.newClient()
+    try {
+      await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+      await client.query(`DECLARE rm_scan NO SCROLL CURSOR FOR SELECT * FROM ${qualified(plan.namespace, plan.name)}`)
+      for (;;) {
+        const { rows } = await client.query(`FETCH ${batchSize} FROM rm_scan`)
+        if (!rows.length) break
+        await onBatch(rows)
+      }
+      await client.query("COMMIT")
+    } finally {
+      await client.end()
+    }
+  }
+
+  async readTargetByKeys(plan: TargetTablePlan, keyColumns: string[], keys: Row[]): Promise<Row[]> {
+    return this.readByKeys(plan, keyColumns, keys.map((k) => keyColumns.map((c) => k[c])))
+  }
+}

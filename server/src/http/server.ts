@@ -1,0 +1,78 @@
+import Fastify, { type FastifyInstance } from "fastify"
+import cookie from "@fastify/cookie"
+import { ZodError, config as zodConfig, locales as zodLocales } from "zod"
+import { HttpError } from "./errors.js"
+import { jsonReplacer } from "./json.js"
+import { SESSION_COOKIE, findSessionUser } from "../auth/sessions.js"
+import { authRoutes } from "../auth/routes.js"
+import { userRoutes } from "../users/routes.js"
+import { connectionRoutes } from "../connections/routes.js"
+import { pipelineRoutes } from "../pipelines/routes.js"
+import { jobRoutes } from "../jobs/routes.js"
+import { dashboardRoutes } from "../dashboard/routes.js"
+import { pool } from "../db/pool.js"
+import { log } from "../logger.js"
+
+// validation messages in Indonesian, like the rest of the UI
+zodConfig(zodLocales.id())
+
+export async function buildServer(): Promise<FastifyInstance> {
+  const app = Fastify({
+    logger: false,
+    bodyLimit: 10 * 1024 * 1024,
+    trustProxy: true,
+  })
+  app.setReplySerializer((payload) => JSON.stringify(payload, jsonReplacer))
+  await app.register(cookie)
+
+  app.decorateRequest("user", null)
+  app.addHook("onRequest", async (req) => {
+    req.user = null
+    const token = req.cookies?.[SESSION_COOKIE]
+    if (token) req.user = await findSessionUser(token)
+  })
+
+  // Cross-site requests are refused for anything that changes data (CSRF protection on top of SameSite).
+  app.addHook("onRequest", async (req, reply) => {
+    if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return
+    const origin = req.headers.origin
+    const host = req.headers["x-forwarded-host"] ?? req.headers.host
+    if (origin && host) {
+      try {
+        if (new URL(origin).host !== String(host).split(",")[0].trim()) {
+          return reply.code(403).send({ error: "Permintaan lintas situs ditolak" })
+        }
+      } catch {
+        return reply.code(403).send({ error: "Origin tidak valid" })
+      }
+    }
+  })
+
+  app.setErrorHandler((error, req, reply) => {
+    const err = error as Error & { statusCode?: number }
+    if (err instanceof HttpError) {
+      return reply.code(err.status).send({ error: err.message, details: err.details })
+    }
+    if (err instanceof ZodError) {
+      return reply.code(400).send({ error: "Data tidak valid", details: err.issues })
+    }
+    const status = err.statusCode
+    if (status && status < 500) return reply.code(status).send({ error: err.message })
+    log.error("kesalahan server", { url: req.url, method: req.method, error: err.message, stack: err.stack })
+    return reply.code(500).send({ error: `Terjadi kesalahan di server: ${err.message}` })
+  })
+  app.setNotFoundHandler((req, reply) => reply.code(404).send({ error: `Endpoint tidak ada: ${req.method} ${req.url}` }))
+
+  app.get("/api/health", async () => {
+    await pool.query("SELECT 1")
+    return { ok: true, time: new Date().toISOString() }
+  })
+
+  await app.register(authRoutes)
+  await app.register(userRoutes)
+  await app.register(connectionRoutes)
+  await app.register(pipelineRoutes)
+  await app.register(jobRoutes)
+  await app.register(dashboardRoutes)
+  return app
+}

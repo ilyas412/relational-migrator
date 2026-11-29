@@ -1,0 +1,266 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Sora Variable", "Sora", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: "Sora Variable", "Sora", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* dens-ui button variants */
+  --color-highlight: var(--highlight);
+  --color-highlight-foreground: var(--highlight-foreground);
+  --color-soft: var(--soft);
+  --color-soft-foreground: var(--soft-foreground);
+
+  /* cozy bento card tones */
+  --color-peach: var(--peach);
+  --color-peach-foreground: var(--peach-foreground);
+  --color-sage: var(--sage);
+  --color-sage-foreground: var(--sage-foreground);
+  --color-cream: var(--cream);
+  --color-cream-foreground: var(--cream-foreground);
+  --color-sky: var(--sky);
+  --color-sky-foreground: var(--sky-foreground);
+
+  /* status colours stay strong (not pastel) so problems stand out */
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-info: var(--info);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.7);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.25);
+  --radius-2xl: calc(var(--radius) * 1.5);
+  --radius-3xl: calc(var(--radius) * 1.75);
+  --radius-4xl: calc(var(--radius) * 2);
+
+  --shadow-clay: inset 0 1px 0 rgb(255 255 255 / 0.65), 0 1px 2px rgb(74 46 22 / 0.05), 0 10px 28px -12px rgb(74 46 22 / 0.18);
+  --shadow-clay-lg: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 2px 4px rgb(74 46 22 / 0.05), 0 22px 44px -18px rgb(74 46 22 / 0.28);
+
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-flow: flow 2.4s linear infinite;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes flow {
+  from { left: 0%; opacity: 0; }
+  15% { opacity: 1; }
+  85% { opacity: 1; }
+  to { left: calc(100% - 0.5rem); opacity: 0; }
+}
+
+.flow-dot {
+  left: 0;
+  opacity: 0;
+  animation: flow 2.4s linear infinite;
+}
+
+:root {
+  --radius: 1rem;
+
+  --background: #fbf6ef;
+  --foreground: #2b2522;
+  --card: #fffdfa;
+  --card-foreground: #2b2522;
+  --popover: #fffdfa;
+  --popover-foreground: #2b2522;
+  --primary: #b5532a;
+  --primary-foreground: #ffffff;
+  --secondary: #f3e6d6;
+  --secondary-foreground: #4a3b30;
+  --muted: #f4ece2;
+  --muted-foreground: #6f6055;
+  --accent: #f3e6d6;
+  --accent-foreground: #3a2f28;
+  --destructive: #b4372a;
+  --destructive-foreground: #ffffff;
+  --border: #eadccb;
+  --input: #e3d2bf;
+  --ring: #d9824f;
+
+  --highlight: #ffc9a0;
+  --highlight-foreground: #4a2410;
+  --soft: #d5e6d0;
+  --soft-foreground: #2e4a33;
+
+  --peach: #ffe7d2;
+  --peach-foreground: #4a2a14;
+  --sage: #e2eedd;
+  --sage-foreground: #26402b;
+  --cream: #fbefe0;
+  --cream-foreground: #47372b;
+  --sky: #e1ebf5;
+  --sky-foreground: #213a57;
+
+  --success: #2f7a4b;
+  --warning: #9a5e00;
+  --danger: #b4372a;
+  --info: #2f5fa0;
+
+  --chart-1: #d9824f;
+  --chart-2: #6f9c76;
+  --chart-3: #c99a4a;
+  --chart-4: #5f86b8;
+  --chart-5: #b4372a;
+}
+
+.dark {
+  --background: #1c1714;
+  --foreground: #f3e9df;
+  --card: #26201c;
+  --card-foreground: #f3e9df;
+  --popover: #2a231f;
+  --popover-foreground: #f3e9df;
+  --primary: #f0a27a;
+  --primary-foreground: #1c1714;
+  --secondary: #3a302a;
+  --secondary-foreground: #f3e9df;
+  --muted: #2f2722;
+  --muted-foreground: #b4a596;
+  --accent: #3a302a;
+  --accent-foreground: #f3e9df;
+  --destructive: #e0675a;
+  --destructive-foreground: #1c1714;
+  --border: #3b322c;
+  --input: #463b34;
+  --ring: #f0a27a;
+
+  --highlight: #f2b88e;
+  --highlight-foreground: #2a1509;
+  --soft: #2f4733;
+  --soft-foreground: #dcebd6;
+
+  --peach: #3a2a20;
+  --peach-foreground: #ffd9bf;
+  --sage: #263428;
+  --sage-foreground: #d6e8d1;
+  --cream: #2e2620;
+  --cream-foreground: #f1e2d2;
+  --sky: #1f2a36;
+  --sky-foreground: #d4e3f3;
+
+  --success: #6cc08b;
+  --warning: #e3ac4f;
+  --danger: #ef7d70;
+  --info: #7fa8e0;
+
+  --chart-1: #f0a27a;
+  --chart-2: #8fbf97;
+  --chart-3: #e3bd6f;
+  --chart-4: #8fb0de;
+  --chart-5: #ef7d70;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "ss01";
+  }
+  /* soft paper grain over the whole app */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.35;
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.45 0 0 0 0 0.35 0 0 0 0 0.25 0 0 0 0.06 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  .dark body::before {
+    mix-blend-mode: screen;
+    opacity: 0.18;
+  }
+  ::selection {
+    background: var(--highlight);
+    color: var(--highlight-foreground);
+  }
+  code,
+  pre,
+  kbd {
+    @apply font-mono;
+  }
+}
+
+@layer components {
+  /* icons as CSS backgrounds (class names cannot hold the spaces of an SVG data URL) */
+  .field-select {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236f6055' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 0.85rem center;
+    background-size: 16px;
+  }
+  .dark .field-select {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b4a596' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+  }
+  .field-checkbox:checked {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6 9 17l-5-5'/></svg>");
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 12px;
+  }
+  .dark .field-checkbox:checked {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231c1714' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6 9 17l-5-5'/></svg>");
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

@@ -1,0 +1,326 @@
+# Universal DB Migrator
+
+Tools migrasi data antar database — **PostgreSQL, MySQL, dan MongoDB**, ke arah mana pun (bolak-balik). Mirip MongoDB Relational Migrator, tetapi:
+
+- **banyak job berjalan paralel** (antrean dengan prioritas, dependensi antar-job, jadwal cron, dan kuota per koneksi);
+- **pipeline dengan processor** ala StreamSets/Talend (filter, kolom turunan, masking, lookup, konversi tipe, dll.) plus pratinjau per tahap;
+- **tabel tanpa primary key** didukung lewat lapisan *Row Identity* (unique index, kunci kustom, hash baris, append-only, full refresh);
+- **snapshot + CDC** dengan checkpoint: bisa dijeda, dilanjutkan, dan pulih sendiri setelah crash tanpa kehilangan atau menggandakan data;
+- validasi hasil (jumlah baris, sampel, penuh), error records yang bisa dicoba ulang, log, metrik per tahap, multi-user dengan peran.
+
+Ini **Fase 1 (MVP)**. Oracle, SQL Server, dan konektor lain direncanakan di fase berikutnya (lihat dokumen rancangan).
+
+---
+
+## Isi folder
+
+| Folder | Isi |
+| --- | --- |
+| `app/`, `components/`, `lib/` | Antarmuka web (Next.js 16, React 19, Tailwind v4, tombol dens-ui) |
+| `server/` | API + worker (Node.js/TypeScript, Fastify) — semua logika migrasi ada di sini |
+| `server/src/db/migrations/` | Skema database metadata (diterapkan otomatis saat server start) |
+| `server/test/` | Tes unit dan tes integrasi end-to-end |
+| `scripts/dev-all.mjs` | Menjalankan API + web sekaligus |
+| `deploy/` | Unit systemd `rm-api.service` dan `rm-web.service` untuk server Linux |
+
+```
+Browser ──► Next.js :3000 ──(/api/* diteruskan)──► API + worker :4000 ──► PostgreSQL metadata
+                                                        │
+                                                        └──► database sumber & target (PG / MySQL / MongoDB)
+```
+
+---
+
+## Menjalankan di Mac (tanpa Docker)
+
+### 1. Pasang Node.js dan PostgreSQL (sekali saja)
+
+```bash
+# Homebrew: https://brew.sh
+brew install node@22 postgresql@16
+brew services start postgresql@16
+
+# kalau perintah node / psql belum dikenal, tambahkan ke PATH (Apple Silicon):
+echo 'export PATH="/opt/homebrew/opt/node@22/bin:/opt/homebrew/opt/postgresql@16/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
+```
+
+PostgreSQL ini dipakai untuk **metadata** aplikasi (pengguna, koneksi, pipeline, job, checkpoint). Database yang dimigrasi bisa berada di mana saja.
+
+### 2. Buat database metadata
+
+```bash
+createdb universal_migrator
+```
+
+### 3. Pasang dependensi dan atur konfigurasi
+
+```bash
+cd /path/ke/RelationalMigrator
+npm run setup                       # = npm install && npm install --prefix server
+cp server/.env.example server/.env
+```
+
+Buka `server/.env` dan periksa:
+
+- `DATABASE_URL=postgres://localhost:5432/universal_migrator` — dengan Homebrew, user default adalah user macOS Anda tanpa password, jadi biasanya sudah benar.
+- `RM_SECRET_KEY=` — isi dengan hasil `openssl rand -base64 32`. Kunci ini mengenkripsi password koneksi. **Simpan baik-baik**; kalau hilang, password koneksi tersimpan harus diisi ulang. (Jika dibiarkan kosong, kunci dibuat otomatis di `server/.data/secret.key`.)
+
+### 4. Jalankan
+
+```bash
+npm run dev:all
+```
+
+Buka **http://localhost:3000**. (Mode dev Next.js hanya melayani `localhost`; jika UI dibuka lewat IP/hostname lain — mis. port 3000 dibuka di firewall — tambahkan hostname itu ke `allowedDevOrigins` di `next.config.ts`, atau pakai tunnel SSH `ssh -L 3000:localhost:3000 …`, atau mode produksi.) Saat pertama kali, Anda diminta membuat **akun admin**. Tabel metadata dibuat otomatis.
+
+Menjalankan terpisah juga bisa: `npm run dev:api` (API di :4000) dan `npm run dev` (web di :3000).
+
+### Mode produksi
+
+```bash
+npm run build:all
+npm run start:api      # terminal 1 — API + worker
+npm start              # terminal 2 — web di :3000
+```
+
+Kapasitas bisa ditambah dengan menjalankan beberapa proses API/worker (beri `WORKER_ID` berbeda, `DATABASE_URL` sama). Job yang worker-nya mati diambil alih worker lain dari checkpoint terakhir.
+
+---
+
+## Deploy di server Linux (systemd)
+
+Contoh untuk RHEL/Rocky 9 dengan user `dev`, kode di `/home/dev/rm`. Unit systemd ada di folder `deploy/`.
+
+**1. Build**
+
+```bash
+cd /home/dev/rm
+npm run setup          # sekali, atau setelah dependensi berubah
+npm run build:all      # .next/ (web) dan server/dist/ (API + worker)
+```
+
+**2. Konfigurasi** — `server/.env` (chmod 600): `DATABASE_URL` ke `universal_migrator`, `HOST=127.0.0.1`, `PORT=4000`, dan `RM_SECRET_KEY`. Password database metadata sebaiknya di `~/.pgpass` (chmod 600), bukan di `.env`.
+**`RM_SECRET_KEY` harus tetap**: simpan salinannya di tempat aman (mis. `~/rahasia.txt`, chmod 600). Tanpa kunci yang sama, password koneksi yang tersimpan tidak bisa dibuka lagi dan harus diisi ulang.
+
+**3. Pasang service**
+
+Port 3000/4000 harus bebas. Jika aplikasi sebelumnya dijalankan manual (`npm run dev:all`, `npm start`, `node dist/index.js`), hentikan dulu lewat PID-nya, **jangan dengan `pkill -f "<pola>"`**: polanya juga cocok dengan baris perintah shell yang menjalankan `pkill` itu sendiri, sehingga shell ikut terbunuh dan perintah berikutnya (mis. `sudo cp`) tidak pernah jalan.
+
+```bash
+ss -ltnp | grep -E ':(3000|4000) '     # PID pemakai port (user yang sama)
+kill <PID>                             # per PID; tunggu sampai port bebas
+```
+
+```bash
+sudo cp deploy/rm-api.service deploy/rm-web.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now rm-api rm-web
+systemctl status rm-api rm-web
+```
+
+- `rm-api`: API + worker, listen di `127.0.0.1:4000` (dari `server/.env`), `Restart=always`. `WORKER_ID` dibuat tetap supaya setelah crash/restart job langsung diambil kembali dari checkpoint.
+- `rm-web`: Next.js `next start` di `0.0.0.0:3000`, meneruskan `/api/*` ke `127.0.0.1:4000`.
+
+**4. Firewall**
+
+Keputusan untuk VM uji ini (192.168.0.62, November 2026): **firewalld dibiarkan mati dan tidak diubah.** VM ini juga menjalankan mongod Ops Manager (port 28018, 29019) beserta agennya; menyalakan firewalld berisiko memutus layanan itu. Port 4000 (API), 5432 (PostgreSQL), dan 3306 (MySQL) hanya listen di `127.0.0.1`, jadi tidak terjangkau dari jaringan; yang terbuka hanya port 3000 (UI, dilindungi login aplikasi). Ini cukup untuk VM di LAN. Bila VM ini kelak bisa dijangkau dari luar jaringan lokal, atur firewall bersama pengelola Ops Manager.
+
+Untuk server lain yang memakai firewalld, buka port 3000 hanya untuk jaringan lokal:
+
+```bash
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.0.0/24" port port="3000" protocol="tcp" accept'
+sudo firewall-cmd --reload
+```
+
+Jika firewalld belum aktif, **jangan langsung `systemctl enable --now firewalld`** di server yang juga menjalankan layanan lain (mis. mongod di port lain): zona default akan memblokir port-port mereka. Tambahkan dulu aturan untuk port layanan itu (mis. `--permanent --add-port=28018/tcp`, `--add-service=ssh`), baru aktifkan.
+
+**Log**
+
+```bash
+journalctl -u rm-api -f        # API + worker (JSON per baris)
+journalctl -u rm-web -f
+```
+
+User biasa butuh grup `systemd-journal` untuk membaca journal sistem: `sudo usermod -aG systemd-journal dev` (berlaku setelah login ulang; sebelumnya pakai `sudo journalctl …`).
+
+Log per job juga ada di UI (tab **Log** di detail job).
+
+**Update kode**
+
+```bash
+cd /home/dev/rm
+# ambil kode baru (git pull / salin berkas), lalu:
+npm run setup
+npm run build:all
+sudo systemctl restart rm-api rm-web
+```
+
+Migrasi skema metadata dijalankan otomatis saat `rm-api` start. Job yang sedang berjalan dihentikan dengan rapi dan dilanjutkan dari checkpoint setelah restart.
+
+**Backup harian** — `~/bin/rm-backup.sh` menjalankan `pg_dump -Fc` database `universal_migrator` ke `~/backup/universal_migrator-YYYYmmdd-HHMMSS.dump`, memeriksa hasilnya dengan `pg_restore --list`, dan menyimpan 7 hari terakhir. Dijadwalkan di crontab user `dev`:
+
+```
+30 2 * * * $HOME/bin/rm-backup.sh >> $HOME/backup/backup.log 2>&1
+```
+
+**Restore backup**
+
+```bash
+sudo systemctl stop rm-api                       # hentikan worker dulu
+pg_restore --list ~/backup/universal_migrator-….dump | head   # cek isinya
+pg_restore -h 127.0.0.1 -U rm -d universal_migrator --clean --if-exists ~/backup/universal_migrator-….dump
+sudo systemctl start rm-api
+```
+
+Setelah restore, checkpoint CDC kembali ke saat backup dibuat: job melanjutkan dari posisi itu. Perubahan sumber yang sudah diterapkan setelah backup akan diterapkan ulang (upsert, tidak dobel untuk tabel berkunci). Slot PostgreSQL/posisi binlog/resume token harus masih tersedia di sumber; jika tidak, pilih **Ulangi snapshot**.
+
+---
+
+## Menyiapkan database sumber untuk CDC
+
+Snapshot saja cukup dengan hak `SELECT`. Untuk **CDC** (mengikuti perubahan terus-menerus):
+
+**PostgreSQL** (10+)
+
+```sql
+ALTER SYSTEM SET wal_level = logical;              -- lalu restart PostgreSQL
+ALTER ROLE nama_user WITH REPLICATION;
+-- tabel tanpa primary key:
+ALTER TABLE skema.tabel REPLICA IDENTITY FULL;
+```
+
+Tools membuat replication slot (`rm_slot_…`) dan publication (`rm_pub_…`) per job, dan menghapusnya saat job dibatalkan, diselesaikan, atau dihapus. Slot yang tertinggal membuat WAL menumpuk — cek dengan `SELECT * FROM pg_replication_slots`.
+
+**MySQL** (5.7/8.x)
+
+```ini
+# my.cnf
+[mysqld]
+server-id        = 1
+log_bin          = mysql-bin
+binlog_format    = ROW
+binlog_row_image = FULL
+```
+
+```sql
+GRANT SELECT, RELOAD, LOCK TABLES, REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO 'nama_user'@'%';
+```
+
+**MongoDB** (4.0+) — change streams hanya tersedia di **replica set** atau sharded cluster. Untuk lokal:
+
+```bash
+brew tap mongodb/brew && brew install mongodb-community
+mongod --replSet rs0 --dbpath ~/data/mongo --port 27017
+mongosh --eval 'rs.initiate()'
+```
+
+Di form koneksi MongoDB isi *Replica set* = `rs0` (atau pakai connection string `mongodb+srv://…` untuk Atlas).
+
+Halaman **Koneksi → Skema → Prasyarat CDC** dan tombol **Cek rencana** di pipeline memeriksa semua ini dan menampilkan perintah perbaikannya.
+
+---
+
+## Alur pemakaian
+
+1. **Koneksi** — daftarkan database sumber dan target, tes, lihat skema dan contoh data. Skema dibaca sekali dan dipakai bersama semua pipeline (tombol *Baca ulang skema* bila struktur berubah). Atur kuota: maks job bersamaan, pembaca paralel, dan batas baris/detik.
+2. **Pipeline** — pilih tabel, lalu per tabel atur:
+   - *Pemetaan*: nama tabel/koleksi target, kolom yang dibawa, nama dan tipe target (tipe native opsional), aksi jika tabel target sudah ada; untuk target MongoDB bisa *embed* tabel anak ke dokumen induk (ada saran otomatis dari foreign key); untuk MongoDB → relasional ada kolom sisa JSON dan pemecahan array ke tabel anak.
+   - *Identitas baris*: primary key, unique index, kunci kustom (+ cek keunikan), hash baris, append-only, atau full refresh.
+   - *Processor*: rangkaian langkah sebelum pemetaan — filter, kolom turunan, nilai default, ganti nama, hapus field, masking, cari & ganti, konversi tipe, lookup, flatten, parse JSON. Ekspresi memakai bahasa sederhana yang aman (bantuan tersedia di editor).
+   - *Pratinjau*: 10 baris contoh dijalankan melewati setiap tahap tanpa menulis ke target.
+   - **Cek rencana**: masalah yang harus diperbaiki, peringatan, tipe kolom final, perintah DDL, dan prasyarat sumber.
+   Setiap simpan membuat **versi** baru; job menyimpan salinan versinya sendiri.
+3. **Job** — pilih pipeline dan mode (*Snapshot sekali*, *Snapshot + CDC*, *CDC saja*), prioritas, job yang harus ditunggu, jadwal cron (untuk snapshot), dan pengaturan performa. Di detail job ada ringkasan & throughput, status per tabel, metrik per tahap, log, error records (coba ulang/abaikan), validasi, pengaturan, riwayat run, dan checkpoint CDC. Aksi: jeda, lanjutkan, selesaikan CDC, ulangi snapshot, pakai versi pipeline terbaru, batalkan, hapus.
+4. **Pengaturan** — ganti password, kelola pengguna (admin), audit log, status worker. Tema terang/gelap (tombol **D**).
+
+### Memantau job dan melanjutkan setelah putus
+
+Di halaman detail job, tab **Ringkasan**:
+
+- **Snapshot** – persen keseluruhan, plus daftar *Sedang disalin*: per tabel baris tersalin / perkiraan, kecepatan (baris/detik), dan perkiraan selesai.
+- **Lag CDC** – lag saat ini = waktu sejak perubahan tertua yang belum diterapkan (0 saat idle dan sinkron). Status: *Berjalan*, *Idle · sinkron*, *Mengejar*, *Macet*, *Menyambung*, *Berhenti*, *Gagal (abend)*. Di bawahnya **lag di checkpoint** (commit sumber → tertulis untuk transaksi terakhir) dan **sejak checkpoint**, seperti `LAG` / `INFO` di Oracle GoldenGate.
+- **Proses CDC** – mirip `INFO ALL` GoldenGate: kartu **Pembaca (Extract)** dan **Penulis (Replicat)** dengan status, lag, waktu sejak aktivitas/checkpoint, posisi (LSN PostgreSQL, `file:posisi` binlog MySQL, cluster time MongoDB), dan jumlah perubahan. Plus ujung log sumber, berapa yang belum diterapkan (byte), WAL yang ditahan slot (PostgreSQL), dan jendela oplog (MongoDB). Peringatan muncul bila slot hampir hilang, binlog sudah dihapus, atau posisi keluar dari oplog.
+- Grafik **Baris / Lag / Backlog** per menit sampai 7 hari ke belakang.
+- Waktu commit berasal dari jam server sumber. Selisih jam sumber ↔ worker diukur saat CDC mulai lalu tiap 30 detik (juga menangkap pergantian primary MongoDB yang jamnya berbeda) dan lag dikoreksi otomatis; bila selisihnya ≥ 2 detik, log dan kartu Lag CDC menampilkan peringatan agar jam sumber disinkronkan (NTP).
+
+Tab **Log** mencatat kemajuan: tiap 10 detik (30 detik setelah 5 menit) satu baris per tabel yang sedang disalin, statistik CDC tiap menit (tiap 15 menit saat idle), perubahan status CDC, putus-sambung, dan posisi resume. Ada kolom cari.
+
+**Kalau koneksi putus** (jaringan, restart database, worker mati):
+
+1. Job mencoba lagi otomatis dengan jeda 10 dtk → 30 dtk → 1 mnt → 2 mnt → 5 mnt (maks. *percobaan ulang* di pengaturan job, default 5). Banner menampilkan hitung mundur, posisi checkpoint, dan tombol **Coba sekarang**.
+2. Job selalu melanjutkan dari checkpoint: snapshot per bagian (chunk) tabel, CDC dari posisi terakhir yang sudah tertulis. Data yang sudah tersalin tidak diulang dan tidak dobel.
+3. Hitungan percobaan direset setelah job berjalan lancar 10 menit, jadi job CDC yang berjalan berbulan-bulan tetap bisa pulih dari banyak gangguan terpisah.
+4. Jika percobaan habis atau error-nya bukan gangguan sementara (mis. password salah), job berhenti dengan status *Gagal*. Perbaiki penyebabnya lalu klik **Lanjutkan dari checkpoint**.
+
+Saat CDC idle, posisi checkpoint tetap maju (keepalive PostgreSQL, resume token MongoDB), sehingga slot tidak menahan WAL dari tabel/database lain dan resume token tidak kedaluwarsa dari oplog.
+
+### Peran pengguna
+
+| Peran | Bisa |
+| --- | --- |
+| Admin | Semua, termasuk kelola pengguna dan audit log |
+| Operator | Membuat/mengubah koneksi, pipeline, job, menjalankan validasi dan menangani error records |
+| Viewer | Hanya melihat |
+
+---
+
+## Variabel lingkungan
+
+`server/.env` (lihat `server/.env.example`):
+
+| Variabel | Default | Keterangan |
+| --- | --- | --- |
+| `DATABASE_URL` | `postgres://localhost:5432/universal_migrator` | Database metadata |
+| `RM_SECRET_KEY` | dibuat otomatis | Kunci enkripsi password koneksi (32 byte base64) |
+| `HOST` / `PORT` | `127.0.0.1` / `4000` | Alamat API |
+| `WORKER_ENABLED` | `true` | Jalankan worker di proses ini |
+| `WORKER_SLOTS` | `8` | Job bersamaan per proses |
+| `WORKER_ID` | hostname-pid | Nama worker |
+| `WORKER_POLL_MS` / `WORKER_LEASE_SECONDS` | `2000` / `30` | Interval cek antrean / masa sewa job |
+| `SESSION_TTL_HOURS` | `12` | Lama sesi login |
+| `COOKIE_SECURE` | `false` | `true` jika lewat HTTPS |
+| `SCHEDULE_TZ` | zona waktu komputer | Zona waktu cron, mis. `Asia/Jakarta` |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
+| `TEST_SLOW_FACTOR` | `1` | Hanya untuk tes: pengali semua timeout tes integrasi di mesin lambat |
+
+Frontend: `API_URL` (default `http://127.0.0.1:4000`) jika API berjalan di alamat lain; `WEB_PORT` untuk `npm run dev:all`.
+
+---
+
+## Tes
+
+```bash
+npm run typecheck         # frontend + backend
+npm run lint
+npm test                  # tes unit + integrasi backend
+```
+
+`monitoring.test.ts` memutus koneksi sumber di tengah snapshot, memutus walsender dan target di tengah CDC berbeban, serta memutus target MySQL, lalu memeriksa bahwa job pulih sendiri dan validasi penuh lolos.
+
+Tes integrasi butuh PostgreSQL di `127.0.0.1:5432` (user `postgres` tanpa password — atau dengan password di `~/.pgpass`, yang dibaca node-pg bila password kosong — dan `wal_level=logical`) dan MySQL di `127.0.0.1:3306` (user `root`, password `rootpw`, binlog ROW). Tes membuat dan menghapus database uji sendiri. Yang diuji antara lain: PG→MySQL, MySQL→PG, PG→PG dengan validasi penuh; CDC insert/update/delete, perubahan kunci, filter, TOAST; tabel tanpa kunci; jeda/lanjut; job paralel dengan kuota & dependensi; error records; pembatalan membersihkan slot; worker di-kill saat snapshot dan saat CDC lalu pulih tanpa kehilangan data; DDL di sumber MySQL tidak membuat job tampak macet.
+
+**Mesin lambat.** Semua timeout tes integrasi (per tes, menunggu job/validasi, start server) dikalikan `TEST_SLOW_FACTOR` (default 1), lewat environment atau `server/.env`. Asersi tidak berubah. Contoh: `TEST_SLOW_FACTOR=4 npm test --prefix server`.
+
+### Hasil uji di VM RHEL 9.5 (2 vCPU, 7,8 GB RAM, disk ~2,6 fsync/detik), November 2026
+
+- `npm run typecheck`, `npm run lint`: bersih. `npm test --prefix server` dengan `TEST_SLOW_FACTOR=4`: **65/65 lolos** (7 file, ±30 menit). Dengan faktor 1, tes recovery dan stress kehabisan waktu di VM ini (bukan karena hasilnya salah).
+- `npm run mongo:smoke` melawan replica set MongoDB 8.0.13 sungguhan (3 anggota): 12/12.
+- Lewat API/UI, dengan validasi penuh lolos: MongoDB → PostgreSQL (termasuk array → tabel anak), PostgreSQL → MongoDB (termasuk embed array), MySQL → MongoDB, MongoDB → MySQL; snapshot lalu CDC insert/update/replace/delete; lag turun ke 0 saat sepi.
+- Ketahanan: jeda/lanjut di tengah snapshot 300 ribu dokumen (lanjut dari checkpoint, tanpa baris ganda); `systemctl stop/start mysqld` dan `postgresql` (target sekaligus database metadata) saat CDC berbeban — job mencoba ulang dengan jeda 10 dtk → 30 dtk → 1 mnt → 2 mnt lalu pulih tanpa kehilangan data.
+- Failover MongoDB: `rs.stepDown(30)` di primary saat CDC berbeban — job tetap berjalan (driver melanjutkan change stream ke primary baru), validasi penuh lolos, tanpa baris hilang/ganda.
+- Deploy systemd: `systemctl restart rm-api rm-web` dan `kill -9` proses API saat CDC berbeban — service hidup lagi sendiri (`Restart=always`), job melanjutkan dari checkpoint dalam ±4 detik, validasi penuh lolos.
+
+---
+
+## Catatan & batasan Fase 1
+
+- **MongoDB** sudah diimplementasikan (snapshot, change streams, embed, array → tabel anak) dan **lolos uji asap 12/12 serta uji end-to-end lewat UI (keempat arah) melawan replica set MongoDB 8.0.13 sungguhan**. Untuk menguji server Anda sendiri: `MONGO_URI='mongodb://user:pass@host1:27017,host2:27017/?replicaSet=rs0' npm run mongo:smoke --prefix server`. Skrip hanya memakai database sementara `rm_smoke_…` yang dihapus di akhir.
+- Di disk yang sangat lambat, PostgreSQL/MySQL uji dijalankan dengan `synchronous_commit=off` dan `innodb_flush_log_at_trx_commit=2`, `sync_binlog=0`; stop/start yang rapi tetap aman, tetapi crash OS bisa kehilangan transaksi terakhir di database itu.
+- Checkpoint CDC disimpan di database metadata. Jika database metadata mati, job yang sedang berjalan berhenti dan baru dilanjutkan (dari checkpoint) setelah database itu hidup lagi; hasil run dicoba disimpan ulang selama ±1 menit, setelah itu job diambil ulang lewat masa sewa (lease).
+- Percobaan ulang otomatis (default 5) dihitung ulang dari nol hanya setelah job berjalan lancar 10 menit; beberapa gangguan berdekatan bisa menghabiskan jatah dan membuat job berstatus *Gagal* (klik **Lanjutkan**).
+- MongoDB → relasional: kolom target dibuat `NULL`-able kecuali kunci, karena skema MongoDB disimpulkan dari sampel dokumen (dokumen berikutnya bisa tidak punya field tersebut).
+- Perubahan struktur tabel sumber (DDL) saat CDC berjalan tidak diikuti otomatis: jeda job, baca ulang skema, ubah pipeline, lalu pakai versi pipeline terbaru di job.
+- **Regex** di ekspresi dan processor memakai mesin RE2 (waktu linear, aman dari pola yang membuat server macet). Konsekuensinya *backreference* (`\1`) dan *lookaround* (`(?<=…)`) tidak didukung. Jika modul `re2` gagal terpasang di komputer Anda, aplikasi tetap jalan dengan regex biasa yang dibatasi (pola berbahaya ditolak, teks maks 2.000 karakter).
+- MySQL tidak bisa menyimpan `NaN`/`Infinity`; baris seperti itu masuk ke *error records* dengan pesan yang jelas, bukan hilang diam-diam.
+- Jumlah baris di layar memakai perkiraan statistik database, jadi persentase progres bisa sedikit meleset; validasi memakai hitungan sebenarnya.

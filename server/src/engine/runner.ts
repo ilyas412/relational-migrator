@@ -1,0 +1,948 @@
+import { pool } from "../db/pool.js"
+import type { TableSchema } from "../core/canonical.js"
+import { compilePipeline, type CompiledPipeline, type CompiledTable } from "../core/compile.js"
+import type { JobSettings } from "../core/definition.js"
+import { transformEvents } from "../core/transform.js"
+import { decodeStorable, encodeStorable } from "../core/serde.js"
+import { createConnector, isTransientError, type Connector } from "../connectors/registry.js"
+import type { CdcPosition, CdcStream, CdcTransaction, ChangeEvent, ChunkState, SnapshotPoint } from "../connectors/types.js"
+import { getConnection, toConfig } from "../connections/repo.js"
+import { getCheckpoint, getJobTables, jobSettings, type JobRow, type JobTableRow } from "../jobs/repo.js"
+import { JobMetrics, PgKeyMap, SourceClock, jobLog, saveErrorRecords, throttle, type PendingError } from "./support.js"
+import { writeWithIsolation } from "./writer.js"
+
+export type RunOutcome =
+  | { status: "completed" }
+  | { status: "paused" }
+  | { status: "cancelled" }
+  | { status: "requeue"; reason: string }
+  | { status: "failed"; error: string; transient: boolean }
+
+class StopRequested extends Error {
+  constructor() {
+    super("dihentikan")
+  }
+}
+
+/** Configuration problems that retrying will not fix. */
+export class JobConfigError extends Error {}
+
+const MAX_ERROR_RECORDS = 10_000
+
+/** "850 ms", "12,4 dtk", "3 mnt 5 dtk", "2 jam 4 mnt" */
+export function formatMs(ms: number): string {
+  if (ms < 1000) return `${Math.round(ms)} ms`
+  const s = ms / 1000
+  if (s < 60) return `${s.toLocaleString("id-ID", { maximumFractionDigits: 1 })} dtk`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m} mnt ${Math.round(s % 60)} dtk`
+  const h = Math.floor(m / 60)
+  if (h < 48) return `${h} jam ${m % 60} mnt`
+  return `${Math.floor(h / 24)} hari ${h % 24} jam`
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`
+  const units = ["KB", "MB", "GB", "TB"]
+  let v = n / 1024
+  let i = 0
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024
+    i++
+  }
+  return `${v.toLocaleString("id-ID", { maximumFractionDigits: 1 })} ${units[i]}`
+}
+
+export class JobRunner {
+  private readonly stop = new AbortController()
+  private stopReason: "pause" | "cancel" | "stop" | "shutdown" | null = null
+  readonly metrics = new JobMetrics()
+  private readonly keyMap: PgKeyMap
+  private source!: Connector
+  private target!: Connector
+  private sourceConnId: string
+  private sourceRps = 0
+  private compiled!: CompiledPipeline
+  private readonly settings: JobSettings
+  private readonly tableRows = new Map<string, JobTableRow>()
+  private timers: NodeJS.Timeout[] = []
+  private stream: CdcStream | null = null
+  private refreshing = new Set<string>()
+
+  constructor(
+    private readonly job: JobRow,
+    private readonly workerId: string
+  ) {
+    this.keyMap = new PgKeyMap(job.id)
+    this.settings = jobSettings(job)
+    this.sourceConnId = job.source_connection_id
+  }
+
+  get jobId() {
+    return this.job.id
+  }
+
+  /** Called by the scheduler on shutdown: stop quickly, the job is queued again. */
+  shutdown() {
+    if (!this.stopReason) this.stopReason = "shutdown"
+    this.stop.abort()
+  }
+
+  private log(level: "debug" | "info" | "warn" | "error", message: string, details?: Record<string, unknown>) {
+    return jobLog(this.job.id, level, message, details)
+  }
+
+  private checkStop() {
+    if (this.stop.signal.aborted) throw new StopRequested()
+  }
+
+  async run(): Promise<RunOutcome> {
+    try {
+      // Replace the previous run's last metrics right away: until the first periodic save (after setup, which can
+      // take a while) the job would show as "running" with the old CDC state, e.g. "idle" while it is catching up.
+      this.metrics.phase = "starting"
+      await this.metrics.persist(this.job.id).catch(() => {})
+      await this.setup()
+      this.startTimers()
+      const cdc = this.job.mode !== "snapshot"
+      let checkpoint = await getCheckpoint(this.job.id)
+
+      if (this.job.restart_snapshot) {
+        await this.resetForRestart()
+        checkpoint = await getCheckpoint(this.job.id)
+      }
+
+      if (cdc && !checkpoint.cdc_start) {
+        this.metrics.phase = "preparing_cdc"
+        const streamTables = this.streamTables()
+        const prepared = await this.source.prepareCdc({
+          jobSeq: Number(this.job.seq),
+          jobKey: this.job.id.replace(/-/g, ""),
+          tables: streamTables,
+          resources: checkpoint.resources ?? {},
+          publication: this.settings.pgPublication,
+        })
+        await pool.query("UPDATE job_checkpoints SET cdc_start = $2, resources = $3, updated_at = now() WHERE job_id = $1", [
+          this.job.id,
+          JSON.stringify(prepared.start),
+          JSON.stringify(prepared.resources),
+        ])
+        checkpoint = await getCheckpoint(this.job.id)
+        await this.log("info", "CDC disiapkan", { start: prepared.start, resources: prepared.resources })
+      }
+
+      const fresh = await pool.query("SELECT snapshot_completed_at FROM jobs WHERE id = $1", [this.job.id])
+      const snapshotDone = Boolean(fresh.rows[0]?.snapshot_completed_at)
+      if (this.job.mode !== "cdc" && !snapshotDone) {
+        await this.snapshotPhase()
+      } else if (this.job.mode === "cdc") {
+        await pool.query(
+          `UPDATE job_tables SET phase = 'streaming', updated_at = now() WHERE job_id = $1 AND phase IN ('pending', 'snapshotting')`,
+          [this.job.id]
+        )
+      }
+
+      if (this.job.mode === "snapshot") {
+        this.metrics.phase = "completed"
+        return { status: "completed" }
+      }
+
+      await this.cdcPhase(checkpoint)
+      return await this.outcomeForStop()
+    } catch (err) {
+      if (err instanceof StopRequested || this.stop.signal.aborted) return await this.outcomeForStop()
+      const message = (err as Error).message
+      await this.log("error", `Job gagal: ${message}`)
+      return { status: "failed", error: message, transient: !(err instanceof JobConfigError) && isTransientError(err) }
+    } finally {
+      for (const t of this.timers) clearInterval(t)
+      if (this.stream) await this.stream.stop().catch(() => {})
+      await this.keyMap.flush().catch(() => {})
+      await this.metrics.persist(this.job.id).catch(() => {})
+      await this.source?.close().catch(() => {})
+      await this.target?.close().catch(() => {})
+    }
+  }
+
+  private async outcomeForStop(): Promise<RunOutcome> {
+    switch (this.stopReason) {
+      case "pause":
+        this.metrics.phase = "paused"
+        await this.log("info", "Job dijeda")
+        return { status: "paused" }
+      case "cancel":
+        this.metrics.phase = "cancelled"
+        await this.cleanupResources()
+        await this.log("info", "Job dibatalkan")
+        return { status: "cancelled" }
+      case "stop":
+        this.metrics.phase = "completed"
+        await this.cleanupResources()
+        await this.log("info", "CDC dihentikan dan job diselesaikan")
+        return { status: "completed" }
+      default:
+        return { status: "requeue", reason: "worker berhenti" }
+    }
+  }
+
+  private async cleanupResources() {
+    const cp = await getCheckpoint(this.job.id)
+    if (cp.resources && Object.keys(cp.resources).length) {
+      try {
+        await this.source.cleanupCdc(cp.resources)
+        await pool.query("UPDATE job_checkpoints SET resources = '{}'::jsonb WHERE job_id = $1", [this.job.id])
+        await this.log("info", "Sumber daya CDC di sumber dihapus", { resources: cp.resources })
+      } catch (err) {
+        await this.log("warn", `Gagal menghapus slot/publication di sumber: ${(err as Error).message}`)
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ setup
+
+  private async setup() {
+    const sourceRow = await getConnection(this.job.source_connection_id)
+    const targetRow = await getConnection(this.job.target_connection_id)
+    this.sourceRps = sourceRow.rows_per_second
+    this.source = createConnector(toConfig(sourceRow))
+    this.target = createConnector(toConfig(targetRow))
+    this.metrics.phase = "introspecting"
+    let schema: TableSchema[]
+    try {
+      schema = await this.source.introspect()
+    } catch (err) {
+      throw Object.assign(new Error(`Gagal membaca skema sumber: ${(err as Error).message}`), { code: (err as { code?: string }).code })
+    }
+    await pool.query(
+      `INSERT INTO schema_cache(connection_id, schema, refreshed_at) VALUES ($1, $2, now())
+       ON CONFLICT (connection_id) DO UPDATE SET schema = EXCLUDED.schema, refreshed_at = now()`,
+      [this.job.source_connection_id, JSON.stringify(schema)]
+    )
+    this.compiled = compilePipeline(this.job.definition, schema, sourceRow.type, this.target)
+    if (this.compiled.errors.length) {
+      throw new JobConfigError(
+        `Pemetaan tidak valid: ${this.compiled.errors.map((e) => `${e.table ?? ""}${e.column ? `.${e.column}` : ""}: ${e.message}`).join("; ")}`
+      )
+    }
+    this.metrics.phase = "preparing_target"
+    await this.target.ensureTables(this.compiled.plans)
+
+    // job_tables rows for every table
+    for (const t of this.compiled.tables) {
+      await pool.query(
+        `INSERT INTO job_tables(job_id, table_key, needs_clear, estimated_rows) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (job_id, table_key) DO NOTHING`,
+        [this.job.id, t.key, (t.plan?.action ?? "create") !== "create", Math.max(0, t.source.estimatedRows)]
+      )
+    }
+    for (const row of await getJobTables(this.job.id)) {
+      this.tableRows.set(row.table_key, row)
+      const c = this.metrics.table(row.table_key)
+      c.read = Number(row.rows_read)
+      c.written = Number(row.rows_written)
+      c.errors = Number(row.rows_error)
+      c.estimated = Number(row.estimated_rows)
+    }
+    if (Number(this.job.retry_count) > 0) {
+      await this.log("info", `Menyambung kembali setelah gangguan (percobaan ulang ke-${this.job.retry_count}); melanjutkan dari checkpoint terakhir`)
+    }
+    await this.log("info", `Job dimulai di worker ${this.workerId} (run ke-${this.job.run_count})`, {
+      tables: this.compiled.tables.length,
+      mode: this.job.mode,
+    })
+  }
+
+  private startTimers() {
+    // desired state (pause/cancel/stop) from the API
+    this.timers.push(
+      setInterval(async () => {
+        try {
+          const { rows } = await pool.query("SELECT desired_state FROM jobs WHERE id = $1", [this.job.id])
+          const desired = rows[0]?.desired_state as "pause" | "cancel" | "stop" | null
+          if (desired && !this.stopReason) {
+            this.stopReason = desired
+            this.stop.abort()
+          }
+        } catch {
+          // metadata DB hiccup: try again next tick
+        }
+      }, 1000)
+    )
+    this.timers.push(
+      setInterval(() => {
+        this.metrics.persist(this.job.id).catch(() => {})
+      }, 2000)
+    )
+  }
+
+  private streamTables(): TableSchema[] {
+    return this.compiled.tables.filter((t) => t.strategy !== "fullRefresh").map((t) => t.source)
+  }
+
+  private async resetForRestart() {
+    await pool.query(
+      `UPDATE job_tables SET phase = 'pending', snapshot_point = NULL, chunks = '[]'::jsonb, needs_clear = true, error = NULL,
+              rows_read = 0, rows_written = 0, rows_error = 0, updated_at = now()
+        WHERE job_id = $1`,
+      [this.job.id]
+    )
+    await pool.query("UPDATE job_checkpoints SET cdc_start = NULL, cdc_position = NULL, updated_at = now() WHERE job_id = $1", [
+      this.job.id,
+    ])
+    await pool.query("UPDATE jobs SET restart_snapshot = false, snapshot_completed_at = NULL WHERE id = $1", [this.job.id])
+    for (const row of await getJobTables(this.job.id)) {
+      this.tableRows.set(row.table_key, row)
+      const c = this.metrics.table(row.table_key)
+      c.read = 0
+      c.written = 0
+      c.errors = 0
+    }
+    await this.log("info", "Snapshot diulang dari awal; tabel target dikosongkan lebih dulu")
+  }
+
+  // ------------------------------------------------------------------ snapshot
+
+  private async snapshotPhase() {
+    this.metrics.phase = "snapshot"
+    const todo = this.compiled.tables
+      .filter((t) => {
+        const phase = this.tableRows.get(t.key)?.phase
+        return phase !== "snapshotted" && phase !== "streaming"
+      })
+      .sort((a, b) => Number(Boolean(a.embed)) - Number(Boolean(b.embed)))
+    await this.log("info", `Snapshot ${todo.length} tabel (paralel ${this.settings.tableParallelism})`)
+    const progressTimer = this.startSnapshotProgress()
+
+    const failures: string[] = []
+    let next = 0
+    const workers = Array.from({ length: Math.min(this.settings.tableParallelism, todo.length) }, async () => {
+      while (next < todo.length) {
+        this.checkStop()
+        const t = todo[next++]
+        try {
+          await this.snapshotTable(t, false)
+        } catch (err) {
+          if (err instanceof StopRequested || this.stop.signal.aborted) throw new StopRequested()
+          if (isTransientError(err)) throw err
+          failures.push(`${t.key}: ${(err as Error).message}`)
+          await pool.query("UPDATE job_tables SET phase = 'failed', error = $3, updated_at = now() WHERE job_id = $1 AND table_key = $2", [
+            this.job.id,
+            t.key,
+            (err as Error).message,
+          ])
+          await this.log("error", `Snapshot tabel ${t.key} gagal: ${(err as Error).message}`)
+        }
+      }
+    })
+    const results = await Promise.allSettled(workers)
+    clearInterval(progressTimer)
+    const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined
+    if (rejected) throw rejected.reason
+    if (failures.length) throw new JobConfigError(`Snapshot gagal untuk ${failures.length} tabel: ${failures.join(" | ")}`)
+
+    await pool.query("UPDATE jobs SET snapshot_completed_at = now(), updated_at = now() WHERE id = $1", [this.job.id])
+    await this.log("info", "Snapshot selesai untuk semua tabel")
+  }
+
+  /**
+   * Every 5 s: rows/second per table being copied. Every 10 s (30 s after the first 5 minutes): one log line per
+   * such table saying how far it is
+   * ("public.orders: 1.234.567 / ~2.000.000 baris (61,7 %) · 45.210 baris/dtk · ≈ 17 dtk lagi").
+   */
+  private startSnapshotProgress(): NodeJS.Timeout {
+    const started = Date.now()
+    let lastLog = started
+    const timer = setInterval(() => {
+      const active = [...this.metrics.tables].filter(([, c]) => c.startedAt && !c.finishedAt)
+      this.metrics.sampleRates(active.map(([k]) => k))
+      const now = Date.now()
+      if (now - lastLog < (now - started < 5 * 60_000 ? 10_000 : 30_000) - 500) return
+      lastLog = now
+      for (const [key, c] of active) {
+        const pct = c.estimated > 0 ? Math.min(100, (c.written / c.estimated) * 100) : null
+        const left = c.estimated > c.written && c.ratePerSec > 0 ? ((c.estimated - c.written) / c.ratePerSec) * 1000 : null
+        void this.log(
+          "info",
+          `Snapshot ${key}: ${c.written.toLocaleString("id-ID")} / ~${c.estimated.toLocaleString("id-ID")} baris${
+            pct === null ? "" : ` (${pct.toLocaleString("id-ID", { maximumFractionDigits: 1 })}%)`
+          } · ${Math.round(c.ratePerSec).toLocaleString("id-ID")} baris/dtk${left === null ? "" : ` · ≈ ${formatMs(left)} lagi`}`,
+          { table: key, written: c.written, estimated: c.estimated, ratePerSec: Math.round(c.ratePerSec) }
+        )
+      }
+    }, 5000)
+    this.timers.push(timer)
+    return timer
+  }
+
+  /** Clears everything a table wrote in the target (before a fresh snapshot attempt). */
+  private async clearTargetFor(t: CompiledTable) {
+    if (t.embed) {
+      await this.target.write([
+        { kind: "embedObjectUnset", table: t.embed.parent.plan!.id, field: t.embed.config.field, elementKey: {} },
+      ])
+      return
+    }
+    if (t.plan) await this.target.clearTable(t.plan)
+    for (const a of t.arrays) await this.target.clearTable(a.plan)
+  }
+
+  private async snapshotTable(t: CompiledTable, refresh: boolean) {
+    const row = this.tableRows.get(t.key)!
+    const consistent = this.job.mode !== "snapshot" && !refresh && t.strategy !== "fullRefresh"
+    const keyColumns = t.hasKey ? t.identityColumns : []
+    const useShadow = t.strategy === "fullRefresh" && Boolean(t.shadowPlan)
+    // a table that was being copied — or failed while being copied — continues from its chunk checkpoints
+    const resumable =
+      !refresh &&
+      !useShadow &&
+      t.hasKey &&
+      (row.phase === "snapshotting" || row.phase === "failed") &&
+      Array.isArray(row.chunks) &&
+      row.chunks.length > 0
+    const readersWanted = Math.max(1, this.settings.readersPerTable)
+    let chunks: ChunkState[]
+    let attempt = row.snapshot_attempt
+
+    if (resumable) {
+      chunks = (decodeStorable(row.chunks) as ChunkState[]).map((c) => ({ ...c }))
+      const done = chunks.filter((c) => c.done).length
+      const copied = this.metrics.table(t.key).written
+      await this.log(
+        "info",
+        `Melanjutkan snapshot ${t.key} dari checkpoint: ${copied.toLocaleString("id-ID")} baris sudah tersalin, ${done}/${chunks.length} bagian selesai`,
+        { chunks: chunks.length, done, copied }
+      )
+    } else {
+      if (useShadow) {
+        await this.target.clearTable(t.shadowPlan!)
+        await this.target.ensureTables([t.shadowPlan!])
+      } else if (row.needs_clear || !t.hasKey) {
+        // tables without a key can't be upserted: start from an empty target, otherwise rows double
+        await this.clearTargetFor(t)
+        await this.log("info", `Target untuk ${t.key} dikosongkan sebelum snapshot`)
+      }
+      if (!t.hasKey && t.strategy === "rowHash" && t.targetType === "mongodb") await this.keyMap.reset(t.key)
+      attempt++
+      chunks = await this.source.planChunks(t.source, keyColumns, readersWanted)
+    }
+
+    const readers = Math.max(1, Math.min(readersWanted, chunks.filter((c) => !c.done).length || 1))
+    const reader = await this.source.openTableReader(t.source, keyColumns, { consistent, readers })
+    try {
+      let point: SnapshotPoint | null = resumable ? (row.snapshot_point as SnapshotPoint | null) : reader.point
+      if (consistent && !resumable && !point && !t.hasKey) {
+        throw new JobConfigError(
+          "Tabel tanpa kunci butuh snapshot konsisten untuk CDC, tetapi sumber tidak memberi titik konsisten (MySQL: beri hak LOCK TABLES)"
+        )
+      }
+      if (!consistent) point = null
+      const counters = this.metrics.table(t.key)
+      if (!resumable) {
+        counters.read = 0
+        counters.written = 0
+        counters.errors = 0
+      }
+      counters.startedAt = new Date().toISOString()
+      counters.finishedAt = null
+      counters.ratePerSec = 0
+      if (t.hasKey) this.metrics.checkpointedCounters.add(t.key)
+      if (t.source.estimatedRows <= 0 || refresh) {
+        counters.estimated = await this.source.countRows(t.source).catch(() => counters.estimated)
+      } else counters.estimated = t.source.estimatedRows
+
+      await pool.query(
+        `UPDATE job_tables SET phase = 'snapshotting', snapshot_attempt = $3, snapshot_point = $4, chunks = $5,
+                needs_clear = false, error = NULL, estimated_rows = $6, updated_at = now()
+          WHERE job_id = $1 AND table_key = $2`,
+        [
+          this.job.id,
+          t.key,
+          attempt,
+          point ? JSON.stringify(point) : null,
+          JSON.stringify(encodeStorable(chunks)),
+          counters.estimated,
+        ]
+      )
+      row.phase = "snapshotting"
+      row.snapshot_attempt = attempt
+
+      // counters are saved together with the chunk checkpoint, so a resumed run starts from exact numbers
+      const saveChunks = async () => {
+        await pool.query(
+          `UPDATE job_tables SET chunks = $3, rows_read = $4, rows_written = $5, rows_error = $6, updated_at = now()
+            WHERE job_id = $1 AND table_key = $2`,
+          [this.job.id, t.key, JSON.stringify(encodeStorable(chunks)), counters.read, counters.written, counters.errors]
+        )
+      }
+
+      let nextChunk = 0
+      const pending = chunks.filter((c) => !c.done)
+      await Promise.all(
+        Array.from({ length: Math.min(readers, pending.length) }, async () => {
+          while (nextChunk < pending.length) {
+            this.checkStop()
+            const chunk = pending[nextChunk++]
+            await reader.readChunk(
+              chunk,
+              this.settings.batchSize,
+              async (rows, lastKey) => {
+                this.checkStop()
+                await throttle(this.sourceConnId, this.sourceRps, rows.length, this.stop.signal)
+                counters.read += rows.length
+                const events: ChangeEvent[] = rows.map((r) => ({ op: "insert", tableKey: t.key, after: r }))
+                await this.applyEvents(events.map((e) => ({ table: t, event: e })), "snapshot", useShadow)
+                chunk.lastKey = lastKey
+                chunk.rowsRead += rows.length
+                if (t.hasKey) await saveChunks()
+              },
+              this.stop.signal
+            )
+            chunk.done = true
+            await saveChunks()
+          }
+        })
+      )
+      this.checkStop()
+      if (useShadow) {
+        await this.target.swapShadow(t.plan!, t.shadowPlan!)
+        await pool.query("UPDATE job_tables SET last_refresh_at = now() WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key])
+      }
+      const phase = "snapshotted"
+      await pool.query("UPDATE job_tables SET phase = $3, updated_at = now() WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key, phase])
+      row.phase = phase
+      row.snapshot_point = point
+      counters.finishedAt = new Date().toISOString()
+      this.metrics.checkpointedCounters.delete(t.key)
+      const took = Date.now() - Date.parse(counters.startedAt!)
+      await this.log(
+        "info",
+        `Snapshot ${t.key} selesai: ${counters.written.toLocaleString("id-ID")} baris ditulis dalam ${formatMs(took)}${
+          counters.errors ? `, ${counters.errors.toLocaleString("id-ID")} error` : ""
+        }`
+      )
+    } finally {
+      await reader.close().catch(() => {})
+    }
+  }
+
+  // ------------------------------------------------------------------ apply
+
+  /** Transforms and writes events (in order) with per-event error isolation. */
+  private async applyEvents(items: { table: CompiledTable; event: ChangeEvent }[], phase: "snapshot" | "cdc", useShadow = false) {
+    if (!items.length) return
+    const ops: { op: import("../connectors/types.js").WriteOp; eventIndex: number }[] = []
+    const failed = new Map<number, { stage: string; message: string }>()
+    const outcome = new Array<"ok" | "dropped" | "ignored">(items.length).fill("ok")
+
+    // transform consecutive runs of the same table together
+    let i = 0
+    while (i < items.length) {
+      const table = items[i].table
+      let j = i
+      while (j < items.length && items[j].table === table) j++
+      const events = items.slice(i, j).map((x) => x.event)
+      const res = await transformEvents(table, events, { phase, metrics: this.metrics, keyMap: this.keyMap, useShadow })
+      for (const o of res.ops) ops.push({ op: o.op, eventIndex: i + o.eventIndex })
+      for (const e of res.errors) failed.set(i + e.eventIndex, { stage: e.stage, message: e.message })
+      // events with neither ops nor errors were dropped by a filter or ignored
+      const withOps = new Set(res.ops.map((o) => o.eventIndex))
+      for (let k = 0; k < events.length; k++) {
+        if (!withOps.has(k) && !failed.has(i + k)) outcome[i + k] = table.strategy === "fullRefresh" && phase === "cdc" ? "ignored" : "dropped"
+      }
+      i = j
+    }
+
+    await writeWithIsolation(this.target, ops, (indexes, err) => {
+      for (const idx of indexes) failed.set(idx, { stage: "writer", message: err.message })
+    })
+    await this.keyMap.flush()
+
+    const errors: PendingError[] = []
+    const perTable = new Map<string, { written: number; errors: number; dropped: number; ignored: number }>()
+    items.forEach((item, idx) => {
+      const c = perTable.get(item.table.key) ?? { written: 0, errors: 0, dropped: 0, ignored: 0 }
+      perTable.set(item.table.key, c)
+      const f = failed.get(idx)
+      if (f) {
+        c.errors++
+        errors.push({ tableKey: item.table.key, stage: f.stage, event: item.event, message: f.message })
+      } else if (outcome[idx] === "dropped") c.dropped++
+      else if (outcome[idx] === "ignored") c.ignored++
+      else c.written++
+    })
+    for (const [key, c] of perTable) {
+      this.metrics.addWritten(key, c.written)
+      this.metrics.addErrors(key, c.errors)
+      const tc = this.metrics.table(key)
+      tc.dropped += c.dropped
+      tc.ignored += c.ignored
+      const w = this.metrics.stage(key, "writer")
+      w.in += c.written + c.errors
+      w.out += c.written
+      w.errors += errors.filter((e) => e.tableKey === key && e.stage === "writer").length
+    }
+    if (errors.length) {
+      const saved = await saveErrorRecords(this.job.id, errors, MAX_ERROR_RECORDS)
+      if (saved < errors.length) {
+        await this.log("warn", `Batas ${MAX_ERROR_RECORDS} error records tercapai; ${errors.length - saved} error tidak disimpan detailnya`)
+      }
+      const sample = errors[0]
+      await this.log("warn", `${errors.length} baris gagal dan masuk error records`, { table: sample.tableKey, stage: sample.stage, error: sample.message })
+    }
+  }
+
+  // ------------------------------------------------------------------ CDC
+
+  private async cdcPhase(checkpoint: { cdc_start: CdcPosition | null; cdc_position: CdcPosition | null; resources: Record<string, unknown> }) {
+    this.checkStop()
+    this.metrics.phase = "cdc"
+    const skipPoints = new Map<string, SnapshotPoint>()
+    for (const t of this.compiled.tables) {
+      const row = this.tableRows.get(t.key)
+      if (row?.snapshot_point) skipPoints.set(t.key, row.snapshot_point as SnapshotPoint)
+    }
+    await pool.query(
+      `UPDATE job_tables SET phase = 'streaming', updated_at = now() WHERE job_id = $1 AND phase IN ('snapshotted', 'pending')`,
+      [this.job.id]
+    )
+    const from = (checkpoint.cdc_position ?? checkpoint.cdc_start) as CdcPosition
+    if (!from) throw new JobConfigError("Posisi awal CDC tidak ada; ulangi snapshot")
+    const cdc = this.metrics.cdc
+    const describe = (p: unknown) => {
+      try {
+        return this.source.describePosition(p as CdcPosition)
+      } catch {
+        return "–"
+      }
+    }
+    cdc.state = "connecting"
+    cdc.position = from
+    cdc.reader.position = from
+    cdc.reader.positionLabel = describe(from)
+    cdc.writer.positionLabel = describe(from)
+    await this.log(
+      "info",
+      checkpoint.cdc_position ? `CDC dilanjutkan dari checkpoint ${describe(from)}` : `CDC dimulai dari ${describe(from)}`,
+      { from }
+    )
+
+    // Commit timestamps come from the source's clock; lags are measured on the worker's clock.
+    const clock = new SourceClock(this.source.serverClockMs ? () => this.source.serverClockMs!() : undefined)
+    try {
+      const offset = await clock.measure()
+      if (offset !== null) {
+        cdc.sourceClockOffsetMs = offset
+        if (Math.abs(offset) >= 2000) {
+          await this.log(
+            "warn",
+            `Jam server sumber ${offset < 0 ? "tertinggal" : "lebih cepat"} ${formatMs(Math.abs(offset))} dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.`,
+            { offsetMs: offset }
+          )
+        }
+      }
+    } catch {
+      // the source can't report its clock: lags use the raw commit timestamps
+    }
+    /** Commit timestamp of a transaction on the worker's clock (whole ms; PostgreSQL commit times carry µs). */
+    const localTs = (tx: CdcTransaction | undefined): number | null => (tx?.timestampMs ? Math.round(clock.toLocal(tx.timestampMs)) : null)
+
+    let buffer: CdcTransaction[] = []
+    let bufferedEvents = 0
+    let chain: Promise<void> = Promise.resolve()
+    let fatal: Error | null = null
+    let rejectFatal!: (e: Error) => void
+    const fatalPromise = new Promise<never>((_, reject) => {
+      rejectFatal = reject
+    })
+    fatalPromise.catch(() => {})
+
+    /** Commit time (ms) of the oldest transaction in the batch being applied, null when idle. */
+    let applyingOldestMs: number | null = null
+    /** Time up to which every change is known to be applied: the low-watermark lag is measured from. */
+    let watermarkMs: number | null = null
+    let lastReadMs = 0
+    let lastIdleMs = 0
+    /** Resume point the source handed over while idle; saved as checkpoint when nothing is pending. */
+    let idlePosition: CdcPosition | null = null
+    let lastIdleSaveMs = 0
+
+    const markIdle = (at: number) => {
+      lastIdleMs = at
+      watermarkMs = Math.max(watermarkMs ?? 0, at)
+      cdc.lastIdleAt = new Date(at).toISOString()
+    }
+
+    const doFlush = async () => {
+      if (!buffer.length) return
+      const txs = buffer
+      buffer = []
+      bufferedEvents = 0
+      applyingOldestMs = localTs(txs.find((t) => t.timestampMs)) ?? Date.now()
+      cdc.writer.applying = true
+      try {
+        const items: { table: CompiledTable; event: ChangeEvent }[] = []
+        for (const tx of txs) {
+          for (const ev of tx.events) {
+            const t = this.compiled.byKey.get(ev.tableKey)
+            if (!t) continue
+            const counters = this.metrics.table(t.key)
+            counters.cdcEvents++
+            const point = skipPoints.get(t.key)
+            if (point && this.source.comparePoints(tx.commit, point) < 0) {
+              counters.skipped++
+              continue
+            }
+            items.push({ table: t, event: ev })
+          }
+        }
+        await this.applyEvents(items, "cdc")
+        const last = txs[txs.length - 1]
+        await pool.query("UPDATE job_checkpoints SET cdc_position = $2, updated_at = now() WHERE job_id = $1", [
+          this.job.id,
+          JSON.stringify(last.position),
+        ])
+        if (this.stream) await this.stream.ack(last.position)
+        const appliedAt = Date.now()
+        cdc.transactions += txs.length
+        cdc.events += items.length
+        cdc.writer.events += items.length
+        this.metrics.addCdcApplied(items.length)
+        cdc.position = last.position
+        cdc.writer.positionLabel = describe(last.position)
+        cdc.writer.lastCheckpointAt = new Date(appliedAt).toISOString()
+        const lastLocal = localTs(last)
+        if (last.timestampMs && lastLocal !== null) {
+          cdc.lastCommitAt = new Date(last.timestampMs).toISOString()
+          cdc.writer.checkpointLagMs = Math.max(0, appliedAt - lastLocal)
+          watermarkMs = Math.max(watermarkMs ?? 0, lastLocal)
+        }
+        const now = new Date().toISOString()
+        for (const it of items) this.metrics.table(it.table.key).lastEventAt = now
+      } finally {
+        applyingOldestMs = null
+        cdc.writer.applying = false
+        cdc.writer.pendingEvents = bufferedEvents
+      }
+    }
+    const flush = () => {
+      chain = chain.then(doFlush).catch((err) => {
+        fatal = err as Error
+        rejectFatal(err as Error)
+      })
+      return chain
+    }
+
+    const onTransaction = async (tx: CdcTransaction) => {
+      if (fatal) throw fatal
+      const now = Date.now()
+      lastReadMs = now
+      idlePosition = null
+      buffer.push(tx)
+      bufferedEvents += tx.events.length
+      cdc.reader.lastReadAt = new Date(now).toISOString()
+      cdc.reader.transactions++
+      cdc.reader.events += tx.events.length
+      cdc.reader.position = tx.position
+      cdc.reader.positionLabel = describe(tx.position)
+      const txLocal = localTs(tx)
+      if (txLocal !== null) cdc.reader.readLagMs = Math.max(0, now - txLocal)
+      cdc.writer.pendingEvents = bufferedEvents
+      if (bufferedEvents >= this.settings.batchSize || buffer.length >= 2000) {
+        await flush()
+        if (fatal) throw fatal
+      }
+    }
+
+    const onIdle = (info: { position?: CdcPosition }) => {
+      const now = Date.now()
+      // only meaningful when everything read so far has been applied
+      if (buffer.length || applyingOldestMs !== null) return
+      markIdle(now)
+      if (info.position) idlePosition = info.position
+    }
+
+    this.stream = await this.source.streamChanges({
+      from,
+      tables: this.streamTables(),
+      resources: checkpoint.resources ?? {},
+      onTransaction,
+      onIdle,
+    })
+    cdc.connectedAt = new Date().toISOString()
+    cdc.state = "streaming"
+    this.timers.push(
+      setInterval(() => {
+        if (buffer.length) void flush()
+      }, this.settings.cdcFlushMs)
+    )
+
+    // live lag + process state, once a second (GoldenGate "lag" and "time since checkpoint")
+    let lastState: string = cdc.state
+    let lastStatsLog = Date.now()
+    let appliedAtLastLog = 0
+    const IDLE_FRESH_MS = 90_000
+    const tick = async () => {
+      const now = Date.now()
+      const pendingOldest = applyingOldestMs ?? localTs(buffer.find((t) => t.timestampMs))
+      const idleFresh = lastIdleMs > 0 && lastIdleMs >= lastReadMs && now - lastIdleMs < IDLE_FRESH_MS
+      const behindKnown = cdc.backlog && cdc.backlog.caughtUp === false && now - Date.parse(cdc.backlog.checkedAt) < 15_000
+      if (pendingOldest !== null) {
+        cdc.lagMs = Math.max(0, now - pendingOldest)
+        cdc.state = cdc.lagMs > 30_000 ? "catching_up" : "streaming"
+      } else if (idleFresh && !behindKnown) {
+        cdc.lagMs = 0
+        cdc.state = "idle"
+      } else if (watermarkMs === null) {
+        cdc.lagMs = null
+        cdc.state = behindKnown ? "catching_up" : "streaming"
+      } else {
+        cdc.lagMs = Math.max(0, now - watermarkMs)
+        cdc.state = behindKnown && now - lastReadMs > 60_000 ? "stalled" : cdc.lagMs > 30_000 ? "catching_up" : "streaming"
+      }
+      cdc.writer.pendingEvents = bufferedEvents
+      this.metrics.sampleCdc()
+      if (clock.supported) {
+        void clock.refresh().then(() => {
+          if (clock.measured) cdc.sourceClockOffsetMs = clock.offsetMs
+        })
+      }
+
+      // checkpoint the idle position so the source can free its log and a restart starts close to the head
+      if (idlePosition && !buffer.length && applyingOldestMs === null && now - lastIdleSaveMs > 10_000) {
+        const pos = idlePosition
+        idlePosition = null
+        lastIdleSaveMs = now
+        try {
+          await pool.query("UPDATE job_checkpoints SET cdc_position = $2, updated_at = now() WHERE job_id = $1", [
+            this.job.id,
+            JSON.stringify(pos),
+          ])
+          cdc.position = pos
+          cdc.writer.positionLabel = describe(pos)
+          cdc.writer.lastCheckpointAt = new Date(now).toISOString()
+        } catch {
+          // metadata DB hiccup: the next idle signal tries again
+        }
+      }
+
+      if (cdc.state !== lastState) {
+        const label: Record<string, string> = {
+          streaming: "mengalir",
+          idle: "idle, sudah sinkron dengan sumber",
+          catching_up: "mengejar ketertinggalan",
+          stalled: "macet: sumber punya perubahan baru tetapi tidak ada yang terbaca",
+          connecting: "menyambung",
+        }
+        const level = cdc.state === "stalled" ? "warn" : "info"
+        await this.log(level, `CDC ${label[cdc.state]}${cdc.lagMs ? ` · lag ${formatMs(cdc.lagMs)}` : ""}`, {
+          lagMs: cdc.lagMs,
+          position: cdc.writer.positionLabel,
+        })
+        lastState = cdc.state
+      }
+      // a periodic statistics line, like a GoldenGate report file
+      const every = cdc.state === "idle" ? 15 * 60_000 : 60_000
+      if (now - lastStatsLog >= every) {
+        const applied = cdc.writer.events - appliedAtLastLog
+        appliedAtLastLog = cdc.writer.events
+        const minutes = (now - lastStatsLog) / 60_000
+        lastStatsLog = now
+        const backlog = cdc.backlog?.bytes != null ? ` · backlog ${formatBytes(cdc.backlog.bytes)}` : ""
+        await this.log(
+          "info",
+          `Statistik CDC: ${applied.toLocaleString("id-ID")} perubahan dalam ${minutes >= 1.5 ? `${Math.round(minutes)} menit` : "1 menit"} terakhir · lag ${
+            cdc.lagMs === null ? "–" : formatMs(cdc.lagMs)
+          } · checkpoint ${cdc.writer.positionLabel}${backlog}`,
+          { applied, lagMs: cdc.lagMs, readPosition: cdc.reader.positionLabel, checkpoint: cdc.writer.positionLabel }
+        )
+      }
+    }
+    let ticking = false
+    this.timers.push(
+      setInterval(() => {
+        if (ticking) return
+        ticking = true
+        tick().finally(() => (ticking = false))
+      }, 1000)
+    )
+
+    // source backlog (how far the source log is ahead), every 5 s
+    if (this.source.cdcBacklog) {
+      let lastWarning: string | null = null
+      let probing = false
+      const probe = async () => {
+        try {
+          const b = await this.source.cdcBacklog!({
+            resources: checkpoint.resources ?? {},
+            read: (cdc.reader.position as CdcPosition) ?? null,
+            applied: (cdc.position as CdcPosition) ?? null,
+          })
+          const at = Date.now()
+          cdc.backlog = { ...b, checkedAt: new Date(at).toISOString(), error: null }
+          if (b.caughtUp === true && !buffer.length && applyingOldestMs === null && lastReadMs < at) markIdle(at)
+          if (b.warning && b.warning !== lastWarning) await this.log("warn", b.warning)
+          lastWarning = b.warning ?? null
+        } catch (err) {
+          cdc.backlog = {
+            ...(cdc.backlog ?? { head: "–", bytes: null, caughtUp: null }),
+            checkedAt: new Date().toISOString(),
+            error: (err as Error).message,
+          }
+        }
+      }
+      void probe()
+      this.timers.push(
+        setInterval(() => {
+          if (probing) return
+          probing = true
+          probe().finally(() => (probing = false))
+        }, 5000)
+      )
+    }
+
+    // periodic full refresh for fullRefresh tables
+    const refreshTables = this.compiled.tables.filter((t) => t.strategy === "fullRefresh" && t.mapping.identity.refreshIntervalMinutes)
+    if (refreshTables.length) {
+      this.timers.push(
+        setInterval(() => {
+          for (const t of refreshTables) void this.maybeRefresh(t)
+        }, 30_000)
+      )
+    }
+
+    const stopped = new Promise<void>((resolve) => this.stop.signal.addEventListener("abort", () => resolve()))
+    try {
+      await Promise.race([this.stream.done, stopped, fatalPromise])
+    } finally {
+      const s = this.stream
+      this.stream = null
+      await s.stop().catch(() => {})
+      // write what is already buffered (complete transactions only)
+      await flush()
+      await chain
+    }
+    if (fatal) throw fatal
+    if (!this.stop.signal.aborted) throw new Error("Stream CDC berhenti")
+  }
+
+  private async maybeRefresh(t: CompiledTable) {
+    if (this.refreshing.has(t.key) || this.stop.signal.aborted) return
+    const minutes = t.mapping.identity.refreshIntervalMinutes!
+    const { rows } = await pool.query(
+      "SELECT last_refresh_at FROM job_tables WHERE job_id = $1 AND table_key = $2",
+      [this.job.id, t.key]
+    )
+    const last = rows[0]?.last_refresh_at ? new Date(rows[0].last_refresh_at).getTime() : 0
+    if (Date.now() - last < minutes * 60_000) return
+    this.refreshing.add(t.key)
+    try {
+      await this.log("info", `Full refresh tabel ${t.key}`)
+      await this.snapshotTable(t, true)
+    } catch (err) {
+      if (!(err instanceof StopRequested)) await this.log("error", `Full refresh ${t.key} gagal: ${(err as Error).message}`)
+    } finally {
+      this.refreshing.delete(t.key)
+    }
+  }
+}
+

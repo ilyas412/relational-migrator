@@ -1,0 +1,281 @@
+import type { FastifyInstance } from "fastify"
+import { z } from "zod"
+import { pool } from "../db/pool.js"
+import { parseBody, requireUser, uuidParam } from "../http/context.js"
+import { badRequest, conflict, HttpError } from "../http/errors.js"
+import { audit } from "../audit.js"
+import { DEFAULT_PORTS, withConnector } from "../connectors/registry.js"
+import type { ConnectionConfig } from "../connectors/types.js"
+import { encryptPassword, getConnection, getConnectionConfig, getSchema, publicConnection, toConfig } from "./repo.js"
+import { toDisplay } from "../core/serde.js"
+
+const optionsSchema = z
+  .object({
+    ssl: z.enum(["disable", "require", "verify"]).optional(),
+    schemas: z.array(z.string().trim().min(1)).optional(),
+    authSource: z.string().trim().optional(),
+    replicaSet: z.string().trim().optional(),
+    directConnection: z.boolean().optional(),
+    uri: z.string().trim().optional(),
+    sampleSize: z.number().int().min(10).max(50000).optional(),
+  })
+  .default({})
+
+const baseSchema = z.object({
+  name: z.string().trim().min(1, "Nama koneksi wajib diisi").max(100),
+  type: z.enum(["postgresql", "mysql", "mongodb"]),
+  host: z.string().trim().min(1, "Host wajib diisi").max(255),
+  port: z.number().int().min(1).max(65535).optional(),
+  database: z.string().trim().min(1, "Nama database wajib diisi").max(128),
+  username: z.string().trim().max(128).nullable().optional(),
+  password: z.string().max(1024).nullable().optional(),
+  options: optionsSchema,
+  maxConcurrentJobs: z.number().int().min(1).max(100).default(2),
+  maxParallelReaders: z.number().int().min(1).max(64).default(4),
+  rowsPerSecond: z.number().int().min(0).max(10_000_000).default(0),
+})
+
+function friendlyDbError(err: unknown): string {
+  const e = err as { code?: string; message?: string }
+  const msg = e?.message ?? String(err)
+  if (e?.code === "ECONNREFUSED") return `Tidak bisa terhubung ke server (koneksi ditolak). Periksa host dan port. Detail: ${msg}`
+  if (e?.code === "ENOTFOUND") return `Host tidak ditemukan. Detail: ${msg}`
+  if (e?.code === "28P01" || e?.code === "ER_ACCESS_DENIED_ERROR" || /Authentication failed/i.test(msg)) {
+    return `Username atau password salah. Detail: ${msg}`
+  }
+  if (e?.code === "3D000" || e?.code === "ER_BAD_DB_ERROR") return `Database tidak ada. Detail: ${msg}`
+  return msg
+}
+
+async function testConfig(cfg: ConnectionConfig) {
+  try {
+    return { ok: true as const, ...(await withConnector(cfg, (c) => c.test())) }
+  } catch (err) {
+    return { ok: false as const, error: friendlyDbError(err) }
+  }
+}
+
+export async function connectionRoutes(app: FastifyInstance) {
+  app.get("/api/connections", async (req) => {
+    requireUser(req)
+    const { rows } = await pool.query(
+      `SELECT c.*, (SELECT count(*) FROM jobs j WHERE j.status = 'running' AND (j.source_connection_id = c.id OR j.target_connection_id = c.id))::int AS running_jobs,
+              s.refreshed_at AS schema_refreshed_at, coalesce(jsonb_array_length(s.schema), 0) AS table_count
+         FROM connections c LEFT JOIN schema_cache s ON s.connection_id = c.id
+        ORDER BY c.name`
+    )
+    return {
+      connections: rows.map((r) => ({
+        ...publicConnection(r),
+        runningJobs: r.running_jobs,
+        schemaRefreshedAt: r.schema_refreshed_at,
+        tableCount: r.table_count,
+      })),
+    }
+  })
+
+  app.get("/api/connections/:id", async (req) => {
+    requireUser(req)
+    const { id } = parseBody(uuidParam, req.params)
+    return { connection: publicConnection(await getConnection(id)) }
+  })
+
+  // Test a connection that is not saved yet (or edited values of a saved one).
+  app.post("/api/connections/test", async (req) => {
+    requireUser(req, "operator")
+    const body = parseBody(baseSchema.extend({ id: z.string().uuid().optional() }), req.body)
+    let password = body.password ?? null
+    if (body.id && (password === null || password === undefined)) {
+      // keep the stored password when the form leaves it empty
+      password = toConfig(await getConnection(body.id)).password ?? null
+    }
+    const cfg: ConnectionConfig = {
+      type: body.type,
+      host: body.host,
+      port: body.port ?? DEFAULT_PORTS[body.type],
+      database: body.database,
+      username: body.username ?? null,
+      password,
+      options: body.options,
+    }
+    return testConfig(cfg)
+  })
+
+  app.post("/api/connections", async (req) => {
+    const user = requireUser(req, "operator")
+    const body = parseBody(baseSchema, req.body)
+    try {
+      const { rows } = await pool.query(
+        `INSERT INTO connections(name, type, host, port, database, username, password_enc, options,
+                                 max_concurrent_jobs, max_parallel_readers, rows_per_second, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING *`,
+        [
+          body.name,
+          body.type,
+          body.host,
+          body.port ?? DEFAULT_PORTS[body.type],
+          body.database,
+          body.username || null,
+          encryptPassword(body.password),
+          JSON.stringify(body.options),
+          body.maxConcurrentJobs,
+          body.maxParallelReaders,
+          body.rowsPerSecond,
+          user.id,
+        ]
+      )
+      await audit(user, "create_connection", "connection", rows[0].id, { name: body.name, type: body.type })
+      return { connection: publicConnection(rows[0]) }
+    } catch (err) {
+      if ((err as { code?: string }).code === "23505") throw conflict("Nama koneksi sudah dipakai")
+      throw err
+    }
+  })
+
+  app.put("/api/connections/:id", async (req) => {
+    const user = requireUser(req, "operator")
+    const { id } = parseBody(uuidParam, req.params)
+    const body = parseBody(baseSchema.extend({ keepPassword: z.boolean().default(true) }), req.body)
+    const current = await getConnection(id)
+    if (current.type !== body.type) {
+      const { rows } = await pool.query("SELECT 1 FROM pipelines WHERE source_connection_id = $1 OR target_connection_id = $1 LIMIT 1", [id])
+      if (rows.length) throw badRequest("Jenis database tidak bisa diubah karena koneksi sudah dipakai pipeline")
+    }
+    const passwordEnc =
+      body.password !== undefined && body.password !== null && body.password !== ""
+        ? encryptPassword(body.password)
+        : body.keepPassword
+          ? current.password_enc
+          : null
+    try {
+      const { rows } = await pool.query(
+        `UPDATE connections SET name = $1, type = $2, host = $3, port = $4, database = $5, username = $6, password_enc = $7,
+                options = $8, max_concurrent_jobs = $9, max_parallel_readers = $10, rows_per_second = $11, updated_at = now()
+          WHERE id = $12 RETURNING *`,
+        [
+          body.name,
+          body.type,
+          body.host,
+          body.port ?? DEFAULT_PORTS[body.type],
+          body.database,
+          body.username || null,
+          passwordEnc,
+          JSON.stringify(body.options),
+          body.maxConcurrentJobs,
+          body.maxParallelReaders,
+          body.rowsPerSecond,
+          id,
+        ]
+      )
+      // connection target changed → cached schema is no longer valid
+      if (current.host !== body.host || current.port !== rows[0].port || current.database !== body.database) {
+        await pool.query("DELETE FROM schema_cache WHERE connection_id = $1", [id])
+      }
+      await audit(user, "update_connection", "connection", id, { name: body.name })
+      return { connection: publicConnection(rows[0]) }
+    } catch (err) {
+      if ((err as { code?: string }).code === "23505") throw conflict("Nama koneksi sudah dipakai")
+      throw err
+    }
+  })
+
+  app.delete("/api/connections/:id", async (req) => {
+    const user = requireUser(req, "operator")
+    const { id } = parseBody(uuidParam, req.params)
+    const { rows } = await pool.query(
+      `SELECT name FROM pipelines WHERE source_connection_id = $1 OR target_connection_id = $1
+        UNION SELECT name FROM jobs WHERE source_connection_id = $1 OR target_connection_id = $1 LIMIT 5`,
+      [id]
+    )
+    if (rows.length) {
+      throw conflict(`Koneksi masih dipakai oleh: ${rows.map((r) => r.name).join(", ")}. Hapus pipeline/job tersebut dulu.`)
+    }
+    const res = await pool.query("DELETE FROM connections WHERE id = $1 RETURNING name", [id])
+    if (!res.rowCount) throw new HttpError(404, "Koneksi tidak ditemukan")
+    await audit(user, "delete_connection", "connection", id, { name: res.rows[0].name })
+    return { ok: true }
+  })
+
+  app.post("/api/connections/:id/test", async (req) => {
+    requireUser(req)
+    const { id } = parseBody(uuidParam, req.params)
+    return testConfig(await getConnectionConfig(id))
+  })
+
+  app.get("/api/connections/:id/schema", async (req) => {
+    requireUser(req)
+    const { id } = parseBody(uuidParam, req.params)
+    const q = parseBody(z.object({ refresh: z.enum(["0", "1"]).optional() }), req.query)
+    try {
+      return await getSchema(id, q.refresh === "1")
+    } catch (err) {
+      if (err instanceof HttpError) throw err
+      throw badRequest(`Gagal membaca skema: ${friendlyDbError(err)}`)
+    }
+  })
+
+  app.post("/api/connections/:id/prerequisites", async (req) => {
+    requireUser(req)
+    const { id } = parseBody(uuidParam, req.params)
+    const body = parseBody(z.object({ tables: z.array(z.string()).default([]), cdc: z.boolean().default(true) }), req.body)
+    const schema = await getSchema(id)
+    const tables = schema.tables.filter((t) => body.tables.includes(t.key))
+    const cfg = await getConnectionConfig(id)
+    try {
+      return { checks: await withConnector(cfg, (c) => c.checkPrerequisites(tables, body.cdc)) }
+    } catch (err) {
+      throw badRequest(`Gagal memeriksa prasyarat: ${friendlyDbError(err)}`)
+    }
+  })
+
+  app.get("/api/connections/:id/tables/:table/sample", async (req) => {
+    requireUser(req)
+    const { id } = parseBody(uuidParam.extend({ table: z.string() }), req.params)
+    const q = parseBody(z.object({ limit: z.coerce.number().int().min(1).max(200).default(20) }), req.query)
+    const table = (req.params as { table: string }).table
+    const schema = await getSchema(id)
+    const t = schema.tables.find((x) => x.key === table)
+    if (!t) throw badRequest("Tabel tidak ditemukan di skema; muat ulang skema")
+    const cfg = await getConnectionConfig(id)
+    const rows = await withConnector(cfg, (c) => c.sampleRows(t, q.limit))
+    return { columns: t.columns.map((c) => c.name), rows: rows.map((r) => toDisplay(r)) }
+  })
+
+  // Checks that a set of columns identifies rows uniquely (custom key strategy).
+  app.post("/api/connections/:id/check-unique", async (req) => {
+    requireUser(req)
+    const { id } = parseBody(uuidParam, req.params)
+    const body = parseBody(z.object({ table: z.string(), columns: z.array(z.string()).min(1) }), req.body)
+    const schema = await getSchema(id)
+    const t = schema.tables.find((x) => x.key === body.table)
+    if (!t) throw badRequest("Tabel tidak ditemukan")
+    for (const c of body.columns) if (!t.columns.some((x) => x.name === c)) throw badRequest(`Kolom ${c} tidak ada`)
+    const cfg = await getConnectionConfig(id)
+    const conn = await getConnection(id)
+    if (conn.type === "mongodb") return { unique: true, duplicates: 0, nulls: 0, note: "MongoDB memakai _id" }
+    return withConnector(cfg, async (c) => {
+      const pool2 = conn.type === "postgresql" ? await (c as unknown as { getPool(): Promise<import("pg").Pool> }).getPool() : null
+      if (pool2) {
+        const q = (s: string) => `"${s.replace(/"/g, '""')}"`
+        const cols = body.columns.map(q).join(", ")
+        const ref = `${q(t.namespace)}.${q(t.name)}`
+        const { rows } = await pool2.query(
+          `SELECT (SELECT count(*) FROM (SELECT ${cols} FROM ${ref} GROUP BY ${cols} HAVING count(*) > 1) d)::int AS dups,
+                  (SELECT count(*) FROM ${ref} WHERE ${body.columns.map((x) => `${q(x)} IS NULL`).join(" OR ")})::int AS nulls`
+        )
+        return { unique: rows[0].dups === 0 && rows[0].nulls === 0, duplicates: rows[0].dups, nulls: rows[0].nulls }
+      }
+      const my = (c as unknown as { getPool(): import("mysql2/promise").Pool }).getPool()
+      const q = (s: string) => "`" + s.replace(/`/g, "``") + "`"
+      const cols = body.columns.map(q).join(", ")
+      const ref = `${q(t.namespace)}.${q(t.name)}`
+      const [rows] = await my.query<import("mysql2/promise").RowDataPacket[]>(
+        `SELECT (SELECT COUNT(*) FROM (SELECT ${cols} FROM ${ref} GROUP BY ${cols} HAVING COUNT(*) > 1) d) AS dups,
+                (SELECT COUNT(*) FROM ${ref} WHERE ${body.columns.map((x) => `${q(x)} IS NULL`).join(" OR ")}) AS nulls`
+      )
+      const dups = Number(rows[0].dups)
+      const nulls = Number(rows[0].nulls)
+      return { unique: dups === 0 && nulls === 0, duplicates: dups, nulls }
+    })
+  })
+}
