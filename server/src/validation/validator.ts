@@ -9,6 +9,8 @@ import { toDisplay } from "../core/serde.js"
 import { createConnector, type Connector } from "../connectors/registry.js"
 import { getConnection, getSchemaFor, toConfig } from "../connections/repo.js"
 import { getJob } from "../jobs/repo.js"
+import { emitEvent, jobRef } from "../notifications/service.js"
+import { messages } from "../notifications/messages.js"
 
 export type ValidationMode = "count" | "sample" | "full"
 
@@ -243,6 +245,15 @@ async function validateTable(
 }
 
 /** Runs a validation for a job and stores the report. Returns the validation id. */
+async function notifyValidation(jobId: string, v: Parameters<typeof messages.validationFailed>[1]) {
+  try {
+    const job = await jobRef(jobId)
+    if (job) await emitEvent(messages.validationFailed(job, v))
+  } catch (err) {
+    log.warn("notifikasi validasi gagal dicatat", { jobId, err: (err as Error).message })
+  }
+}
+
 export async function runValidation(jobId: string, mode: ValidationMode, sampleSize: number, userId: string | null): Promise<string> {
   const { rows } = await pool.query(
     `INSERT INTO validations(job_id, mode, sample_size, created_by) VALUES ($1, $2, $3, $4) RETURNING id`,
@@ -279,16 +290,19 @@ export async function runValidation(jobId: string, mode: ValidationMode, sampleS
         compared: results.reduce((a, r) => a + r.compared, 0),
         mismatched: results.reduce((a, r) => a + r.mismatched + r.missing + r.extra, 0),
       }
+      const status = errored ? "error" : failed ? "failed" : "passed"
       await pool.query(
         `UPDATE validations SET status = $2, finished_at = now(), summary = $3, results = $4 WHERE id = $1`,
-        [id, errored ? "error" : failed ? "failed" : "passed", JSON.stringify(summary), JSON.stringify(results)]
+        [id, status, JSON.stringify(summary), JSON.stringify(results)]
       )
+      if (status !== "passed") await notifyValidation(jobId, { id, mode, status, summary })
     } catch (err) {
       log.warn("validasi gagal", { jobId, err: (err as Error).message })
       await pool.query(`UPDATE validations SET status = 'error', finished_at = now(), error = $2 WHERE id = $1`, [
         id,
         (err as Error).message,
       ])
+      await notifyValidation(jobId, { id, mode, status: "error", error: (err as Error).message })
     } finally {
       await source?.close().catch(() => {})
       await target?.close().catch(() => {})

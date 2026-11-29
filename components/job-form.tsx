@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox, Field, Input, Select } from "@/components/ui/form"
 import { Alert, Spinner } from "@/components/ui/misc"
 import { FlowLine } from "@/components/db"
+import { SchedulePreview } from "@/components/schedule-preview"
 
 export const DEFAULT_SETTINGS: JobSettings = {
   batchSize: 1000,
@@ -444,12 +445,13 @@ function JobCreateBody({
                       ))}
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Format: menit jam tanggal bulan hari. Memakai zona waktu
-                      komputer backend (atau SCHEDULE_TZ).{" "}
+                      Format: menit jam tanggal bulan hari. Zona waktu diatur
+                      di Pengaturan → Notifikasi &amp; jadwal.{" "}
                       {errors.cron && (
                         <span className="text-danger">{errors.cron}</span>
                       )}
                     </p>
+                    <SchedulePreview cron={cron} />
                   </div>
                 )}
               </div>

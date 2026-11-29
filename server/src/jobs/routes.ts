@@ -8,6 +8,7 @@ import { jobSettingsSchema, type PipelineDefinition } from "../core/definition.j
 import { decodeStorable, toDisplay } from "../core/serde.js"
 import { getCheckpoint, getJob, type JobRow } from "./repo.js"
 import { cronProblem, nextCronRun } from "../scheduler/scheduler.js"
+import { refreshAppSettings } from "../settings/app-settings.js"
 import { compileFor } from "../pipelines/service.js"
 import { retryErrorRecords } from "../engine/retry.js"
 import { runValidation } from "../validation/validator.js"
@@ -144,6 +145,7 @@ export async function jobRoutes(app: FastifyInstance) {
     const user = requireUser(req, "operator")
     const body = parseBody(createSchema, req.body)
     if (body.scheduleCron) {
+      await refreshAppSettings()
       const problem = cronProblem(body.scheduleCron)
       if (problem) throw badRequest(problem)
       if (body.mode !== "snapshot") throw badRequest("Jadwal hanya untuk job snapshot; job CDC berjalan terus-menerus")
@@ -277,6 +279,7 @@ export async function jobRoutes(app: FastifyInstance) {
     const job = await getJob(id)
     if (body.dependsOn?.includes(id)) throw badRequest("Job tidak bisa bergantung pada dirinya sendiri")
     if (body.scheduleCron) {
+      await refreshAppSettings()
       const problem = cronProblem(body.scheduleCron)
       if (problem) throw badRequest(problem)
       if (job.mode !== "snapshot") throw badRequest("Jadwal hanya untuk job snapshot")

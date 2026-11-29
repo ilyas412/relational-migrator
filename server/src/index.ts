@@ -5,6 +5,8 @@ import { pool } from "./db/pool.js"
 import { buildServer } from "./http/server.js"
 import { Scheduler } from "./scheduler/scheduler.js"
 import { purgeExpiredSessions } from "./auth/sessions.js"
+import { NotificationService } from "./notifications/service.js"
+import { refreshAppSettings } from "./settings/app-settings.js"
 
 async function main() {
   // fail fast with a clear message when the metadata DB is unreachable
@@ -20,6 +22,7 @@ async function main() {
   // touch the secret key early so a broken key fails at startup
   void config.secretKey
   await runMigrations()
+  await refreshAppSettings(0)
 
   const app = await buildServer()
   await app.listen({ host: config.host, port: config.port })
@@ -27,6 +30,9 @@ async function main() {
 
   const scheduler = config.worker.enabled ? new Scheduler() : null
   if (scheduler) await scheduler.start()
+  // notifications are sent by worker processes (an API-only process just records the events)
+  const notifications = config.worker.enabled ? new NotificationService() : null
+  notifications?.start({ dispatchMs: config.notifications.dispatchMs, alertMs: config.notifications.alertMs })
   const sessionTimer = setInterval(() => purgeExpiredSessions().catch(() => {}), 3600_000)
 
   let shuttingDown = false
@@ -36,6 +42,7 @@ async function main() {
     log.info(`menerima ${signal}, berhenti dengan rapi…`)
     clearInterval(sessionTimer)
     await app.close().catch(() => {})
+    await notifications?.stop()
     if (scheduler) await scheduler.stop().catch(() => {})
     await pool.end().catch(() => {})
     process.exit(0)
