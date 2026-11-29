@@ -7,7 +7,7 @@ import { compilePipeline, type CompiledTable } from "../core/compile.js"
 import { mapRecord, mongoId, runProcessors } from "../core/transform.js"
 import { toDisplay } from "../core/serde.js"
 import { createConnector, type Connector } from "../connectors/registry.js"
-import { getConnection, getSchema, toConfig } from "../connections/repo.js"
+import { getConnection, getSchemaFor, toConfig } from "../connections/repo.js"
 import { getJob } from "../jobs/repo.js"
 
 export type ValidationMode = "count" | "sample" | "full"
@@ -258,7 +258,7 @@ export async function runValidation(jobId: string, mode: ValidationMode, sampleS
       const targetRow = await getConnection(job.target_connection_id)
       source = createConnector(toConfig(sourceRow))
       target = createConnector(toConfig(targetRow))
-      const schema = (await getSchema(job.source_connection_id)).tables
+      const schema = (await getSchemaFor(job.source_connection_id, job.definition.tables.map((t) => t.source))).tables
       const compiled = compilePipeline(job.definition, schema, sourceRow.type, target)
       if (compiled.errors.length) throw new Error(compiled.errors.map((e) => e.message).join("; "))
       // relational targets need the plans registered to read with the right types

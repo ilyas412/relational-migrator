@@ -4,7 +4,7 @@ import { transformEvents } from "../core/transform.js"
 import { decodeStorable } from "../core/serde.js"
 import { createConnector } from "../connectors/registry.js"
 import type { ChangeEvent } from "../connectors/types.js"
-import { getConnection, getSchema, toConfig } from "../connections/repo.js"
+import { getConnection, getSchemaFor, toConfig } from "../connections/repo.js"
 import { getJob } from "../jobs/repo.js"
 import { JobMetrics, PgKeyMap, jobLog } from "./support.js"
 
@@ -27,7 +27,7 @@ export async function retryErrorRecords(jobId: string, ids: number[] | "all"): P
   let resolved = 0
   let failed = 0
   try {
-    const schema = (await getSchema(job.source_connection_id)).tables
+    const schema = (await getSchemaFor(job.source_connection_id, job.definition.tables.map((t) => t.source))).tables
     const compiled = compilePipeline(job.definition, schema, sourceRow.type, target)
     if (compiled.errors.length) throw new Error(`Pemetaan tidak valid: ${compiled.errors.map((e) => e.message).join("; ")}`)
     await target.ensureTables(compiled.plans)

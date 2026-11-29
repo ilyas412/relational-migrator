@@ -88,6 +88,8 @@ export interface TableSchema {
   foreignKeys?: ForeignKey[]
   /** PostgreSQL REPLICA IDENTITY setting. */
   replicaIdentity?: "default" | "full" | "index" | "nothing"
+  /** Listing entry only (name and size): the columns have not been read from the source yet. */
+  light?: boolean
 }
 
 export type Row = Record<string, unknown>

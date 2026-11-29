@@ -127,6 +127,11 @@ export interface SourceConnector {
    * needs its own tables, and reading a whole database can be slow and load the source (MongoDB samples documents).
    */
   introspect(opts?: { tables?: string[] }): Promise<TableSchema[]>
+  /**
+   * Cheap listing of what exists (names and estimated sizes, `light: true`, no columns). Only for sources where a
+   * full introspect is expensive (MongoDB samples documents); others omit it and `introspect` is used.
+   */
+  listTables?(): Promise<TableSchema[]>
   sampleRows(table: TableSchema, limit: number): Promise<Row[]>
   countRows(table: TableSchema): Promise<number>
   checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]>
