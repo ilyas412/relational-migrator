@@ -122,7 +122,11 @@ export interface CdcBacklog {
 export interface SourceConnector {
   readonly type: DbType
   test(): Promise<{ version: string; latencyMs: number }>
-  introspect(): Promise<TableSchema[]>
+  /**
+   * Reads table/collection schemas. `tables` (keys "<namespace>.<name>") limits the work to those tables: a job only
+   * needs its own tables, and reading a whole database can be slow and load the source (MongoDB samples documents).
+   */
+  introspect(opts?: { tables?: string[] }): Promise<TableSchema[]>
   sampleRows(table: TableSchema, limit: number): Promise<Row[]>
   countRows(table: TableSchema): Promise<number>
   checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]>

@@ -143,10 +143,15 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     return t.getTime()
   }
 
-  async introspect(): Promise<TableSchema[]> {
+  async introspect(opts: { tables?: string[] } = {}): Promise<TableSchema[]> {
     const db = await this.db()
     const sampleSize = Math.max(10, Math.min(this.cfg.options.sampleSize ?? 1000, 50000))
-    const colls = await db.listCollections({ type: "collection" }, { nameOnly: false }).toArray()
+    const filter: Document = { type: "collection" }
+    if (opts.tables) {
+      const prefix = `${this.cfg.database}.`
+      filter.name = { $in: opts.tables.filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)) }
+    }
+    const colls = await db.listCollections(filter, { nameOnly: false }).toArray()
     const out: TableSchema[] = []
     for (const c of colls) {
       if (c.name.startsWith("system.")) continue

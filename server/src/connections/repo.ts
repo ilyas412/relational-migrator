@@ -76,6 +76,43 @@ export interface CachedSchema {
   refreshedAt: string
 }
 
+/**
+ * Updates the cached schema of some tables (read by a job for its own tables) and keeps every other table of the
+ * connection as it was. Done in one statement so concurrent jobs on the same connection do not drop each other's tables.
+ */
+export async function mergeSchemaCache(connectionId: string, tables: TableSchema[]): Promise<void> {
+  await pool.query(
+    `INSERT INTO schema_cache(connection_id, schema, refreshed_at) VALUES ($1, $2::jsonb, now())
+     ON CONFLICT (connection_id) DO UPDATE SET schema = (
+       SELECT coalesce(jsonb_agg(t ORDER BY t->>'key'), '[]'::jsonb) FROM (
+         SELECT t FROM jsonb_array_elements(schema_cache.schema) t
+          WHERE NOT (t->>'key' = ANY (SELECT e->>'key' FROM jsonb_array_elements($2::jsonb) e))
+         UNION ALL
+         SELECT e FROM jsonb_array_elements($2::jsonb) e
+       ) x(t)
+     )`,
+    [connectionId, JSON.stringify(tables)]
+  )
+}
+
+/**
+ * Cached schema that is guaranteed to contain `tables` (keys) when they exist at the source: only tables missing
+ * from the cache (or all of `tables` with `refresh`) are read from the source and merged in, never the whole database.
+ */
+export async function getSchemaFor(connectionId: string, tables: string[], refresh = false): Promise<CachedSchema> {
+  const { rows } = await pool.query("SELECT schema, refreshed_at FROM schema_cache WHERE connection_id = $1", [connectionId])
+  const cached = (rows[0]?.schema as TableSchema[] | undefined) ?? []
+  const have = new Set(cached.map((t) => t.key))
+  const wanted = [...new Set(tables)]
+  const toRead = refresh ? wanted : wanted.filter((k) => !have.has(k))
+  if (rows[0] && !toRead.length) return { tables: cached, refreshedAt: rows[0].refreshed_at }
+  const cfg = await getConnectionConfig(connectionId)
+  const read = toRead.length ? await withConnector(cfg, (c) => c.introspect({ tables: toRead })) : []
+  await mergeSchemaCache(connectionId, read)
+  const fresh = await pool.query("SELECT schema, refreshed_at FROM schema_cache WHERE connection_id = $1", [connectionId])
+  return { tables: fresh.rows[0].schema as TableSchema[], refreshedAt: fresh.rows[0].refreshed_at }
+}
+
 /** Shared schema repository: introspects once, reused by every pipeline/job. */
 export async function getSchema(connectionId: string, refresh = false): Promise<CachedSchema> {
   if (!refresh) {
