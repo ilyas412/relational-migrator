@@ -97,14 +97,25 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
   readonly type = "mysql" as const
   private pool: Pool | null = null
   private readonly targetPlans = new Map<string, TargetTablePlan>()
+  /**
+   * Table readers take several pool connections each and hold them until closed. Taken one by one by readers
+   * of tables copied in parallel, they could each end up with part of the pool and wait for the rest forever
+   * (2 tables × (4 readers + 1 control) > 6 connections). Readers therefore take their connections one reader
+   * at a time: a reader waiting for connections only waits for readers that already have all of theirs.
+   */
+  private readerAcquisition: Promise<unknown> = Promise.resolve()
 
   constructor(private readonly cfg: ConnectionConfig) {}
+
+  private get poolLimit(): number {
+    return Math.max(4, (this.cfg.maxParallelReaders ?? 4) + 2)
+  }
 
   getPool(): Pool {
     if (!this.pool) {
       this.pool = mysql.createPool({
         ...mysqlOptions(this.cfg),
-        connectionLimit: Math.max(4, (this.cfg.maxParallelReaders ?? 4) + 2),
+        connectionLimit: this.poolLimit,
         waitForConnections: true,
       })
       // Every session works in UTC so TIMESTAMP values are unambiguous.
@@ -433,10 +444,16 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     let control: PoolConnection | null = null
     const ref = qualifiedMy(table.namespace, table.name)
     try {
-      const count = Math.max(1, opts.readers)
-      for (let i = 0; i < count; i++) readers.push(await pool.getConnection())
-      if (opts.consistent) {
-        control = await pool.getConnection()
+      // one reader must fit in the pool next to its control connection, or it could never get all of them
+      const count = Math.max(1, Math.min(opts.readers, this.poolLimit - (opts.consistent ? 1 : 0)))
+      const take = async () => {
+        for (let i = 0; i < count; i++) readers.push(await pool.getConnection())
+        return opts.consistent ? await pool.getConnection() : null
+      }
+      const turn = this.readerAcquisition.then(take)
+      this.readerAcquisition = turn.catch(() => {})
+      control = await turn
+      if (control) {
         let locked = false
         try {
           await control.query(`LOCK TABLES ${ref} READ`)
