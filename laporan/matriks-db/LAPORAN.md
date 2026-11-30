@@ -15,15 +15,20 @@ cd server && npx tsx scripts/matrix.ts <pg-my|my-pg|pg-mg|mg-pg|my-mg|mg-my|pg-p
 | 1 | PostgreSQL → MySQL | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 2 | MySQL → PostgreSQL (setelan default) | **✗ macet** (bug B1) | – | – | – | – | ✓ |
 | 2 | MySQL → PostgreSQL (`tableParallelism: 1`) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 2 | MySQL → PostgreSQL (setelan default, setelah PR #7) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 3 | PostgreSQL → MongoDB | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 4 | MongoDB → PostgreSQL | ✓ | ✓ ¹ | ✓ | ✓ | ✓ | ✓ |
 | 5 | MySQL → MongoDB (`tableParallelism: 1`) | ✓ | ✓ ² | ✓ | ✓ | ✓ | ✓ |
+| 5 | MySQL → MongoDB (setelan default, setelah PR #7) | ✓ | ✓ ² | ✓ | ✓ | ✓ | ✓ |
 | 6 | MongoDB → MySQL | ✓ | ✓ ¹ | ✓ | ✓ | ✓ | ✓ |
 | 7 | PostgreSQL → PostgreSQL | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 8 | MySQL → MySQL (`tableParallelism: 1`) | ✓ | ✓ ² | ✓ | ✓ | ✓ | ✓ |
+| 8 | MySQL → MySQL (setelan default, setelah PR #7) | ✓ | ✓ ² | ✓ | ✓ | ✓ | ✓ |
 | 9 | MongoDB → MongoDB | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-**Hasil: 6 dari 9 arah lolos penuh dengan setelan default.** Ketiga arah bersumber MySQL (2, 5, 8) macet selamanya di snapshot dengan setelan default. Penyebabnya deadlock pada pool koneksi sumber (B1). Dengan `tableParallelism: 1` ketiganya lolos semua langkah. Perbaikan B1 ada di cabang `perbaikan/pool-mysql-snapshot` (belum digabung). Arah 5 dan 8 dengan setelan default tidak dijalankan ulang: macetnya terjadi di sisi sumber sebelum target disentuh, jadi kondisinya sama persis dengan arah 2.
+**Hasil akhir: 9 dari 9 arah lolos penuh dengan setelan default** (setelah perbaikan B1 digabung lewat PR #7, `main` `6e45051`).
+
+Pada putaran pertama (`main` `376daa1`) hanya 6 dari 9 yang lolos dengan setelan default. Ketiga arah bersumber MySQL (2, 5, 8) macet selamanya di snapshot karena deadlock pada pool koneksi sumber (B1); dengan `tableParallelism: 1` ketiganya sudah lolos semua langkah. Setelah PR #7 digabung, `rm-api` dibuild ulang dan di-restart, lalu ketiga arah itu dijalankan ulang dengan setelan default dan lolos penuh (lihat "Uji ulang setelah PR #7").
 
 ¹ Validator lolos dan nilainya identik, tetapi teks decimal berubah (T2).
 ² Validator lolos dan nilainya identik, tetapi boolean MySQL menjadi bilangan di target (T1).
@@ -47,10 +52,14 @@ Untuk semua run yang selesai:
 | MongoDB → MySQL | 6,9 | 2.918 | 0,7 dtk | 4,2 dtk | 4,2 dtk | 10 | 4,0 dtk |
 | PG → PG | 1,6 | 12.853 | 0,4 dtk | 3,6 dtk | 3,6 dtk | 7 | 3,6 dtk |
 | MySQL → MySQL ⁴ | 7,0 | 2.862 | 3,9 dtk | 3,6 dtk | 6,6 dtk | 6 | 3,4 dtk |
+| MySQL → PG ⁵ | 1,2 | 16.779 | 2,7 dtk | 3,7 dtk | 5,7 dtk | 6 | 3,5 dtk |
+| MySQL → MongoDB ⁵ | 8,0 | 2.510 | 3,5 dtk | 4,1 dtk | 6,1 dtk | 7 | 0,4 dtk |
+| MySQL → MySQL ⁵ | 8,7 | 2.303 | 5,2 dtk | 3,5 dtk | 7,6 dtk | 6 | 0,3 dtk |
 | MongoDB → MongoDB | 6,1 | 3.264 | 2,0 dtk | 4,6 dtk | 4,6 dtk | 11 | 4,4 dtk |
 
 ³ Dari sampel `lagMs` tiap 1 detik selama fase CDC. Grafik per menit aplikasi (`lag_ms_max`) mencatat 5,7 dtk (MongoDB → PG) dan 9,7 dtk (MongoDB → MySQL) karena ember menitnya ikut mencakup akhir snapshot.
-⁴ Dengan `tableParallelism: 1` (lihat B1).
+⁴ Dengan `tableParallelism: 1` (lihat B1), putaran pertama.
+⁵ Setelan default, setelah PR #7 (`main` `6e45051`).
 
 Waktu "identik" diukur dengan membandingkan seluruh isi sumber dan target tiap ±3 dtk, jadi resolusinya ±3 dtk. Pada run pertama PG → MySQL (VM masih dingin) snapshot butuh 27,5 dtk (726 baris/dtk). Run itu diulang karena pembanding skrip saat itu masih salah (lihat "Catatan metode").
 
@@ -95,7 +104,7 @@ Semua arah: **0 beda nilai**. Tidak ada pergeseran zona waktu, tanggal tepi teta
 
 ## Temuan
 
-### B1. Bug: snapshot dari sumber MySQL macet selamanya (deadlock pool koneksi). Perbaikan di `perbaikan/pool-mysql-snapshot`
+### B1. Bug: snapshot dari sumber MySQL macet selamanya (deadlock pool koneksi). Sudah diperbaiki (PR #7)
 
 **Gejala** (arah 2, setelan default):
 - Job berstatus *Berjalan* di fase snapshot. Kedua tabel *pending* dengan 0 chunk dan 0 baris selama 30 menit, tanpa error, tanpa retry, dan tanpa log setelah "Snapshot 2 tabel (paralel 2)".
@@ -168,7 +177,7 @@ Nilainya sama dan validator lolos, tetapi teks/skala yang dilihat pengguna berbe
 
 - **Bug pembanding sendiri (sudah diperbaiki, bukan bug aplikasi):** run pertama PG → MySQL melaporkan 36 `score` berbeda (`91.79100000000001` vs `91.791`). MySQL menyimpan nilainya dengan benar; protokol teks `mysql2` yang membulatkan DOUBLE ke 15 digit. Aplikasi sudah mengakali hal ini dengan `typeCast` (`connector.ts`); pembanding sekarang memakai cara yang sama.
 - Koneksi aplikasi: PostgreSQL memakai user `rm` (pemilik DB uji `mx_*`), MySQL memakai `root`, karena `rm` tidak punya hak tulis di `mx_*` dan grant sengaja tidak diubah. Kredensial MongoDB dikirim lewat kolom username/password (tersimpan terenkripsi), bukan di URI.
-- Satu restart `rm-api` dilakukan untuk membebaskan job yang macet (B1). Tidak ada job lain yang berjalan saat itu.
+- Dua restart `rm-api`: pertama untuk membebaskan job yang macet (B1), kedua untuk memuat build `main` setelah PR #7. Keduanya saat tidak ada job lain yang berjalan.
 
 ## Cabang perbaikan
 
@@ -179,4 +188,18 @@ Commit `6f74894`. Hasil tes di VM:
 - `TEST_SLOW_FACTOR=3 npx vitest run test/integration/mysql-readers.test.ts test/integration/e2e.test.ts test/integration/recovery.test.ts`: **3 file, 16/16 tes lolos** (159 dtk).
 - `npm run typecheck` (server): bersih. `npm run lint` tidak memeriksa folder `server/`.
 
-Belum digabung ke `main`. Layanan `rm-api` di VM masih memakai build `main`, jadi matriks di atas diuji tanpa perbaikan ini.
+Sudah digabung ke `main` lewat PR #7 (`6e45051`).
+
+### Uji ulang setelah PR #7
+
+`main` `6e45051` dibuild (`npm run build`), lalu `rm-api` di-restart saat tidak ada job aktif. Ketiga arah bersumber MySQL dijalankan berurutan dengan setelan default (tanpa `--serial`; `tableParallelism` 2, `readersPerTable` 4):
+
+| Arah | Snapshot | Validasi snapshot | CDC | Validasi CDC | Jeda/lanjutkan | Bersih |
+|---|---|---|---|---|---|---|
+| MySQL → PostgreSQL | ✓ 20.000 baris, 1,2 dtk | ✓ 0 beda | ✓ | ✓ 5.025/15.725 | ✓ ganda 0 | ✓ |
+| MySQL → MongoDB | ✓ 20.000 baris, 8,0 dtk | ✓ 0 beda | ✓ | ✓ 5.025/15.725 | ✓ ganda 0 | ✓ |
+| MySQL → MySQL | ✓ 20.000 baris, 8,7 dtk | ✓ 0 beda | ✓ | ✓ 5.025/15.725 | ✓ ganda 0 | ✓ |
+
+Tidak ada lagi macet di snapshot. Log `rm-api` sejak restart tanpa warn/error (selain deprecation `pgpass`); tidak ada sisa job aktif, slot, DB `mx_*`, atau thread `Binlog Dump`. Lag puncak CDC MySQL → MySQL 5,2 dtk (sebelumnya 3,9 dtk dengan `tableParallelism: 1`); target tetap identik 3,5 dtk setelah perubahan terakhir. Temuan T1 (boolean MySQL menjadi bilangan) tidak terpengaruh perbaikan ini dan masih berlaku.
+
+Hasil mentah: `hasil/my-pg.json`, `hasil/my-mg.json`, `hasil/my-my.json`. Hasil putaran pertama dengan `tableParallelism: 1` dipindah ke `hasil/<arah>-serial.json`.
