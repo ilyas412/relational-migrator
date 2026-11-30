@@ -67,6 +67,7 @@ export function isTransientError(err: unknown): boolean {
       "08001",
       "40001", // serialization failure
       "40P01", // deadlock
+      "55006", // object_in_use: the replication slot is still held by the previous walsender
       "ER_LOCK_DEADLOCK",
       "ER_LOCK_WAIT_TIMEOUT",
       "ER_CON_COUNT_ERROR",
@@ -76,5 +77,5 @@ export function isTransientError(err: unknown): boolean {
   }
   if (e?.name && /MongoNetwork|MongoServerSelection|MongoNotConnected|PoolClosed|MongoPoolCleared/i.test(e.name)) return true
   if (Array.isArray(e?.errorLabels) && e.errorLabels.some((l) => /Retryable|TransientTransaction/i.test(l))) return true
-  return /Connection terminated|connection.*(closed|reset|lost)|socket hang up|timeout exceeded when trying to connect|Too many connections|closed state|server has gone away|terminating connection|server closed the connection|connection error|not queryable|Connection terminated unexpectedly|read ECONNRESET|write EPIPE/i.test(msg)
+  return /Connection terminated|connection.*(closed|reset|lost)|socket hang up|timeout exceeded when trying to connect|Too many connections|closed state|server has gone away|terminating connection|server closed the connection|connection error|not queryable|Connection terminated unexpectedly|read ECONNRESET|write EPIPE|replication slot .* is active for PID/i.test(msg)
 }

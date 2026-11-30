@@ -156,7 +156,7 @@ export async function notificationRoutes(app: FastifyInstance) {
     const body = parseBody(
       z.object({
         channelId: z.string().uuid().optional(),
-        name: z.string().trim().min(1).max(100).default("Uji"),
+        name: z.string().trim().min(1).max(100).optional(),
         type: z.enum(CHANNEL_TYPES),
         config: z.record(z.string(), z.unknown()),
         secret: secretPatch,
@@ -164,8 +164,10 @@ export async function notificationRoutes(app: FastifyInstance) {
       req.body
     )
     let stored: Record<string, string | undefined> = {}
+    let channelName = body.name
     if (body.channelId) {
       const row = await loadChannel(body.channelId)
+      channelName ??= row.name
       if (row.type !== body.type) throw badRequest("Jenis kanal tidak cocok dengan kanal yang tersimpan")
       try {
         stored = openSecret(row)
@@ -175,7 +177,7 @@ export async function notificationRoutes(app: FastifyInstance) {
     }
     const spec = validChannel(body.type, body.config, mergeSecret(stored, body.secret, body.type))
     try {
-      await sendTest({ name: body.name, type: spec.type, config: spec.config, secret: spec.secret })
+      await sendTest({ name: channelName ?? "Uji", type: spec.type, config: spec.config, secret: spec.secret })
     } catch (err) {
       await audit(user, "notification_test", "notification_channel", body.channelId ?? null, { type: body.type, ok: false })
       throw badRequest(`Uji kirim gagal: ${(err as Error).message}`)

@@ -91,6 +91,15 @@ describe("messages", () => {
     expect(messages.jobCompleted(job, { rowsWritten: 1, rowsError: 2, tables: 1, durationMs: null }).severity).toBe("warning")
   })
 
+  it("a count-mode validation reports differing row counts, not '0 rows differ'", () => {
+    const summary = { tables: 3, failed: 1, errored: 0, mismatched: 0 }
+    const m = messages.validationFailed(job, { id: "v1", mode: "count", status: "failed", summary, countDiffs: 1 })
+    expect(m.body).not.toContain("0 baris tidak cocok")
+    expect(m.body).toContain("1 dari 3 tabel berbeda, 1 tabel jumlah barisnya tidak sama")
+    const full = messages.validationFailed(job, { id: "v2", mode: "full", status: "failed", summary: { ...summary, mismatched: 12 } })
+    expect(full.body).toContain("12 baris tidak cocok")
+  })
+
   it("text has the icon, body and link; the email escapes HTML", () => {
     const text = renderText(msg())
     expect(text.startsWith("🔴 Job")).toBe(true)
