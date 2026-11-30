@@ -69,6 +69,23 @@ export function toPgParam(value: unknown, type?: string, nativeType?: string): u
   return value
 }
 
+/** How long to wait for a previous walsender to let go of a replication slot. */
+const SLOT_RELEASE_WAIT_MS = 30_000
+
+/**
+ * Waits until no walsender holds the slot. Gives up quietly after `ms`: the stream then reports PostgreSQL's own error
+ * ("replication slot ... is active for PID n"), which is retried like any other temporary failure.
+ */
+export async function waitSlotFree(pool: { query: (sql: string, params: unknown[]) => Promise<{ rows: { active_pid: number | null }[] }> }, slot: string, ms: number) {
+  const deadline = Date.now() + ms
+  for (;;) {
+    const { rows } = await pool.query("SELECT active_pid FROM pg_replication_slots WHERE slot_name = $1", [slot])
+    if (!rows.length || rows[0].active_pid === null) return
+    if (Date.now() >= deadline) return
+    await new Promise((r) => setTimeout(r, 200))
+  }
+}
+
 export class PostgresConnector implements SourceConnector, TargetConnector {
   readonly type = "postgresql" as const
   private pool: pg.Pool | null = null
@@ -687,8 +704,10 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
         `Slot replikasi ${slotName} milik database lain (${rows[0].database}). Pilih "Ulangi snapshot" agar job membuat slot barunya sendiri.`
       )
     }
+    // The walsender of a previous run (pause, restart, a dropped connection) can still hold the slot for a moment.
+    await waitSlotFree(pool, slotName, SLOT_RELEASE_WAIT_MS)
     const registry = await this.getRegistry()
-    return startPgStream({
+    const stream = await startPgStream({
       clientConfig: this.clientConfig,
       registry,
       slot: ctx.resources.slot as string,
@@ -698,6 +717,14 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       onTransaction: ctx.onTransaction,
       onIdle: ctx.onIdle,
     })
+    return {
+      ...stream,
+      // stop() returns once the slot is really released, so a job that resumes at once does not collide with it
+      async stop() {
+        await stream.stop()
+        await waitSlotFree(pool, slotName, SLOT_RELEASE_WAIT_MS).catch(() => {})
+      },
+    }
   }
 
   async cdcBacklog(ctx: { resources: CdcResources; read: CdcPosition | null; applied: CdcPosition | null }): Promise<CdcBacklog> {

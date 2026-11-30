@@ -156,7 +156,15 @@ export const messages = {
 
   validationFailed(
     job: JobRef,
-    v: { id: string; mode: string; status: "failed" | "error"; error?: string | null; summary?: { tables: number; failed: number; errored: number; mismatched: number } | null }
+    v: {
+      id: string
+      mode: string
+      status: "failed" | "error"
+      error?: string | null
+      summary?: { tables: number; failed: number; errored: number; mismatched: number } | null
+      /** Tables whose row counts differ between source and target (the only thing "count" mode compares). */
+      countDiffs?: number
+    }
   ): NotificationEvent {
     const s = v.summary
     return {
@@ -167,13 +175,15 @@ export const messages = {
       body: [
         jobLine(job),
         `Mode validasi: ${v.mode}.`,
-        s ? `${num(s.failed)} dari ${num(s.tables)} tabel berbeda, ${num(s.mismatched)} baris tidak cocok${s.errored ? `, ${num(s.errored)} tabel error` : ""}.` : "",
+        s
+          ? `${num(s.failed)} dari ${num(s.tables)} tabel berbeda${s.mismatched ? `, ${num(s.mismatched)} baris tidak cocok` : ""}${v.countDiffs ? `, ${num(v.countDiffs)} tabel jumlah barisnya tidak sama` : ""}${s.errored ? `, ${num(s.errored)} tabel error` : ""}.`
+          : "",
         v.error ? `Error: ${clip(v.error)}` : "",
         `Detailnya ada di tab Validasi.`,
       ]
         .filter(Boolean)
         .join("\n"),
-      data: { validationId: v.id, mode: v.mode, status: v.status, summary: s ?? null },
+      data: { validationId: v.id, mode: v.mode, status: v.status, summary: s ?? null, countDiffs: v.countDiffs ?? 0 },
     }
   },
 

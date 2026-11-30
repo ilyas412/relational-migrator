@@ -120,9 +120,10 @@ describe("notifications", () => {
     expect(row.secret.startsWith("v1:")).toBe(true)
 
     // the stored secret is used for the test when the form does not send it again
-    await api.post("/api/notifications/test", { channelId: channel.id, name: "Semua", type: "webhook", config: { url: `${hookBase}/all`, format: "json" } })
+    await api.post("/api/notifications/test", { channelId: channel.id, type: "webhook", config: { url: `${hookBase}/all`, format: "json" } })
     const test = received.find((r) => r.body?.event === "test")
     expect(test?.headers["x-rm-signature"]).toMatch(/^sha256=/)
+    expect(test?.body.message).toContain('Kanal "Semua"')
     const failed = await api.post(
       "/api/notifications/test",
       { name: "x", type: "webhook", config: { url: "http://127.0.0.1:9/x", format: "json" } },
@@ -153,6 +154,8 @@ describe("notifications", () => {
     expect(v.status).toBe("failed")
     const vf = await waitFor(async () => eventsOf("validation.failed", id)[0], 30_000, "notifikasi validasi")
     expect(vf.body.severity).toBe("critical")
+    expect(vf.body.message).toContain("1 tabel jumlah barisnya tidak sama")
+    expect(vf.body.message).not.toContain("0 baris tidak cocok")
   })
 
   it("a connection that stays down: one 'retrying' message, then 'failed'", async () => {

@@ -295,7 +295,8 @@ export async function runValidation(jobId: string, mode: ValidationMode, sampleS
         `UPDATE validations SET status = $2, finished_at = now(), summary = $3, results = $4 WHERE id = $1`,
         [id, status, JSON.stringify(summary), JSON.stringify(results)]
       )
-      if (status !== "passed") await notifyValidation(jobId, { id, mode, status, summary })
+      const countDiffs = results.filter((r) => r.status === "failed" && r.sourceCount !== r.targetCount).length
+      if (status !== "passed") await notifyValidation(jobId, { id, mode, status, summary, countDiffs })
     } catch (err) {
       log.warn("validasi gagal", { jobId, err: (err as Error).message })
       await pool.query(`UPDATE validations SET status = 'error', finished_at = now(), error = $2 WHERE id = $1`, [
