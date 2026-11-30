@@ -254,7 +254,9 @@ describe("end-to-end", () => {
     await api.post(`/api/jobs/${ids.jobA}/resume`)
     await waitJob(api, ids.jobA, ["running"])
     const myRow = async (sql: string) => myAdmin(async (c) => ((await c.query(sql))[0] as any[])[0], "tgt_my")
+    // The two changes are separate source transactions: the target applies them one after the other, so wait for each.
     await waitFor(async () => (await myRow("SELECT name FROM customers WHERE id = 10"))?.name === "Saat dijeda", 30_000, "perubahan saat jeda")
+    await waitFor(async () => (await myRow("SELECT sku FROM order_items WHERE order_id = 2000 AND line = 9"))?.sku === "SKU-baru", 30_000, "baris baru saat jeda")
     expect(await myRow("SELECT sku FROM order_items WHERE order_id = 2000 AND line = 9")).toEqual({ sku: "SKU-baru" })
   })
 
