@@ -245,6 +245,17 @@ export class JobRunner {
       )
     }
     this.metrics.phase = "preparing_target"
+    // Continuing CDC after a restart: a target table that vanished (dropped outside the app) must not be silently
+    // re-created empty: everything copied before would be gone while the job looks healthy.
+    if (this.job.snapshot_completed_at && !this.job.restart_snapshot && this.target.targetIds) {
+      const ids = await this.target.targetIds(this.mainPlans())
+      const missing = this.mainPlans().filter((p) => !ids[p.id])
+      if (missing.length) {
+        throw new JobConfigError(
+          `Tabel/koleksi target ${missing.map((p) => p.name).join(", ")} tidak ada lagi (dihapus di luar aplikasi?). Data yang sudah disalin ikut hilang; pilih "Ulangi snapshot" untuk menyalin ulang.`
+        )
+      }
+    }
     await this.target.ensureTables(this.compiled.plans)
     for (const w of pendingWiden) await this.widenTarget(this.compiled.byKey.get(w.key), w.diff)
 
@@ -637,6 +648,18 @@ export class JobRunner {
     }
   }
 
+  /** Target plans of the tables themselves (not shadow copies), except fullRefresh tables. */
+  private mainPlans() {
+    const out = new Map<string, import("../connectors/types.js").TargetTablePlan>()
+    // fullRefresh tables are copied again (shadow swap) on their own schedule: they are expected to change identity
+    for (const t of this.compiled.tables) {
+      if (t.strategy === "fullRefresh") continue
+      if (t.plan) out.set(t.plan.id, t.plan)
+      for (const a of t.arrays) out.set(a.plan.id, a.plan)
+    }
+    return [...out.values()]
+  }
+
   // ------------------------------------------------------------------ source schema changes
 
   /** Detects ALTER TABLE at a relational source from the column set of change events and follows it. */
@@ -1013,6 +1036,34 @@ export class JobRunner {
     )
 
     // source backlog (how far the source log is ahead), every 5 s
+    // target tables dropped (MongoDB: also dropped and implicitly re-created by our own writes) while CDC runs
+    if (this.target.targetIds) {
+      const plans = this.mainPlans()
+      const known = await this.target.targetIds(plans).catch(() => null)
+      let checking = false
+      if (known) {
+        this.timers.push(
+          setInterval(() => {
+            if (checking || fatal) return
+            checking = true
+            this.target
+              .targetIds!(plans)
+              .then((now) => {
+                const gone = plans.filter((p) => known[p.id] && now[p.id] !== known[p.id])
+                if (gone.length && !fatal) {
+                  fatal = new JobConfigError(
+                    `Tabel/koleksi target ${gone.map((p) => p.name).join(", ")} dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih "Ulangi snapshot" untuk menyalin ulang.`
+                  )
+                  rejectFatal(fatal)
+                }
+              })
+              .catch(() => {})
+              .finally(() => (checking = false))
+          }, 10_000)
+        )
+      }
+    }
+
     if (this.source.cdcBacklog) {
       let lastWarning: string | null = null
       let probing = false

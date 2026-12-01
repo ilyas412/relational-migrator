@@ -246,6 +246,11 @@ export interface TargetConnector {
   /** DDL/commands that ensureTables would run (shown in the plan). */
   describeEnsure(plans: TargetTablePlan[]): Promise<string[]>
   ensureTables(plans: TargetTablePlan[]): Promise<void>
+  /**
+   * Identity of each target table/collection (plan id → id, null = missing). MongoDB: collection UUID, so a collection
+   * dropped and implicitly re-created by a later write is noticed; relational targets: "ada" when the table exists.
+   */
+  targetIds?(plans: TargetTablePlan[]): Promise<Record<string, string | null>>
   /** Changes the type of existing target columns (source column widened while CDC runs). */
   alterColumnTypes?(plan: TargetTablePlan, columns: TargetColumn[]): Promise<void>
   clearTable(plan: TargetTablePlan): Promise<void>

@@ -757,6 +757,19 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     }
   }
 
+  async targetIds(plans: TargetTablePlan[]): Promise<Record<string, string | null>> {
+    const pool = this.getPool()
+    const out: Record<string, string | null> = {}
+    for (const p of plans) {
+      const [rows] = await pool.query<RowDataPacket[]>(`SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?`, [
+        p.namespace ?? this.cfg.database,
+        p.name,
+      ])
+      out[p.id] = rows.length ? "ada" : null
+    }
+    return out
+  }
+
   async alterColumnTypes(plan: TargetTablePlan, columns: TargetColumn[]): Promise<void> {
     const pool = this.getPool()
     for (const c of columns) {

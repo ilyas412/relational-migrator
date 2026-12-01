@@ -475,6 +475,13 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     }
   }
 
+  async targetIds(plans: TargetTablePlan[]): Promise<Record<string, string | null>> {
+    const db = await this.db()
+    const infos = await db.listCollections({ name: { $in: plans.map((p) => p.name) } }).toArray()
+    const by = new Map(infos.map((i) => [i.name, String((i as { info?: { uuid?: { toString(enc: string): string } } }).info?.uuid?.toString("hex") ?? "ada")]))
+    return Object.fromEntries(plans.map((p) => [p.id, by.get(p.name) ?? null]))
+  }
+
   registerPlans(plans: TargetTablePlan[]) {
     for (const p of plans) this.targetPlans.set(p.id, p)
   }
