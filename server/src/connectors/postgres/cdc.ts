@@ -104,7 +104,7 @@ export async function startPgStream(opts: {
       }
       case "truncate": {
         const names = ((msg.relations as unknown as Relation[]) ?? []).map(keyOf).filter((k) => opts.tables.has(k))
-        if (names.length) log.warn("TRUNCATE di sumber tidak diterapkan ke target", { tables: names })
+        if (current) for (const tableKey of names) current.events.push({ op: "truncate", tableKey })
         return
       }
       case "commit": {

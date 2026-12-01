@@ -1,5 +1,5 @@
 import { MongoClient, type AnyBulkWriteOperation, type ChangeStream, type Db, type Document } from "mongodb"
-import { Timestamp } from "bson"
+import { EJSON, Timestamp } from "bson"
 import type { CanonicalType, Row, TableSchema } from "../../core/canonical.js"
 import type {
   CdcBacklog,
@@ -475,6 +475,13 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     }
   }
 
+  async targetIds(plans: TargetTablePlan[]): Promise<Record<string, string | null>> {
+    const db = await this.db()
+    const infos = await db.listCollections({ name: { $in: plans.map((p) => p.name) } }).toArray()
+    const by = new Map(infos.map((i) => [i.name, String((i as { info?: { uuid?: { toString(enc: string): string } } }).info?.uuid?.toString("hex") ?? "ada")]))
+    return Object.fromEntries(plans.map((p) => [p.id, by.get(p.name) ?? null]))
+  }
+
   registerPlans(plans: TargetTablePlan[]) {
     for (const p of plans) this.targetPlans.set(p.id, p)
   }
@@ -502,13 +509,32 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     let i = 0
     while (i < ops.length) {
       const table = ops[i].table
-      const bulk: AnyBulkWriteOperation<Document>[] = []
+      const items: { key: string | null; bulk: AnyBulkWriteOperation<Document>[] }[] = []
       while (i < ops.length && ops[i].table === table) {
-        bulk.push(...this.toBulk(ops[i]))
+        items.push({ key: docKey(ops[i]), bulk: this.toBulk(ops[i]) })
         i++
       }
-      if (bulk.length) await db.collection(this.collectionName(table)).bulkWrite(bulk, { ordered: true })
+      const coll = db.collection(this.collectionName(table))
+      // reordering across documents is only safe when no other unique index links them
+      const batches = (await this.onlyIdUnique(coll)) ? groupBulk(items) : [items.flatMap((x) => x.bulk)]
+      for (const batch of batches) if (batch.length) await coll.bulkWrite(batch, { ordered: true })
     }
+  }
+
+  private uniqueCache = new Map<string, { at: number; onlyId: boolean }>()
+  private async onlyIdUnique(coll: import("mongodb").Collection<Document>): Promise<boolean> {
+    const hit = this.uniqueCache.get(coll.collectionName)
+    if (hit && Date.now() - hit.at < 60_000) return hit.onlyId
+    let onlyId = false
+    try {
+      const idx = await coll.indexes()
+      onlyId = !idx.some((i) => i.unique && !(Object.keys(i.key).length === 1 && "_id" in i.key))
+    } catch (err) {
+      // collection not created yet: nothing to collide with
+      onlyId = (err as { codeName?: string }).codeName === "NamespaceNotFound"
+    }
+    this.uniqueCache.set(coll.collectionName, { at: Date.now(), onlyId })
+    return onlyId
   }
 
   private toBulk(op: WriteOp): AnyBulkWriteOperation<Document>[] {
@@ -641,6 +667,57 @@ export class MongoConnector implements SourceConnector, TargetConnector {
 }
 
 const byId = (id: unknown): Document => ({ _id: id })
+
+/** The document an op touches (null: several documents / unknown, which orders it after everything before it). */
+function docKey(op: WriteOp): string | null {
+  switch (op.kind) {
+    case "replaceDoc":
+    case "setFields":
+    case "deleteDoc":
+      return EJSON.stringify({ k: op.id as Document }, { relaxed: false })
+    case "insertDoc":
+      return op.doc._id === undefined ? null : EJSON.stringify({ k: op.doc._id as Document }, { relaxed: false })
+    default:
+      return null
+  }
+}
+
+type BulkCommand = "insert" | "update" | "delete"
+const commandOf = (b: AnyBulkWriteOperation<Document>): BulkCommand =>
+  "insertOne" in b ? "insert" : "deleteOne" in b || "deleteMany" in b ? "delete" : "update"
+
+/**
+ * Splits ops into batches of one server command each (insert/update/delete). An ordered bulkWrite sends a new
+ * command every time the op type changes, so a CDC batch alternating upserts and deletes became hundreds of round
+ * trips. Ops on different documents commute, so each op goes into the earliest batch of its type that comes after
+ * the previous op on the same document; ops touching several documents keep their exact position.
+ */
+export function groupBulk(items: { key: string | null; bulk: AnyBulkWriteOperation<Document>[] }[]): AnyBulkWriteOperation<Document>[][] {
+  const batches: { cmd: BulkCommand; ops: AnyBulkWriteOperation<Document>[] }[] = []
+  const lastBatch = new Map<string, number>()
+  let floor = 0
+  for (const it of items) {
+    if (it.key === null || it.bulk.length !== 1) {
+      for (const b of it.bulk) {
+        const cmd = commandOf(b)
+        const last = batches[batches.length - 1]
+        if (last && last.cmd === cmd) last.ops.push(b)
+        else batches.push({ cmd, ops: [b] })
+      }
+      floor = Math.max(0, batches.length - 1)
+      if (it.key !== null) lastBatch.set(it.key, floor)
+      continue
+    }
+    const b = it.bulk[0]
+    const cmd = commandOf(b)
+    let k = Math.max(floor, lastBatch.get(it.key) ?? floor)
+    while (k < batches.length && batches[k].cmd !== cmd) k++
+    if (k === batches.length) batches.push({ cmd, ops: [] })
+    batches[k].ops.push(b)
+    lastBatch.set(it.key, k)
+  }
+  return batches.map((x) => x.ops).filter((x) => x.length)
+}
 
 function stripId(doc: Row): Row {
   if (!("_id" in doc)) return doc

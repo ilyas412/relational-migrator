@@ -6,10 +6,11 @@ import { transformEvents } from "../core/transform.js"
 import { decodeStorable, encodeStorable } from "../core/serde.js"
 import { createConnector, isTransientError, type Connector } from "../connectors/registry.js"
 import type { CdcPosition, CdcStream, CdcTransaction, ChangeEvent, ChunkState, SnapshotPoint } from "../connectors/types.js"
-import { getConnection, mergeSchemaCache, toConfig } from "../connections/repo.js"
+import { getConnection, getSchemaFor, mergeSchemaCache, toConfig } from "../connections/repo.js"
 import { getCheckpoint, getJobTables, jobSettings, type JobRow, type JobTableRow } from "../jobs/repo.js"
 import { JobMetrics, PgKeyMap, SourceClock, jobLog, saveErrorRecords, throttle, type PendingError } from "./support.js"
 import { writeWithIsolation } from "./writer.js"
+import { diffColumns, evolveMapping, isEmptyDiff, observedDrift, widenFromDocuments, type SchemaDiff } from "./schema-evolution.js"
 
 export type RunOutcome =
   | { status: "completed" }
@@ -23,6 +24,9 @@ class StopRequested extends Error {
     super("dihentikan")
   }
 }
+
+/** Identity strategies whose transform has no side effects (no key map), so a batch can be transformed again. */
+const KEYED = new Set(["primaryKey", "uniqueKey", "customKey"])
 
 /** Configuration problems that retrying will not fix. */
 export class JobConfigError extends Error {}
@@ -68,6 +72,10 @@ export class JobRunner {
   private timers: NodeJS.Timeout[] = []
   private stream: CdcStream | null = null
   private refreshing = new Set<string>()
+  /** Column sets already handled by evolveTable (so an unresolvable drift is not re-read for every batch). */
+  private driftSeen = new Set<string>()
+  /** Last time a table was re-read because values stopped fitting its mapping. */
+  private typeRecheckAt = new Map<string, number>()
 
   constructor(
     private readonly job: JobRow,
@@ -216,6 +224,19 @@ export class JobRunner {
     } catch (err) {
       throw Object.assign(new Error(`Gagal membaca skema sumber: ${(err as Error).message}`), { code: (err as { code?: string }).code })
     }
+    // The source tables may have been altered while the job was not running: follow the change (see schema-evolution)
+    const pendingWiden: { key: string; diff: SchemaDiff }[] = []
+    if (sourceRow.type !== "mongodb") {
+      const cached = await getSchemaFor(this.job.source_connection_id, []).catch(() => null)
+      for (const fresh of schema) {
+        const old = cached?.tables.find((t) => t.key === fresh.key && !t.light)
+        if (!old?.columns?.length) continue
+        const diff = diffColumns(old, fresh)
+        if (isEmptyDiff(diff)) continue
+        await this.applyDefinitionDiff(fresh.key, diff)
+        if (diff.widened.length) pendingWiden.push({ key: fresh.key, diff })
+      }
+    }
     await mergeSchemaCache(this.job.source_connection_id, schema)
     this.compiled = compilePipeline(this.job.definition, schema, sourceRow.type, this.target)
     if (this.compiled.errors.length) {
@@ -224,7 +245,19 @@ export class JobRunner {
       )
     }
     this.metrics.phase = "preparing_target"
+    // Continuing CDC after a restart: a target table that vanished (dropped outside the app) must not be silently
+    // re-created empty: everything copied before would be gone while the job looks healthy.
+    if (this.job.snapshot_completed_at && !this.job.restart_snapshot && this.target.targetIds) {
+      const ids = await this.target.targetIds(this.mainPlans())
+      const missing = this.mainPlans().filter((p) => !ids[p.id])
+      if (missing.length) {
+        throw new JobConfigError(
+          `Tabel/koleksi target ${missing.map((p) => p.name).join(", ")} tidak ada lagi (dihapus di luar aplikasi?). Data yang sudah disalin ikut hilang; pilih "Ulangi snapshot" untuk menyalin ulang.`
+        )
+      }
+    }
     await this.target.ensureTables(this.compiled.plans)
+    for (const w of pendingWiden) await this.widenTarget(this.compiled.byKey.get(w.key), w.diff)
 
     // job_tables rows for every table
     for (const t of this.compiled.tables) {
@@ -527,8 +560,18 @@ export class JobRunner {
   // ------------------------------------------------------------------ apply
 
   /** Transforms and writes events (in order) with per-event error isolation. */
-  private async applyEvents(items: { table: CompiledTable; event: ChangeEvent }[], phase: "snapshot" | "cdc", useShadow = false) {
+  private async applyEvents(items: { table: CompiledTable; event: ChangeEvent }[], phase: "snapshot" | "cdc", useShadow = false): Promise<void> {
     if (!items.length) return
+    if (phase === "cdc") {
+      items = await this.followSchemaChanges(items)
+      // TRUNCATE at the source: apply what came before it, empty the target table, then continue (source order)
+      const cut = items.findIndex((x) => x.event.op === "truncate")
+      if (cut >= 0) {
+        await this.applyEvents(items.slice(0, cut), phase, useShadow)
+        await this.truncateTarget(items[cut].table)
+        return this.applyEvents(items.slice(cut + 1), phase, useShadow)
+      }
+    }
     const ops: { op: import("../connectors/types.js").WriteOp; eventIndex: number }[] = []
     const failed = new Map<number, { stage: string; message: string }>()
     const outcome = new Array<"ok" | "dropped" | "ignored">(items.length).fill("ok")
@@ -549,6 +592,25 @@ export class JobRunner {
         if (!withOps.has(k) && !failed.has(i + k)) outcome[i + k] = table.strategy === "fullRefresh" && phase === "cdc" ? "ignored" : "dropped"
       }
       i = j
+    }
+
+    // A type change at the source (e.g. int → bigint) is not visible in the change events themselves; when values
+    // stop fitting the mapping, read the source table again (at most every 30 s per table) and follow the change.
+    // Nothing has been written yet, so the batch is simply transformed again with the new mapping.
+    if (phase === "cdc" && failed.size && items.every((x) => KEYED.has(x.table.strategy))) {
+      let changed = false
+      for (const key of new Set([...failed.keys()].map((idx) => items[idx].table.key))) {
+        const t = this.compiled.byKey.get(key)
+        const last = this.typeRecheckAt.get(key) ?? 0
+        if (!t || Date.now() - last < 30_000) continue
+        this.typeRecheckAt.set(key, Date.now())
+        if (t.sourceType === "mongodb") {
+          const rows = [...failed.keys()].filter((idx) => items[idx].table.key === key).flatMap((idx) => (items[idx].event.after ? [items[idx].event.after!] : []))
+          const fresh = widenFromDocuments(t.source, rows)
+          if (fresh && (await this.evolveTable(t, fresh))) changed = true
+        } else if (await this.evolveTable(t)) changed = true
+      }
+      if (changed) return this.applyEvents(items.map((it) => ({ ...it, table: this.compiled.byKey.get(it.table.key) ?? it.table })), phase, useShadow)
     }
 
     await writeWithIsolation(this.target, ops, (indexes, err) => {
@@ -588,6 +650,118 @@ export class JobRunner {
       const sample = errors[0]
       await this.log("warn", `${errors.length} baris gagal dan masuk error records`, { table: sample.tableKey, stage: sample.stage, error: sample.message })
     }
+  }
+
+  /** Target plans of the tables themselves (not shadow copies), except fullRefresh tables. */
+  private mainPlans() {
+    const out = new Map<string, import("../connectors/types.js").TargetTablePlan>()
+    // fullRefresh tables are copied again (shadow swap) on their own schedule: they are expected to change identity
+    for (const t of this.compiled.tables) {
+      if (t.strategy === "fullRefresh") continue
+      if (t.plan) out.set(t.plan.id, t.plan)
+      for (const a of t.arrays) out.set(a.plan.id, a.plan)
+    }
+    return [...out.values()]
+  }
+
+  // ------------------------------------------------------------------ source schema changes
+
+  /** Detects ALTER TABLE at a relational source from the column set of change events and follows it. */
+  private async followSchemaChanges(items: { table: CompiledTable; event: ChangeEvent }[]) {
+    if (!items.length || items[0].table.sourceType === "mongodb") return items
+    const groups = new Map<string, ChangeEvent[]>()
+    for (const it of items) {
+      const g = groups.get(it.table.key) ?? []
+      g.push(it.event)
+      groups.set(it.table.key, g)
+    }
+    let changed = false
+    for (const [key, events] of groups) {
+      const t = this.compiled.byKey.get(key)
+      if (!t || !observedDrift(t.source, events)) continue
+      const cols = new Set<string>()
+      for (const e of events) for (const r of [e.after, e.before]) if (r) for (const k of Object.keys(r)) cols.add(k)
+      const sig = `${key}|${[...cols].sort().join(",")}|${t.source.columns.map((c) => `${c.name}:${c.sourceType}`).join(",")}`
+      if (this.driftSeen.has(sig)) continue
+      this.driftSeen.add(sig)
+      if (await this.evolveTable(t)) changed = true
+    }
+    if (!changed) return items
+    return items.map((it) => ({ ...it, table: this.compiled.byKey.get(it.table.key) ?? it.table }))
+  }
+
+  private async evolveTable(t: CompiledTable, known?: TableSchema): Promise<boolean> {
+    const [fresh] = known ? [known] : await this.source.introspect({ tables: [t.key] })
+    if (!fresh?.columns?.length) {
+      await this.log("warn", `Perubahan skema di sumber pada ${t.key}, tetapi tabelnya tidak bisa dibaca lagi`)
+      return false
+    }
+    const diff = diffColumns(t.source, fresh)
+    if (isEmptyDiff(diff)) return false
+    await this.applyDefinitionDiff(t.key, diff)
+    const schemas = new Map(this.compiled.tables.map((x) => [x.key, x.source]))
+    schemas.set(t.key, fresh)
+    const compiled = compilePipeline(this.job.definition, [...schemas.values()], t.sourceType, this.target)
+    if (compiled.errors.length) {
+      throw new JobConfigError(
+        `Perubahan skema di sumber pada ${t.key} tidak bisa diikuti otomatis: ${compiled.errors.map((e) => `${e.column ?? e.table ?? ""}: ${e.message}`).join("; ")}`
+      )
+    }
+    const nt = compiled.byKey.get(t.key)
+    const plans = compiled.plans.filter((p) => p.id === nt?.plan?.id || nt?.arrays.some((a) => a.plan.id === p.id))
+    // new columns are added by ensureTables (existing tables get the missing columns)
+    await this.target.ensureTables(plans.map((p) => ({ ...p, action: "create" as const })))
+    await this.widenTarget(nt, diff)
+    await mergeSchemaCache(this.job.source_connection_id, [fresh])
+    this.compiled = compiled
+    return true
+  }
+
+  /** Updates (and stores) the job's mapping for one table after a source schema change; logs what changes. */
+  private async applyDefinitionDiff(key: string, diff: SchemaDiff) {
+    const def = structuredClone(this.job.definition)
+    const notes: string[] = []
+    def.tables = def.tables.map((m) => {
+      if (m.source !== key) return m
+      const r = evolveMapping(m, diff)
+      if (r.added.length) notes.push(`kolom baru ${r.added.join(", ")} ditambahkan ke target`)
+      if (r.removed.length) notes.push(`kolom ${r.removed.join(", ")} tidak ada lagi di sumber (kolom target dan isinya dibiarkan, tidak diisi lagi)`)
+      return r.mapping
+    })
+    if (diff.widened.length) notes.push(`tipe ${diff.widened.map((w) => `${w.after.name} ${w.before.sourceType} → ${w.after.sourceType}`).join(", ")} diperbesar`)
+    if (diff.otherTypeChanges.length)
+      notes.push(`tipe ${diff.otherTypeChanges.map((w) => `${w.after.name} ${w.before.sourceType} → ${w.after.sourceType}`).join(", ")} berubah dan TIDAK diterapkan ke target; nilai yang tidak muat masuk error records`)
+    this.job.definition = def
+    await pool.query("UPDATE jobs SET definition = $2, updated_at = now() WHERE id = $1", [this.job.id, JSON.stringify(def)])
+    await this.log(diff.otherTypeChanges.length || diff.removed.length ? "warn" : "info", `Struktur tabel sumber ${key} berubah: ${notes.join("; ")}`, {
+      added: diff.added.map((c) => c.name),
+      removed: diff.removed,
+      widened: diff.widened.map((w) => w.after.name),
+      otherTypeChanges: diff.otherTypeChanges.map((w) => w.after.name),
+    })
+  }
+
+  private async widenTarget(t: CompiledTable | undefined, diff: SchemaDiff) {
+    if (!t?.plan || !diff.widened.length || !this.target.alterColumnTypes) return
+    const targets = new Set(t.columns.filter((c) => diff.widened.some((w) => w.after.name === c.source)).map((c) => c.target))
+    const cols = t.plan.columns.filter((c) => targets.has(c.name))
+    if (!cols.length) return
+    try {
+      await this.target.alterColumnTypes(t.plan, cols)
+    } catch (err) {
+      await this.log("warn", `Tipe kolom target ${cols.map((c) => c.name).join(", ")} tidak bisa diperbesar: ${(err as Error).message}`)
+    }
+  }
+
+  private async truncateTarget(t: CompiledTable) {
+    if (t.strategy === "fullRefresh") return
+    if (!t.plan || t.mapping.mode === "embed") {
+      await this.log("warn", `TRUNCATE di sumber ${t.key} tidak diterapkan: tabel ini disematkan ke dokumen induk`)
+      return
+    }
+    await this.target.clearTable({ ...t.plan, action: "truncate" })
+    for (const a of t.arrays) await this.target.clearTable({ ...a.plan, action: "truncate" })
+    await this.log("info", `TRUNCATE di sumber ${t.key} diterapkan: tabel target ${t.plan.name} dikosongkan`)
   }
 
   // ------------------------------------------------------------------ CDC
@@ -866,6 +1040,34 @@ export class JobRunner {
     )
 
     // source backlog (how far the source log is ahead), every 5 s
+    // target tables dropped (MongoDB: also dropped and implicitly re-created by our own writes) while CDC runs
+    if (this.target.targetIds) {
+      const plans = this.mainPlans()
+      const known = await this.target.targetIds(plans).catch(() => null)
+      let checking = false
+      if (known) {
+        this.timers.push(
+          setInterval(() => {
+            if (checking || fatal) return
+            checking = true
+            this.target
+              .targetIds!(plans)
+              .then((now) => {
+                const gone = plans.filter((p) => known[p.id] && now[p.id] !== known[p.id])
+                if (gone.length && !fatal) {
+                  fatal = new JobConfigError(
+                    `Tabel/koleksi target ${gone.map((p) => p.name).join(", ")} dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih "Ulangi snapshot" untuk menyalin ulang.`
+                  )
+                  rejectFatal(fatal)
+                }
+              })
+              .catch(() => {})
+              .finally(() => (checking = false))
+          }, 10_000)
+        )
+      }
+    }
+
     if (this.source.cdcBacklog) {
       let lastWarning: string | null = null
       let probing = false

@@ -272,7 +272,7 @@ function parseTimestampText(text: string): ParsedTimestamp | null {
       offsetSeconds = sign * (hh * 3600 + mm * 60 + ss)
     }
   }
-  return {
+  const parts = {
     year: Number(m[1]),
     month: Number(m[2]),
     day: Number(m[3]),
@@ -282,7 +282,15 @@ function parseTimestampText(text: string): ParsedTimestamp | null {
     micros: (m[7] ?? "").padEnd(6, "0").slice(0, 6),
     offsetSeconds,
   }
+  // Date would silently roll "2021-02-00" over to 2021-01-31 and "2021-02-30" to March: reject instead
+  const daysInMonth = parts.month === 2 ? (isLeap(parts.year) ? 29 : 28) : ([31, 0, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][parts.month - 1] ?? 0)
+  if (parts.month < 1 || parts.month > 12 || parts.day < 1 || parts.day > daysInMonth || parts.hour > 23 || parts.minute > 59 || parts.second > 59) {
+    throw new ConversionError(`Tanggal/waktu tidak valid: "${text.trim()}"`)
+  }
+  return parts
 }
+
+const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
 
 const pad = (n: number, w = 2) => String(Math.abs(n)).padStart(w, "0")
 

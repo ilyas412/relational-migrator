@@ -72,7 +72,8 @@ export interface TableReader {
 }
 
 export interface ChangeEvent {
-  op: "insert" | "update" | "delete"
+  /** truncate: every row of the table was removed at the source (TRUNCATE TABLE). */
+  op: "insert" | "update" | "delete" | "truncate"
   tableKey: string
   /** Row after the change (insert/update). Columns with undefined were not sent (unchanged TOAST). */
   after?: Row | null
@@ -245,6 +246,13 @@ export interface TargetConnector {
   /** DDL/commands that ensureTables would run (shown in the plan). */
   describeEnsure(plans: TargetTablePlan[]): Promise<string[]>
   ensureTables(plans: TargetTablePlan[]): Promise<void>
+  /**
+   * Identity of each target table/collection (plan id → id, null = missing). MongoDB: collection UUID, so a collection
+   * dropped and implicitly re-created by a later write is noticed; relational targets: "ada" when the table exists.
+   */
+  targetIds?(plans: TargetTablePlan[]): Promise<Record<string, string | null>>
+  /** Changes the type of existing target columns (source column widened while CDC runs). */
+  alterColumnTypes?(plan: TargetTablePlan, columns: TargetColumn[]): Promise<void>
   clearTable(plan: TargetTablePlan): Promise<void>
   /** Replaces `plan` with the fully loaded `shadow` table atomically (fullRefresh). */
   swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void>
