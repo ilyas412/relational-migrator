@@ -2,13 +2,13 @@ import ZongJi from "@vlasky/zongji"
 import type mysql from "mysql2/promise"
 import type { Row, TableSchema } from "../../core/canonical.js"
 import type { CdcPosition, CdcStream, CdcTransaction, ChangeEvent } from "../types.js"
-import { canonicalMysqlRow } from "./types.js"
+import { canonicalMysqlRow, mysqlColumnFromType } from "./types.js"
 import { log } from "../../logger.js"
 
 interface RowsEvent {
   getEventName(): string
   tableId: number
-  tableMap: Record<number, { parentSchema: string; tableName: string }>
+  tableMap: Record<number, { parentSchema: string; tableName: string; columnSchemas?: { COLUMN_NAME: string; COLUMN_TYPE: string }[] }>
   rows: Row[] | { before: Row; after: Row }[]
   nextPosition: number
   size: number
@@ -26,6 +26,28 @@ export async function startMysqlStream(opts: {
   onTransaction: (tx: CdcTransaction) => Promise<void>
 }): Promise<CdcStream> {
   const byKey = new Map(opts.tables.map((t) => [t.key, t]))
+  // ALTER TABLE gives the table a new binlog table id; zongji then reads the current columns again. Rows are decoded
+  // with those columns, so new/renamed columns keep their values and the runner sees the changed column set.
+  const byTableId = new Map<number, TableSchema>()
+  const schemaFor = (evt: RowsEvent, key: string, base: TableSchema): TableSchema => {
+    const cached = byTableId.get(evt.tableId)
+    if (cached) return cached
+    const cs = evt.tableMap[evt.tableId]?.columnSchemas
+    let schema = base
+    if (cs?.length) {
+      const same = cs.length === base.columns.length && cs.every((c, i) => c.COLUMN_NAME === base.columns[i].name && c.COLUMN_TYPE === base.columns[i].sourceType)
+      if (!same) {
+        const columns = cs.map((c) => {
+          const old = base.columns.find((x) => x.name === c.COLUMN_NAME)
+          return old && old.sourceType === c.COLUMN_TYPE ? old : mysqlColumnFromType(c.COLUMN_NAME, c.COLUMN_TYPE)
+        })
+        schema = { ...base, columns }
+        byKey.set(key, schema)
+      }
+    }
+    byTableId.set(evt.tableId, schema)
+    return schema
+  }
   const includeSchema: Record<string, string[]> = {}
   for (const t of opts.tables) (includeSchema[t.namespace] ??= []).push(t.name)
 
@@ -58,6 +80,7 @@ export async function startMysqlStream(opts: {
   })
 
   const fail = (err: Error) => {
+    err = explainBinlogError(err)
     if (stopped) return
     stopped = true
     try {
@@ -108,7 +131,7 @@ export async function startMysqlStream(opts: {
     void pump()
   }
 
-  zongji.on("binlog", ((evt: RowsEvent & { timestamp: number; query?: string }) => {
+  zongji.on("binlog", ((evt: RowsEvent & { timestamp: number; query?: string; schema?: string }) => {
     if (stopped) return
     const name = evt.getEventName()
     try {
@@ -123,8 +146,9 @@ export async function startMysqlStream(opts: {
           const meta = evt.tableMap[evt.tableId]
           if (!meta) return
           const key = `${meta.parentSchema}.${meta.tableName}`
-          const table = byKey.get(key)
-          if (!table) return
+          const base = byKey.get(key)
+          if (!base) return
+          const table = schemaFor(evt, key, base)
           if (!current.commit) current.commit = { file: currentFile(), pos: evt.nextPosition - evt.size }
           if (name === "writerows") {
             for (const r of evt.rows as Row[]) current.events.push({ op: "insert", tableKey: key, after: canonicalMysqlRow(r, table) })
@@ -150,8 +174,14 @@ export async function startMysqlStream(opts: {
             commitTransaction(evt)
             return
           }
+          const truncated = /^TRUNCATE\s/.test(q) ? truncatedTable(String(evt.query), evt.schema) : null
+          if (truncated && byKey.has(truncated) && !current.events.length) {
+            current.events.push({ op: "truncate", tableKey: truncated })
+            commitTransaction(evt)
+            return
+          }
           if (/^(ALTER|DROP|RENAME|TRUNCATE)\s/.test(q)) {
-            log.warn("DDL di sumber MySQL terdeteksi saat CDC", { query: String(evt.query).slice(0, 300) })
+            log.info("DDL di sumber MySQL terdeteksi saat CDC", { query: String(evt.query).slice(0, 300) })
           }
           // A statement outside any transaction (DDL such as CREATE TABLE, GRANT, … — also for other tables or
           // databases) is passed on as an empty transaction, in binlog order. Without this the read position and
@@ -179,7 +209,7 @@ export async function startMysqlStream(opts: {
     }
     const onEarlyError = (err: Error) => {
       zongji.removeListener("ready", onReady)
-      reject(err)
+      reject(explainBinlogError(err))
     }
     zongji.once("ready", onReady)
     zongji.once("error", onEarlyError)
@@ -215,4 +245,29 @@ export async function startMysqlStream(opts: {
       }
     },
   }
+}
+
+/** "<db>.<table>" of a TRUNCATE statement (unqualified names use the statement's current database). */
+export function truncatedTable(query: string, schema: string | undefined): string | null {
+  const m = /^\s*TRUNCATE\s+(?:TABLE\s+)?(`(?:[^`]|``)+`|[^\s.`;]+)(?:\s*\.\s*(`(?:[^`]|``)+`|[^\s.`;]+))?/i.exec(query)
+  if (!m) return null
+  const unq = (x: string) => (x.startsWith("`") ? x.slice(1, -1).replace(/``/g, "`") : x)
+  if (m[2]) return `${unq(m[1])}.${unq(m[2])}`
+  return schema ? `${schema}.${unq(m[1])}` : null
+}
+
+/**
+ * ER_MASTER_FATAL_ERROR_READING_BINLOG (1236): the binlog file of the checkpoint was purged (binlog_expire_logs_seconds,
+ * PURGE BINARY LOGS, a restored server…). Those changes cannot be read any more; say so instead of the raw server text.
+ */
+export function explainBinlogError(err: Error): Error {
+  const e = err as Error & { errno?: number; code?: string }
+  if (e.errno !== 1236 && e.code !== "ER_MASTER_FATAL_ERROR_READING_BINLOG" && !/binary log index file|could not find first log file/i.test(e.message)) return err
+  return Object.assign(
+    new Error(
+      `File binlog MySQL pada posisi terakhir job sudah tidak ada di server (terhapus oleh retensi binlog atau PURGE BINARY LOGS). ` +
+        `Perubahan sejak posisi itu tidak bisa diambil lagi; pilih "Ulangi snapshot" agar data disalin ulang. Pesan server: ${e.message}`
+    ),
+    { code: "BINLOG_GONE", cause: err }
+  )
 }

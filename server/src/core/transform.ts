@@ -64,6 +64,9 @@ function convertValue(table: CompiledTable, col: ResolvedColumn, value: unknown)
   if (table.targetType === "mongodb") {
     return toBson(value, col.type, { precision: col.precision, scale: col.scale, elementType: col.elementType })
   }
+  // MongoDB field with mixed types mapped to a JSON column: a BSON string is a JSON string value, not JSON text
+  // to parse (otherwise every plain string in that field would be rejected as "not valid JSON")
+  if (table.sourceType === "mongodb" && (col.type ?? "json") === "json" && typeof value === "string") return value
   return coerce(value, col.type ?? "json", {
     length: col.length,
     precision: col.precision,

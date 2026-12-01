@@ -162,6 +162,17 @@ export function mysqlSelectList(columns: { name: string; type?: CanonicalType }[
   return columns.map((c) => (c.type === "float32" ? `(${quoteId(c.name)} + 0E0) AS ${quoteId(c.name)}` : quoteId(c.name))).join(", ")
 }
 
+/** Column definition from a binlog table map (COLUMN_TYPE only, e.g. "varchar(400)", "decimal(12,2) unsigned"). */
+export function mysqlColumnFromType(name: string, columnType: string): ColumnDef {
+  const m = /^([a-z]+)(?:\((\d+)(?:,(\d+))?\))?/i.exec(columnType.trim())
+  const dataType = (m?.[1] ?? columnType).toLowerCase()
+  const a = m?.[2] !== undefined ? Number(m[2]) : null
+  const b = m?.[3] !== undefined ? Number(m[3]) : null
+  const numeric = dataType === "decimal" || dataType === "numeric"
+  const charLen = dataType === "char" || dataType === "varchar" ? a : null
+  return { name, sourceType: columnType, nullable: true, ...mysqlToCanonical(dataType, columnType, charLen, numeric ? a : null, numeric ? b : null) }
+}
+
 /** Normalizes a row from mysql2 or zongji into canonical values using the table's column types. */
 export function canonicalMysqlRow(row: Row, table: TableSchema): Row {
   const out: Row = {}
@@ -205,14 +216,21 @@ export function canonicalMysqlValue(v: unknown, col: ColumnDef): unknown {
       }
       return Buffer.from(String(v), "binary")
     case "date":
+      if (typeof v === "string" && isZeroDate(v)) return null
       return v instanceof Date ? toCanonicalTimestamp(v).slice(0, 10) : String(v)
     case "time":
       return String(v)
     case "timestamp":
-      return toCanonicalTimestamp(v instanceof Date ? v : String(v))
+      if (typeof v === "string" && isZeroDate(v)) return null
+      // invalid calendar dates allowed by a lax sql_mode ("2021-02-00"): passed on as text so the row lands in
+      // error records at the mapping stage instead of being shifted to another day or failing the whole read
+      if (typeof v === "string") return tryOr(() => toCanonicalTimestamp(v), v)
+      return toCanonicalTimestamp(v)
     case "timestamptz":
       // Sessions run with time_zone '+00:00': text without zone is UTC.
-      return toCanonicalTimestamptz(v instanceof Date ? v : String(v))
+      if (typeof v === "string" && isZeroDate(v)) return null
+      if (typeof v === "string") return tryOr(() => toCanonicalTimestamptz(v), v)
+      return toCanonicalTimestamptz(v)
     case "json":
     case "array":
     case "document":
@@ -254,4 +272,17 @@ export function toMysqlParam(value: unknown, type?: CanonicalType): unknown {
 /** MySQL has no NaN or Infinity; without this check the driver would emit them as bare SQL identifiers. */
 function nonFiniteError(n: number): Error {
   return new Error(`MySQL tidak bisa menyimpan ${Number.isNaN(n) ? "NaN" : n > 0 ? "Infinity" : "-Infinity"}; ganti nilainya dengan NULL lewat processor (mis. kolom turunan atau nilai default)`)
+}
+
+/** MySQL "zero" date/datetime ("0000-00-00", "0000-00-00 00:00:00[.000]"): no date, read as NULL (like Connector/J). */
+export function isZeroDate(v: string): boolean {
+  return /^0000-00-00(?:[ T]00:00:00(?:\.0+)?)?$/.test(v.trim())
+}
+
+function tryOr<T>(fn: () => T, fallback: T): T {
+  try {
+    return fn()
+  } catch {
+    return fallback
+  }
 }

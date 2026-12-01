@@ -1,7 +1,7 @@
 import { pool } from "../db/pool.js"
 import { log } from "../logger.js"
 import type { StageCounter, StageMetrics, KeyMapStore } from "../core/transform.js"
-import { encodeStorable } from "../core/serde.js"
+import { encodeStorable, storableText } from "../core/serde.js"
 import type { CdcBacklog, ChangeEvent } from "../connectors/types.js"
 
 export type LogLevel = "debug" | "info" | "warn" | "error"
@@ -11,7 +11,7 @@ export async function jobLog(jobId: string, level: LogLevel, message: string, de
     await pool.query("INSERT INTO job_logs(job_id, level, message, details) VALUES ($1, $2, $3, $4)", [
       jobId,
       level,
-      message,
+      storableText(message),
       details ? JSON.stringify(encodeStorable(details)) : null,
     ])
   } catch (err) {
@@ -428,7 +428,7 @@ export async function saveErrorRecords(jobId: string, errors: PendingError[], li
     const part = toSave.slice(i, i + 200)
     const values: unknown[] = []
     const tuples = part.map((e) => {
-      values.push(jobId, e.tableKey, e.stage, e.event.op, JSON.stringify(encodeStorable(e.event)), e.message.slice(0, 4000))
+      values.push(jobId, e.tableKey, e.stage, e.event.op, JSON.stringify(encodeStorable(e.event)), storableText(e.message.slice(0, 4000)))
       const b = values.length - 6
       return `($${b + 1}, $${b + 2}, $${b + 3}, $${b + 4}, $${b + 5}, $${b + 6})`
     })

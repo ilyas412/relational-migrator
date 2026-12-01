@@ -1,3 +1,4 @@
+import { storableText } from "../core/serde.js"
 import os from "node:os"
 import { CronExpressionParser } from "cron-parser"
 import { pool, withTransaction } from "../db/pool.js"
@@ -338,7 +339,7 @@ export class Scheduler {
       [
         job.id,
         status,
-        error,
+        error === null || error === undefined ? error : storableText(String(error)),
         notBefore,
         retry,
         terminal,

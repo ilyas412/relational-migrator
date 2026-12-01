@@ -14,14 +14,21 @@ export function encodeStorable(value: unknown): unknown {
     if (!Number.isFinite(value)) return { $rm: "number", v: value > 0 ? "Infinity" : "-Infinity" }
     return value
   }
+  // jsonb cannot hold U+0000 ("unsupported Unicode escape sequence"): such strings are stored base64-encoded
+  if (typeof value === "string") return value.includes("\u0000") ? { $rm: "nulstr", v: Buffer.from(value, "utf8").toString("base64") } : value
   if (typeof value !== "object") return value
   if (Buffer.isBuffer(value)) return { $rm: "binary", v: value.toString("base64") }
   if (value instanceof Date) return { $rm: "date", v: Number.isNaN(value.getTime()) ? null : value.toISOString() }
   if (bsonType(value)) return { $rm: "bson", v: EJSON.serialize({ x: value }, { relaxed: false }).x }
   if (Array.isArray(value)) return value.map(encodeStorable)
   const out: Record<string, unknown> = {}
-  for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k] = encodeStorable(v)
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) out[k.replace(/\u0000/g, "\\u0000")] = encodeStorable(v)
   return out
+}
+
+/** Text for metadata text columns (PostgreSQL text cannot hold U+0000). */
+export function storableText(s: string): string {
+  return s.includes("\u0000") ? s.replace(/\u0000/g, "\\0") : s
 }
 
 export function decodeStorable(value: unknown): unknown {
@@ -38,6 +45,8 @@ export function decodeStorable(value: unknown): unknown {
         return Number(obj.v)
       case "binary":
         return Buffer.from(obj.v as string, "base64")
+      case "nulstr":
+        return Buffer.from(obj.v as string, "base64").toString("utf8")
       case "date":
         return obj.v === null ? new Date(NaN) : new Date(obj.v as string)
       case "bson":

@@ -757,6 +757,15 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     }
   }
 
+  async alterColumnTypes(plan: TargetTablePlan, columns: TargetColumn[]): Promise<void> {
+    const pool = this.getPool()
+    for (const c of columns) {
+      await pool.query(
+        `ALTER TABLE ${qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)} MODIFY COLUMN ${quoteId(c.name)} ${c.nativeType} ${c.nullable ? "NULL" : "NOT NULL"}`
+      )
+    }
+  }
+
   registerPlans(plans: TargetTablePlan[]) {
     for (const p of plans) this.targetPlans.set(p.id, p)
   }
@@ -872,10 +881,58 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     const unique = [...byKey.values()]
     const cols = Object.keys(unique[0]).filter((k) => unique[0][k] !== undefined)
     const updateCols = cols.filter((c) => !keyColumns.includes(c))
+    const plan = this.planFor(tableId)
+    if (await this.hasOtherUniqueKey(conn, plan)) {
+      // ON DUPLICATE KEY UPDATE also fires on any other unique index and would then overwrite a DIFFERENT row
+      // (the one holding the duplicate value). Update existing keys explicitly; insert the rest plainly so a
+      // conflict on another unique index fails (→ error record) instead of silently changing another row.
+      const ref = qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)
+      const keyParams = (r: Row) => keyColumns.map((k) => toMysqlParam(r[k], this.colType(plan, k)))
+      const existing = new Set<string>()
+      for (let s = 0; s < unique.length; s += 1000) {
+        const part = unique.slice(s, s + 1000)
+        const values: unknown[] = []
+        const tuples = part.map((r) => `(${keyParams(r).map((v) => (values.push(v), "?")).join(", ")})`)
+        const [found] = await conn.query<RowDataPacket[]>(
+          `SELECT ${keyColumns.map(quoteId).join(", ")} FROM ${ref} WHERE (${keyColumns.map(quoteId).join(", ")}) IN (${tuples.join(", ")}) FOR UPDATE`,
+          values
+        )
+        for (const f of found) existing.add(keyColumns.map((k) => normalizeForCompare(f[k], this.colType(plan, k))).join("\u0001"))
+      }
+      const fresh: Row[] = []
+      for (const r of unique) {
+        const k = keyColumns.map((c) => normalizeForCompare(r[c], this.colType(plan, c))).join("\u0001")
+        if (!existing.has(k)) {
+          fresh.push(r)
+          continue
+        }
+        if (!updateCols.length) continue
+        await conn.query(`UPDATE ${ref} SET ${updateCols.map((c) => `${quoteId(c)} = ?`).join(", ")} WHERE ${keyColumns.map((c) => `${quoteId(c)} = ?`).join(" AND ")}`, [
+          ...updateCols.map((c) => toMysqlParam(r[c], this.colType(plan, c))),
+          ...keyParams(r),
+        ])
+      }
+      await this.execInsert(conn, tableId, fresh)
+      return
+    }
     const suffix = updateCols.length
       ? ` ON DUPLICATE KEY UPDATE ${updateCols.map((c) => `${quoteId(c)} = VALUES(${quoteId(c)})`).join(", ")}`
       : ` ON DUPLICATE KEY UPDATE ${quoteId(keyColumns[0])} = ${quoteId(keyColumns[0])}`
     await this.execInsert(conn, tableId, unique, suffix)
+  }
+
+  private uniqueKeyCache = new Map<string, { at: number; other: boolean }>()
+  /** True when the target table has a unique index besides its primary key. */
+  private async hasOtherUniqueKey(conn: PoolConnection, plan: TargetTablePlan): Promise<boolean> {
+    const hit = this.uniqueKeyCache.get(plan.id)
+    if (hit && Date.now() - hit.at < 60_000) return hit.other
+    const [rows] = await conn.query<RowDataPacket[]>(
+      `SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND NON_UNIQUE = 0 AND INDEX_NAME <> 'PRIMARY' LIMIT 1`,
+      [plan.namespace ?? this.cfg.database, plan.name]
+    )
+    const other = rows.length > 0
+    this.uniqueKeyCache.set(plan.id, { at: Date.now(), other })
+    return other
   }
 
   private async execDelete(conn: PoolConnection, tableId: string, keys: Row[]) {

@@ -847,6 +847,15 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     }
   }
 
+  async alterColumnTypes(plan: TargetTablePlan, columns: TargetColumn[]): Promise<void> {
+    const pool = await this.getPool()
+    for (const c of columns) {
+      await pool.query(
+        `ALTER TABLE ${qualified(plan.namespace, plan.name)} ALTER COLUMN ${quoteIdent(c.name)} TYPE ${c.nativeType} USING ${quoteIdent(c.name)}::${c.nativeType}`
+      )
+    }
+  }
+
   registerPlans(plans: TargetTablePlan[]) {
     for (const p of plans) this.targetPlans.set(p.id, p)
   }
