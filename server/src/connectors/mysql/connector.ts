@@ -934,17 +934,22 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     await this.execInsert(conn, tableId, unique, suffix)
   }
 
-  private uniqueKeyCache = new Map<string, { at: number; other: boolean }>()
-  /** True when the target table has a unique index besides its primary key. */
+  private uniqueKeyCache = new Map<string, number>()
+  /**
+   * True when the target table has a unique index besides its primary key. Only a positive answer is cached:
+   * an index someone adds while the job runs must be seen by the very next batch, otherwise ON DUPLICATE KEY
+   * UPDATE could overwrite another row in the meantime. (The check is one data-dictionary lookup per batch.)
+   */
   private async hasOtherUniqueKey(conn: PoolConnection, plan: TargetTablePlan): Promise<boolean> {
     const hit = this.uniqueKeyCache.get(plan.id)
-    if (hit && Date.now() - hit.at < 60_000) return hit.other
+    if (hit && Date.now() - hit < 60_000) return true
     const [rows] = await conn.query<RowDataPacket[]>(
       `SELECT 1 FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND NON_UNIQUE = 0 AND INDEX_NAME <> 'PRIMARY' LIMIT 1`,
       [plan.namespace ?? this.cfg.database, plan.name]
     )
     const other = rows.length > 0
-    this.uniqueKeyCache.set(plan.id, { at: Date.now(), other })
+    if (other) this.uniqueKeyCache.set(plan.id, Date.now())
+    else this.uniqueKeyCache.delete(plan.id)
     return other
   }
 
