@@ -25,6 +25,9 @@ class StopRequested extends Error {
   }
 }
 
+/** Identity strategies whose transform has no side effects (no key map), so a batch can be transformed again. */
+const KEYED = new Set(["primaryKey", "uniqueKey", "customKey"])
+
 /** Configuration problems that retrying will not fix. */
 export class JobConfigError extends Error {}
 
@@ -71,6 +74,8 @@ export class JobRunner {
   private refreshing = new Set<string>()
   /** Column sets already handled by evolveTable (so an unresolvable drift is not re-read for every batch). */
   private driftSeen = new Set<string>()
+  /** Last time a table was re-read because values stopped fitting its mapping. */
+  private typeRecheckAt = new Map<string, number>()
 
   constructor(
     private readonly job: JobRow,
@@ -576,6 +581,21 @@ export class JobRunner {
         if (!withOps.has(k) && !failed.has(i + k)) outcome[i + k] = table.strategy === "fullRefresh" && phase === "cdc" ? "ignored" : "dropped"
       }
       i = j
+    }
+
+    // A type change at the source (e.g. int → bigint) is not visible in the change events themselves; when values
+    // stop fitting the mapping, read the source table again (at most every 30 s per table) and follow the change.
+    // Nothing has been written yet, so the batch is simply transformed again with the new mapping.
+    if (phase === "cdc" && failed.size && items.every((x) => KEYED.has(x.table.strategy))) {
+      let changed = false
+      for (const key of new Set([...failed.keys()].map((idx) => items[idx].table.key))) {
+        const t = this.compiled.byKey.get(key)
+        const last = this.typeRecheckAt.get(key) ?? 0
+        if (!t || t.sourceType === "mongodb" || Date.now() - last < 30_000) continue
+        this.typeRecheckAt.set(key, Date.now())
+        if (await this.evolveTable(t)) changed = true
+      }
+      if (changed) return this.applyEvents(items.map((it) => ({ ...it, table: this.compiled.byKey.get(it.table.key) ?? it.table })), phase, useShadow)
     }
 
     await writeWithIsolation(this.target, ops, (indexes, err) => {
