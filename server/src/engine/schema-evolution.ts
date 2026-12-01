@@ -1,6 +1,7 @@
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../core/canonical.js"
 import type { TableMapping } from "../core/definition.js"
 import type { ChangeEvent } from "../connectors/types.js"
+import { bsonTypeName, mergeTypes } from "../connectors/mongodb/types.js"
 
 /**
  * Source schema changes seen while CDC runs (ALTER TABLE on PostgreSQL/MySQL sources).
@@ -57,6 +58,8 @@ export function isWidening(a: ColumnDef, b: ColumnDef): boolean {
   }
   if (INT_RANK[a.type] && INT_RANK[b.type]) return INT_RANK[b.type]! > INT_RANK[a.type]!
   if (FLOAT_RANK[a.type] && FLOAT_RANK[b.type]) return FLOAT_RANK[b.type]! > FLOAT_RANK[a.type]!
+  // float64 holds every int16/int32 value exactly (not every int64)
+  if ((a.type === "int16" || a.type === "int32") && b.type === "float64") return true
   if (INT_RANK[a.type] && b.type === "decimal") return b.precision === undefined || (b.precision - (b.scale ?? 0)) >= 19
   if ((a.type === "string" || a.type === "text") && b.type === "text") return true
   return false
@@ -110,4 +113,38 @@ export function observedDrift(known: TableSchema, events: ChangeEvent[]): boolea
     }
   }
   return false
+}
+
+/**
+ * MongoDB sources have no DDL: a field "changes type" when documents start carrying a wider BSON type
+ * (Int32 → Long/Double). Returns the schema with such columns widened, or null when the values seen give no
+ * lossless widening (those rows stay in error records).
+ */
+export function widenFromDocuments(known: TableSchema, rows: Row[]): TableSchema | null {
+  let changed = false
+  const columns = known.columns.map((col) => {
+    const seen = new Set<string>()
+    for (const r of rows) {
+      const v = valueAt(r, col.name)
+      if (v !== undefined && v !== null) seen.add(bsonTypeName(v))
+    }
+    const before = col.sourceType.split("|").filter((x) => x && x !== "null")
+    if (![...seen].some((t) => !before.includes(t))) return col
+    const all = new Set([...before, ...seen])
+    const after: ColumnDef = { ...col, sourceType: [...all].join("|"), type: mergeTypes(all) }
+    if (after.type === col.type || !isWidening(col, after)) return col
+    changed = true
+    return after
+  })
+  return changed ? { ...known, columns } : null
+}
+
+function valueAt(row: Row, path: string): unknown {
+  if (Object.prototype.hasOwnProperty.call(row, path)) return row[path]
+  let cur: unknown = row
+  for (const part of path.split(".")) {
+    if (cur === null || typeof cur !== "object") return undefined
+    cur = (cur as Record<string, unknown>)[part]
+  }
+  return cur
 }

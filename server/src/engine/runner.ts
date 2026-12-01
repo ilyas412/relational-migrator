@@ -10,7 +10,7 @@ import { getConnection, getSchemaFor, mergeSchemaCache, toConfig } from "../conn
 import { getCheckpoint, getJobTables, jobSettings, type JobRow, type JobTableRow } from "../jobs/repo.js"
 import { JobMetrics, PgKeyMap, SourceClock, jobLog, saveErrorRecords, throttle, type PendingError } from "./support.js"
 import { writeWithIsolation } from "./writer.js"
-import { diffColumns, evolveMapping, isEmptyDiff, observedDrift, type SchemaDiff } from "./schema-evolution.js"
+import { diffColumns, evolveMapping, isEmptyDiff, observedDrift, widenFromDocuments, type SchemaDiff } from "./schema-evolution.js"
 
 export type RunOutcome =
   | { status: "completed" }
@@ -602,9 +602,13 @@ export class JobRunner {
       for (const key of new Set([...failed.keys()].map((idx) => items[idx].table.key))) {
         const t = this.compiled.byKey.get(key)
         const last = this.typeRecheckAt.get(key) ?? 0
-        if (!t || t.sourceType === "mongodb" || Date.now() - last < 30_000) continue
+        if (!t || Date.now() - last < 30_000) continue
         this.typeRecheckAt.set(key, Date.now())
-        if (await this.evolveTable(t)) changed = true
+        if (t.sourceType === "mongodb") {
+          const rows = [...failed.keys()].filter((idx) => items[idx].table.key === key).flatMap((idx) => (items[idx].event.after ? [items[idx].event.after!] : []))
+          const fresh = widenFromDocuments(t.source, rows)
+          if (fresh && (await this.evolveTable(t, fresh))) changed = true
+        } else if (await this.evolveTable(t)) changed = true
       }
       if (changed) return this.applyEvents(items.map((it) => ({ ...it, table: this.compiled.byKey.get(it.table.key) ?? it.table })), phase, useShadow)
     }
@@ -686,8 +690,8 @@ export class JobRunner {
     return items.map((it) => ({ ...it, table: this.compiled.byKey.get(it.table.key) ?? it.table }))
   }
 
-  private async evolveTable(t: CompiledTable): Promise<boolean> {
-    const [fresh] = await this.source.introspect({ tables: [t.key] })
+  private async evolveTable(t: CompiledTable, known?: TableSchema): Promise<boolean> {
+    const [fresh] = known ? [known] : await this.source.introspect({ tables: [t.key] })
     if (!fresh?.columns?.length) {
       await this.log("warn", `Perubahan skema di sumber pada ${t.key}, tetapi tabelnya tidak bisa dibaca lagi`)
       return false

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
+import { Double, Long } from "bson"
 import type { ColumnDef, TableSchema } from "../../src/core/canonical.js"
 import { toCanonicalDate, toCanonicalTimestamp } from "../../src/core/canonical.js"
 import { decodeStorable, encodeStorable, storableText } from "../../src/core/serde.js"
 import type { TableMapping } from "../../src/core/definition.js"
-import { diffColumns, evolveMapping, isWidening, observedDrift } from "../../src/engine/schema-evolution.js"
+import { diffColumns, evolveMapping, isWidening, observedDrift, widenFromDocuments } from "../../src/engine/schema-evolution.js"
 import { groupBulk } from "../../src/connectors/mongodb/connector.js"
 import { truncatedTable } from "../../src/connectors/mysql/cdc.js"
 import { canonicalMysqlValue, isZeroDate, mysqlColumnFromType } from "../../src/connectors/mysql/types.js"
@@ -66,6 +67,20 @@ describe("perubahan skema sumber", () => {
     expect(observedDrift(before, [{ op: "insert", tableKey: "db.t", after: { id: 1, name: "a", note: null } }])).toBe(true)
     // update tanpa semua kolom (binlog_row_image=MINIMAL / TOAST) bukan perubahan skema
     expect(observedDrift(before, [{ op: "update", tableKey: "db.t", after: { id: 1, qty: 3 } }])).toBe(false)
+  })
+})
+
+describe("perubahan tipe field MongoDB", () => {
+  const known = table([col("_id", "Int32"), col("qty", "Int32"), col("name", "string", { type: "text" })])
+  it("Int32 → Long/Double diperbesar; nilai yang tidak bisa diperbesar tanpa rugi dibiarkan", () => {
+    
+    const w = widenFromDocuments(known, [{ _id: 1, qty: Long.fromNumber(5_000_000_000), name: "a" }])
+    expect(w?.columns.find((c) => c.name === "qty")).toMatchObject({ type: "int64", sourceType: "Int32|Long" })
+    const d = widenFromDocuments(known, [{ _id: 1, qty: new Double(5e9), name: "a" }])
+    expect(d?.columns.find((c) => c.name === "qty")?.type).toBe("float64")
+    expect(widenFromDocuments(known, [{ _id: 1, qty: 3, name: "a" }])).toBeNull()
+    // teks di kolom angka → json: bukan pelebaran, tetap error record
+    expect(widenFromDocuments(known, [{ _id: 1, qty: "x", name: "a" }])).toBeNull()
   })
 })
 
