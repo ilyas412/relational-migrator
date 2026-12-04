@@ -1,6 +1,7 @@
 import { MongoClient, type AnyBulkWriteOperation, type ChangeStream, type Db, type Document } from "mongodb"
 import { EJSON, Timestamp } from "bson"
 import type { CanonicalType, Row, TableSchema } from "../../core/canonical.js"
+import { RowAccumulator } from "../batching.js"
 import type {
   CdcBacklog,
   CdcPosition,
@@ -286,17 +287,18 @@ export class MongoConnector implements SourceConnector, TargetConnector {
         const filter: Document = chunk.lastKey ? { _id: { $gt: chunk.lastKey[0] } } : {}
         const cursor = db.collection(table.name).find(filter).sort({ _id: 1 }).batchSize(batchSize)
         try {
-          let batch: Row[] = []
+          const acc = new RowAccumulator(batchSize)
           for await (const doc of cursor) {
             if (signal.aborted) throw new Error("dibatalkan")
-            batch.push(doc as Row)
-            if (batch.length >= batchSize) {
-              const last = batch[batch.length - 1]
-              await onBatch(batch, [last._id])
-              batch = []
+            if (acc.push(doc as Row)) {
+              const batch = acc.take()
+              await onBatch(batch, [batch[batch.length - 1]._id])
             }
           }
-          if (batch.length) await onBatch(batch, [batch[batch.length - 1]._id])
+          if (acc.rows.length) {
+            const batch = acc.take()
+            await onBatch(batch, [batch[batch.length - 1]._id])
+          }
         } finally {
           await cursor.close()
         }
@@ -621,15 +623,11 @@ export class MongoConnector implements SourceConnector, TargetConnector {
 
   async scanAll(plan: TargetTablePlan, batchSize: number, onBatch: (rows: Row[]) => Promise<void>): Promise<void> {
     const db = await this.db()
-    let batch: Row[] = []
+    const acc = new RowAccumulator(batchSize)
     for await (const doc of db.collection(plan.name).find({}).batchSize(batchSize)) {
-      batch.push(doc as Row)
-      if (batch.length >= batchSize) {
-        await onBatch(batch)
-        batch = []
-      }
+      if (acc.push(doc as Row)) await onBatch(acc.take())
     }
-    if (batch.length) await onBatch(batch)
+    if (acc.rows.length) await onBatch(acc.take())
   }
 
   async readTargetByKeys(plan: TargetTablePlan, keyColumns: string[], keys: Row[]): Promise<Row[]> {
