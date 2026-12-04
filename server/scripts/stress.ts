@@ -1402,6 +1402,7 @@ async function stageT3c() {
       // CDC: ubah sebagian baris besar/lebar
       const cFrom = Date.now()
       const nUpd = part === "big" ? Math.min(100, run.rows) : 5000
+      const cdcApplied0 = (await d.lag()).applied ?? 0
       if (d.src === "pg") await pgDo(d.srcDb, (c) => c.query(part === "big" ? `UPDATE st_big SET body = body || ' ubah', n = n + 1 WHERE id <= $1` : `UPDATE st_wide SET c1 = c1 + 1, c3 = 'ubah' WHERE id <= $1`, [nUpd]))
       else if (d.src === "my") await myDo(d.srcDb, (c) => c.query(part === "big" ? `UPDATE st_big SET body = CONCAT(body, ' ubah'), n = n + 1 WHERE id <= ?` : `UPDATE st_wide SET c1 = c1 + 1, c3 = 'ubah' WHERE id <= ?`, [nUpd]))
       else {
@@ -1410,7 +1411,7 @@ async function stageT3c() {
         else await coll.updateMany({ _id: { $lte: nUpd } } as any, { $inc: { c1: 1 }, $set: { c3: "ubah" } })
       }
       run.cdcUpdated = nUpd
-      run.cdcCatchUpS = await d.waitCaughtUp(3600_000)
+      run.cdcCatchUpS = await d.waitCaughtUp(3600_000, cdcApplied0 + nUpd)
       run.cdcRes = summarizeSamples(cFrom, Date.now(), dirName)
       say(`${dirName} ${part}: CDC ${nUpd} update diterapkan, lag ~0 setelah ${run.cdcCatchUpS} dtk, RSS puncak ${run.cdcRes.rssMB.max} MB`)
       run.validation = await d.validateFull()

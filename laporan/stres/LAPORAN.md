@@ -121,6 +121,20 @@ Disk yang terpakai selama jeda sekitar 0,1 GB, jadi penumpukan log tidak menggan
 
 Setelah job baris besar selesai dan dihapus, RSS `rm-api` tetap 2,2 GB. Memori tidak dilepas (B6).
 
+**Uji ulang baris besar dengan perbaikan B1** (cabang `perbaikan/batas-byte-batch`, commit `5e9e306`, di-deploy ke `rm-api`; 4 Desember pukul 10:55–13:51):
+
+| Arah | Sebelum perbaikan | Setelah perbaikan | Snapshot | Validasi |
+|---|---|---|---|---|
+| PG→PG (2.000 × 1 MB) | RSS 3,7 GB lalu crash OOM | **RSS puncak 432 MB** | 235 dtk (8 baris/dtk) | 0 beda |
+| PG→MySQL (2.000 × 1 MB) | gagal `EPIPE`, 0 baris | **RSS puncak 579 MB** | 2.416 dtk (1 baris/dtk, lihat catatan) | 0 beda |
+| MySQL→PG (2.000 × 1 MB) | dihentikan penjaga sumber daya | **RSS puncak 525 MB** | 94 dtk (21 baris/dtk) | 0 beda |
+| PG→Mongo (200 × 1 MB) | lolos, RSS 563 MB | RSS puncak 381 MB | 23 dtk | 0 beda |
+| Mongo→PG (200 × 1 MB) | lolos, RSS 729 MB | RSS puncak 362 MB | 5,4 dtk | 0 beda |
+
+- Tidak ada crash maupun restart `rm-api`, tidak ada error records, dan penjaga sumber daya tidak aktif. Setelah semua uji, RSS `rm-api` tanpa job adalah 302 MB, bukan 2,2 GB seperti sebelumnya.
+- Catatan PG→MySQL: tulisnya sekitar 0,85 MB/dtk. Mengisi 2 GB yang sama ke MySQL dengan skrip uji juga makan 2.425 dtk, jadi batasnya kecepatan tulis disk MySQL di VM ini, bukan migrator.
+- Run pertama PG→PG dan PG→MySQL gagal validasi dengan selisih tepat 100 baris, yaitu nilai berbeda pada 100 baris yang di-update lewat CDC dalam satu transaksi sekitar 100 MB. Penyebabnya validasi yang berjalan 4 dtk setelah lag terbaca 0 (B2), padahal transaksi itu butuh 122 dtk (PG→PG) dan 193 dtk (PG→MySQL) untuk diterapkan. Setelah skrip menunggu penghitung `applied`, kedua arah lolos. Hasilnya ada di `t3c-fix-pg.json` (run pertama) dan `t3c-fix-pg2.json`; arah Mongo dan MySQL di `t3c-fix-mongo.json` dan `t3c-fix-my.json`.
+
 ### T4. Banyak job paralel (100 rb baris per job, arah campuran PG/MySQL)
 
 **Run 1, tingkat 4 → 8 → 16:**
@@ -215,12 +229,16 @@ Deadlock (71 di PG→PG dan 42 di PG→MySQL) terjadi di penulis uji pada sumber
 
 Urutan menurut dampak.
 
-**B1. `rm-api` crash karena kehabisan heap pada baris besar (kritis).**
+**B1. `rm-api` crash karena kehabisan heap pada baris besar (kritis) — diperbaiki di `perbaikan/batas-byte-batch`.**
 - Bukti: `t3c.json` → `journalOnRestart`, berisi `FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory` lalu `code=dumped, status=6/ABRT`. Crash terjadi saat validasi `full` PG→PG pada tabel 2.000 × 1 MB. Snapshot tabel yang sama sudah membuat RSS mencapai 3,7 GB.
 - Dampak: satu job dengan baris besar mematikan seluruh aplikasi, termasuk semua job lain.
 - Dugaan sebab: `batchSize` hanya dibatasi dalam jumlah baris (bawaan 1.000, `server/src/core/definition.ts:137`). Validasi (`server/src/validation/validator.ts`, `scanAll` dengan `batchSize`) dan snapshot menampung 1.000 baris × 1 MB sekaligus, sekitar 1 GB per sisi.
 - Cara mengulang: `npx tsx scripts/stress.ts t3c --part=big --dirs=pg-pg`.
 - Saran: batasi batch juga dalam byte (misalnya ≤ 16–32 MB), atau kecilkan batch otomatis bila ukuran baris rata-rata besar. Sementara itu, set `batchSize` kecil (sekitar 20) di pipeline yang memuat kolom besar, dan pertimbangkan `--max-old-space-size` sesuai RAM.
+- **Perbaikan** (commit `5e9e306`): modul baru `server/src/connectors/batching.ts`. Pembaca snapshot dan validasi PostgreSQL, MySQL, dan MongoDB, `scanAll`, buffer stream MySQL, dan buffer CDC kini juga dibatasi dalam byte (bawaan 16 MiB, bisa diubah lewat `RM_BATCH_MAX_BYTES`). Pembaca mulai dengan 16 baris untuk mengukur ukuran baris, lalu menyesuaikan jumlah baris per pengambilan. Untuk baris kecil, batch tetap `batchSize`.
+- Tes: `test/unit/batching.test.ts` (11 tes) dan `test/integration/large-rows.test.ts` (pembaca PG dan MySQL sungguhan, 60 × 512 KB, anggaran 4 MiB). Dengan kode lama keenam tes integrasi gagal, dengan perbaikan semuanya lolos. Typecheck, 81 tes unit, dan 19 tes integrasi (termasuk e2e) lolos.
+- Hasil uji ulang: lihat T3c di atas. RSS puncak turun dari 3,7 GB (crash) ke 362–579 MB di kelima arah, dan semuanya 0 beda.
+- Belum tercakup: pembaca CDC masih menampung satu transaksi sumber utuh di memori, sehingga satu transaksi 1 juta baris tetap menaikkan RSS ke sekitar 1,7 GB (T3a). Memecahnya mengubah cara transaksi diterapkan, jadi perlu perbaikan terpisah.
 
 **B2. Lag 0 dan status `idle` yang menyesatkan, terutama pada sumber PostgreSQL (tinggi).**
 - Bukti 1: T3a. Setelah commit transaksi 1 juta baris, job melaporkan `lagMs=0`, `cdcState=idle`, `read=0` selama sekitar 31 dtk, lalu baru mulai membaca.
@@ -231,11 +249,12 @@ Urutan menurut dampak.
 - Saran: hitung lag juga dari selisih LSN slot (byte tertahan), dan tampilkan status "menunggu decode" bila WAL tertahan bertambah sementara tidak ada peristiwa yang masuk.
 - Cara mengulang: `t3a --dirs=pg-pg`, lalu lihat sampel di 10–40 dtk setelah commit.
 
-**B3. Baris besar ke MySQL gagal total dengan `write EPIPE` (tinggi).**
+**B3. Baris besar ke MySQL gagal total dengan `write EPIPE` (tinggi) — teratasi oleh perbaikan B1 untuk `max_allowed_packet` 64 MB.**
 - Bukti: `t3c.json`, run pg-my. Lima kali percobaan ulang semuanya `write EPIPE`, lalu job gagal tanpa menulis satu baris pun.
 - Dugaan sebab: satu `INSERT` multi-baris berisi sekitar 1.000 × 1 MB melebihi `max_allowed_packet` (64 MB), sehingga MySQL memutus koneksi. Akarnya sama dengan B1.
 - Masalah tambahan: pesan "gangguan sementara" dan percobaan ulang menyesatkan, karena error ini pasti terulang.
 - Saran: batasi ukuran batch dalam byte terhadap `max_allowed_packet`, dan golongkan error ini sebagai permanen dengan pesan yang jelas.
+- Status: dengan batch sekitar 16 MiB, PG→MySQL 2.000 × 1 MB lolos dengan 0 beda di server ini. Penulis MySQL masih memecah statement hanya per jumlah baris, jadi server dengan `max_allowed_packet` lebih kecil dari ukuran batch (misalnya 4 MB) masih bisa kena. Pemecahan per byte terhadap `max_allowed_packet` dan penggolongan error sebagai permanen tetap disarankan.
 
 **B4. Batalkan tidak selesai dalam 180 dtk saat mesin sibuk (sedang).**
 - Bukti: catatan teardown di T3c (my-pg), T4 (semua job), dan T6 (satu job), berisi "tidak berhenti dalam 180 dtk setelah Batalkan" lalu `409 Batalkan job dulu sebelum menghapus`. Setelah load turun, job memang berhenti dan cleanup berhasil (`cleanup.json`).
@@ -282,16 +301,16 @@ Urutan menurut dampak.
 
 **Hal yang bukan bug, dicatat agar tidak diulang:** deadlock di T8 berasal dari penulis uji. Load tinggi di T6 sebagian besar disebabkan pembangkit beban di mesin yang sama.
 
-**Perubahan pada skrip uji** (kekeliruan uji, bukan bug aplikasi): `waitCaughtUp` kini bisa menunggu penghitung `applied` mencapai nilai minimum (dipakai di T3a dan T5); cleanup tidak lagi gagal total bila Mongo tidak terjangkau; ada opsi `--no-mongo`; dan tabel lebar bersumber MySQL memakai `varchar(20)`, karena 50 × `varchar(50)` tidak bisa dibuat di InnoDB.
+**Perubahan pada skrip uji** (kekeliruan uji, bukan bug aplikasi): `waitCaughtUp` kini bisa menunggu penghitung `applied` mencapai nilai minimum (dipakai di T3a, T3c, dan T5); cleanup tidak lagi gagal total bila Mongo tidak terjangkau; ada opsi `--no-mongo`; dan tabel lebar bersumber MySQL memakai `varchar(20)`, karena 50 × `varchar(50)` tidak bisa dibuat di InnoDB.
 
-**Cabang perbaikan:** tidak ada yang dibuat. B1, B3, dan B5 perbaikannya jelas, tetapi tidak kecil, karena menyentuh batching penulis/validator dan pemetaan tipe. Lebih baik dikerjakan terpisah beserta tesnya.
+**Cabang perbaikan:** `perbaikan/batas-byte-batch` (commit `5e9e306`) memperbaiki B1 dan, untuk `max_allowed_packet` 64 MB, juga B3. Cabang ini belum digabung ke `main`. B5 belum diperbaiki.
 
 ## 5. Tidak teruji dan alasannya
 
 - **Arah Mongo di atas 500/dtk (T2), dan T4/T6 untuk Mongo:** dibatasi oleh batas dokumen dan beban cluster bersama. MySQL→Mongo, Mongo→MySQL, dan Mongo→Mongo hanya diuji di T1.
 - **T8 PG→Mongo validasi akhir:** backlog tidak terkejar dalam batas waktu 30 menit (B10).
 - **T1 5 juta baris untuk MySQL→MySQL:** tidak dijalankan karena waktu (pengisian MySQL lambat).
-- **T3c baris besar PG/MySQL:** tidak ada arah yang selesai. Penyebabnya OOM di PG→PG, EPIPE di PG→MySQL, dan penjaga sumber daya di MySQL→PG. Arah Mongo (200 baris) lolos.
+- **T3c baris besar PG/MySQL pada kode `main`:** tidak ada arah yang selesai (OOM, EPIPE, penjaga sumber daya). Dengan perbaikan B1, kelima arah lolos.
 - **T4 tingkat 8/16, fase tulis serentak dan validasi:** penjaga sumber daya aktif (load 8–10 di 2 core). Fase tulis dan validasi hanya dibuktikan untuk 4 job.
 - **T5 job dengan 2.000 tabel:** terhenti oleh B8 sebelum job dibuat.
 - **T6 validasi akhir:** penjaga sumber daya aktif di akhir tahap. Pengukuran API tetap lengkap.
