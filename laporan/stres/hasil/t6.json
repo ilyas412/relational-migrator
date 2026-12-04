@@ -1,0 +1,4927 @@
+{
+ "stage": "t6",
+ "label": null,
+ "startedAt": "2026-12-03T18:13:07.874Z",
+ "args": [
+  "--no-mongo"
+ ],
+ "preflight": {
+  "diskFreePct": 83.10203024479455,
+  "diskFreeGB": 100.774273024,
+  "swapUsedPct": 11.732762928798108,
+  "memAvailMB": 6193.35546875,
+  "load1": 4.15,
+  "guard": null
+ },
+ "run": {
+  "dir": "pg-pg",
+  "rate": 1000,
+  "concurrency": 50,
+  "baseline": {
+   "writeRate": 1000,
+   "n": 36,
+   "rssMB": {
+    "start": 223,
+    "max": 223,
+    "end": 223
+   },
+   "cpuPct": {
+    "avg": 5,
+    "max": 6
+   },
+   "lagMs": {
+    "max": 697,
+    "end": 499
+   },
+   "pgConnsMax": 9,
+   "myConnsMax": 2,
+   "mgConnsMax": 0,
+   "walRetainedMBMax": 13,
+   "binlogMB": {
+    "start": 4645.2,
+    "end": 4645.2
+   },
+   "diskFreeGBMin": 100.6,
+   "load1Max": 2.41
+  },
+  "baselineApplied": 998,
+  "api": {
+   "seconds": 180.1,
+   "requests": 60713,
+   "rps": 337,
+   "errors": {},
+   "errSamples": [],
+   "overall": {
+    "p50": 124,
+    "p95": 310,
+    "p99": 367,
+    "max": 529
+   },
+   "perEndpoint": {
+    "/api/jobs/:id/logs": {
+     "n": 8673,
+     "p50": 80,
+     "p95": 124,
+     "p99": 161
+    },
+    "/api/jobs/:id/throughput": {
+     "n": 8673,
+     "p50": 81,
+     "p95": 125,
+     "p99": 161
+    },
+    "/api/connections": {
+     "n": 8673,
+     "p50": 84,
+     "p95": 130,
+     "p99": 167
+    },
+    "/api/jobs/:id/errors": {
+     "n": 8673,
+     "p50": 120,
+     "p95": 176,
+     "p99": 217
+    },
+    "/api/jobs": {
+     "n": 8674,
+     "p50": 176,
+     "p95": 244,
+     "p99": 283
+    },
+    "/api/jobs/:id": {
+     "n": 8674,
+     "p50": 292,
+     "p95": 375,
+     "p99": 421
+    },
+    "/api/dashboard": {
+     "n": 8673,
+     "p50": 167,
+     "p95": 234,
+     "p99": 278
+    }
+   }
+  },
+  "underLoad": {
+   "writeRate": 1000,
+   "n": 36,
+   "rssMB": {
+    "start": 223,
+    "max": 226,
+    "end": 226
+   },
+   "cpuPct": {
+    "avg": 55,
+    "max": 59
+   },
+   "lagMs": {
+    "max": 1135,
+    "end": 941
+   },
+   "pgConnsMax": 26,
+   "myConnsMax": 2,
+   "mgConnsMax": 0,
+   "walRetainedMBMax": 68.4,
+   "binlogMB": {
+    "start": 4645.2,
+    "end": 4645.2
+   },
+   "diskFreeGBMin": 100.6,
+   "load1Max": 21.22
+  },
+  "underLoadApplied": 998,
+  "error": "penjaga sumber daya: load 20.7 > 6 selama > 2 menit",
+  "notes": [
+   "job pg-pg tidak berhenti dalam 180 dtk setelah Batalkan",
+   "hapus job pg-pg: DELETE /api/jobs/8405c5bb-6e50-4a51-907a-5fa656f03d15 → 409: {\"error\":\"Batalkan job dulu sebelum menghapus\"}",
+   "hapus pipeline: DELETE /api/pipelines/5d7a6189-8426-4337-a9ff-b87a0e7ba294 → 409: {\"error\":\"Pipeline masih dipakai job: st t6 pg-pg. Hapus job tersebut dulu.\"}",
+   "hapus koneksi: DELETE /api/connections/4097d123-abe4-4c5d-b925-d2fb77f3cb1b → 409: {\"error\":\"Koneksi masih dipakai oleh: st t6 pg-pg. Hapus pipeline/job tersebut dulu.\"}",
+   "hapus koneksi: DELETE /api/connections/9c6b4313-268d-4d03-98f1-4e720d2498d3 → 409: {\"error\":\"Koneksi masih dipakai oleh: st t6 pg-pg. Hapus pipeline/job tersebut dulu.\"}",
+   "sisa slot pg-pg: rm_slot_675_8405c5bb6e50"
+  ]
+ },
+ "finishedAt": "2026-12-03T18:19:53.281Z",
+ "durationS": 405.4,
+ "guard": "load 20.7 > 6 selama > 2 menit",
+ "apiPidChanges": [],
+ "samples": [
+  {
+   "t": 1796321588057,
+   "el": 0.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 220,
+    "cpuPct": 0
+   },
+   "load1": 4.15,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6182,
+   "diskFreePct": 83.1,
+   "diskFreeGB": 100.8,
+   "pgConns": {
+    "postgres": 2,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [],
+   "binlogMB": 4645.2,
+   "jobs": [],
+   "writers": []
+  },
+  {
+   "t": 1796321593081,
+   "el": 5.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 220,
+    "cpuPct": 5
+   },
+   "load1": 3.82,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6152,
+   "diskFreePct": 83.1,
+   "diskFreeGB": 100.7,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 7,
+    "st_t6_pg_pg_tgt": 4,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_tmp_09f96002cdec",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 1.3
+    },
+    {
+     "slot": "rm_tmp_b683e460f6db",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 1.3
+    },
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": false,
+     "retainedMB": 1.3
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "starting",
+     "lagMs": null,
+     "cdcState": "connecting",
+     "rows": 5000,
+     "rowsPerSec": null,
+     "applied": 0,
+     "appliedPerSec": null,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": []
+  },
+  {
+   "t": 1796321598082,
+   "el": 10.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 89
+   },
+   "load1": 3.83,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6158,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.7,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 7,
+    "st_t6_pg_pg_tgt": 4,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_tmp_09f96002cdec",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 48.3
+    },
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": false,
+     "retainedMB": 48.3
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "snapshot",
+     "lagMs": null,
+     "cdcState": "connecting",
+     "rows": 204000,
+     "rowsPerSec": 39792,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": []
+  },
+  {
+   "t": 1796321603082,
+   "el": 15.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 3
+   },
+   "load1": 3.68,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6158,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.7,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 4,
+    "st_t6_pg_pg_tgt": 4,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 50.1
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 766,
+     "cdcState": "streaming",
+     "rows": 207206,
+     "rowsPerSec": 641,
+     "applied": 2206,
+     "appliedPerSec": 441,
+     "read": 2442,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 3361,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321608082,
+   "el": 20.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 3.55,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6154,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.7,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 4,
+    "st_t6_pg_pg_tgt": 4,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 2.3
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 532,
+     "cdcState": "streaming",
+     "rows": 211424,
+     "rowsPerSec": 844,
+     "applied": 6424,
+     "appliedPerSec": 844,
+     "read": 6424,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 8362,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321613082,
+   "el": 25.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 5
+   },
+   "load1": 3.27,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6167,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 4,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 4.6
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 536,
+     "cdcState": "streaming",
+     "rows": 217390,
+     "rowsPerSec": 1193,
+     "applied": 12390,
+     "appliedPerSec": 1193,
+     "read": 12390,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 13327,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321618081,
+   "el": 30.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 3,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6182,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 6.6
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 574,
+     "cdcState": "streaming",
+     "rows": 221347,
+     "rowsPerSec": 792,
+     "applied": 16347,
+     "appliedPerSec": 792,
+     "read": 16347,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 18349,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321623081,
+   "el": 35.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 2.76,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6179,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 2
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 643,
+     "cdcState": "streaming",
+     "rows": 227282,
+     "rowsPerSec": 1187,
+     "applied": 22282,
+     "appliedPerSec": 1187,
+     "read": 22502,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 23329,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321628082,
+   "el": 40.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 2.62,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6181,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 4
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 544,
+     "cdcState": "streaming",
+     "rows": 231393,
+     "rowsPerSec": 822,
+     "applied": 26393,
+     "appliedPerSec": 822,
+     "read": 26393,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 28359,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321633083,
+   "el": 45.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 2.41,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6181,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 6
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 642,
+     "cdcState": "streaming",
+     "rows": 237295,
+     "rowsPerSec": 1180,
+     "applied": 32295,
+     "appliedPerSec": 1180,
+     "read": 32513,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 33330,
+     "errors": 0
+    }
+   ],
+   "note": "dasar (tanpa beban API)"
+  },
+  {
+   "t": 1796321638084,
+   "el": 50.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 2.22,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6180,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 2.1
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 644,
+     "cdcState": "streaming",
+     "rows": 241292,
+     "rowsPerSec": 799,
+     "applied": 36292,
+     "appliedPerSec": 799,
+     "read": 36510,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 38360,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321643083,
+   "el": 55.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 2.04,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6180,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 4.2
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 532,
+     "cdcState": "streaming",
+     "rows": 247407,
+     "rowsPerSec": 1223,
+     "applied": 42407,
+     "appliedPerSec": 1223,
+     "read": 42407,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 43334,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321648084,
+   "el": 60.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 1.88,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6179,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 6.2
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 600,
+     "cdcState": "streaming",
+     "rows": 251390,
+     "rowsPerSec": 796,
+     "applied": 46390,
+     "appliedPerSec": 796,
+     "read": 46558,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 48368,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321653083,
+   "el": 65.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 1.73,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6175,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 2
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 683,
+     "cdcState": "streaming",
+     "rows": 257475,
+     "rowsPerSec": 1217,
+     "applied": 52475,
+     "appliedPerSec": 1217,
+     "read": 52475,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 53346,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321658083,
+   "el": 70.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 1.59,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6178,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 4
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 550,
+     "cdcState": "streaming",
+     "rows": 261392,
+     "rowsPerSec": 783,
+     "applied": 56392,
+     "appliedPerSec": 783,
+     "read": 56392,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 58357,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321663083,
+   "el": 75.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 1.54,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6176,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 6
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 639,
+     "cdcState": "streaming",
+     "rows": 267306,
+     "rowsPerSec": 1183,
+     "applied": 62306,
+     "appliedPerSec": 1183,
+     "read": 62523,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 63348,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321668084,
+   "el": 80.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 1.82,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6174,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 1.9
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 687,
+     "cdcState": "streaming",
+     "rows": 271477,
+     "rowsPerSec": 834,
+     "applied": 66477,
+     "appliedPerSec": 834,
+     "read": 66477,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 68323,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321673083,
+   "el": 85.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 1.83,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6178,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 4
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 598,
+     "cdcState": "streaming",
+     "rows": 277351,
+     "rowsPerSec": 1175,
+     "applied": 72351,
+     "appliedPerSec": 1175,
+     "read": 72569,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 73332,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321678085,
+   "el": 90.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 1.68,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6178,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 6
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 675,
+     "cdcState": "streaming",
+     "rows": 281493,
+     "rowsPerSec": 828,
+     "applied": 76493,
+     "appliedPerSec": 828,
+     "read": 76493,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 78354,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321683085,
+   "el": 95.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 1.63,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6180,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 2
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 625,
+     "cdcState": "streaming",
+     "rows": 287332,
+     "rowsPerSec": 1168,
+     "applied": 82332,
+     "appliedPerSec": 1168,
+     "read": 82549,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 83320,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321688086,
+   "el": 100.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 1.5,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6178,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 4
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 664,
+     "cdcState": "streaming",
+     "rows": 291508,
+     "rowsPerSec": 835,
+     "applied": 86508,
+     "appliedPerSec": 835,
+     "read": 86508,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 88325,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321693085,
+   "el": 105.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 1.38,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6177,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 6
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 543,
+     "cdcState": "streaming",
+     "rows": 297413,
+     "rowsPerSec": 1181,
+     "applied": 92413,
+     "appliedPerSec": 1181,
+     "read": 92413,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 93345,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321698085,
+   "el": 110.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 1.27,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6181,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 2
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 623,
+     "cdcState": "streaming",
+     "rows": 301340,
+     "rowsPerSec": 785,
+     "applied": 96340,
+     "appliedPerSec": 785,
+     "read": 96557,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 98353,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321703085,
+   "el": 115.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 1.25,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6180,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 4.1
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 697,
+     "cdcState": "streaming",
+     "rows": 307485,
+     "rowsPerSec": 1229,
+     "applied": 102485,
+     "appliedPerSec": 1229,
+     "read": 102485,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 103357,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321708085,
+   "el": 120.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 1.55,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6178,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 6.1
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 561,
+     "cdcState": "streaming",
+     "rows": 311402,
+     "rowsPerSec": 783,
+     "applied": 106402,
+     "appliedPerSec": 783,
+     "read": 106402,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 108325,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321713086,
+   "el": 125.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 1.42,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6168,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 2.3
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 631,
+     "cdcState": "streaming",
+     "rows": 317332,
+     "rowsPerSec": 1186,
+     "applied": 112332,
+     "appliedPerSec": 1186,
+     "read": 112551,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 113370,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321718087,
+   "el": 130.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 1.39,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6167,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 4.5
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 695,
+     "cdcState": "streaming",
+     "rows": 320835,
+     "rowsPerSec": 700,
+     "applied": 115835,
+     "appliedPerSec": 700,
+     "read": 116488,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 118353,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321723086,
+   "el": 135.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 1.28,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6169,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 6.4
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 540,
+     "cdcState": "streaming",
+     "rows": 327434,
+     "rowsPerSec": 1320,
+     "applied": 122434,
+     "appliedPerSec": 1320,
+     "read": 122434,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 123367,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321728086,
+   "el": 140.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 1.18,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6169,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 8.6
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 619,
+     "cdcState": "streaming",
+     "rows": 330921,
+     "rowsPerSec": 697,
+     "applied": 125921,
+     "appliedPerSec": 697,
+     "read": 126571,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 128363,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321733086,
+   "el": 145.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 1.08,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6173,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 11
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 522,
+     "cdcState": "streaming",
+     "rows": 337022,
+     "rowsPerSec": 1220,
+     "applied": 132022,
+     "appliedPerSec": 1220,
+     "read": 132456,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 133327,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321738087,
+   "el": 150.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 0.99,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6173,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 13
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 598,
+     "cdcState": "streaming",
+     "rows": 340948,
+     "rowsPerSec": 785,
+     "applied": 135948,
+     "appliedPerSec": 785,
+     "read": 136384,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 138338,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321743086,
+   "el": 155.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 0.99,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6095,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 8.5
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 512,
+     "cdcState": "streaming",
+     "rows": 347036,
+     "rowsPerSec": 1218,
+     "applied": 142036,
+     "appliedPerSec": 1218,
+     "read": 142474,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 143348,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321748087,
+   "el": 160.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 1,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6135,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 10.5
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 585,
+     "cdcState": "streaming",
+     "rows": 350960,
+     "rowsPerSec": 785,
+     "applied": 145960,
+     "appliedPerSec": 785,
+     "read": 146407,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 148367,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321753086,
+   "el": 165.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 0.91,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6154,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 12.5
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 664,
+     "cdcState": "streaming",
+     "rows": 356887,
+     "rowsPerSec": 1186,
+     "applied": 151887,
+     "appliedPerSec": 1186,
+     "read": 152542,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 153356,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321758087,
+   "el": 170.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 0.84,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6165,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 1.9
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 528,
+     "cdcState": "streaming",
+     "rows": 361024,
+     "rowsPerSec": 827,
+     "applied": 156024,
+     "appliedPerSec": 827,
+     "read": 156461,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 158362,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321763087,
+   "el": 175.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 0.77,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6169,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 3.9
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 665,
+     "cdcState": "streaming",
+     "rows": 366890,
+     "rowsPerSec": 1173,
+     "applied": 161890,
+     "appliedPerSec": 1173,
+     "read": 162557,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 163326,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321768086,
+   "el": 180.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 0.87,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6173,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 5.7
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 480,
+     "cdcState": "streaming",
+     "rows": 371076,
+     "rowsPerSec": 837,
+     "applied": 166076,
+     "appliedPerSec": 837,
+     "read": 166518,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 168327,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321773087,
+   "el": 185.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 0.8,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6165,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 1.8
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 566,
+     "cdcState": "streaming",
+     "rows": 376995,
+     "rowsPerSec": 1184,
+     "applied": 171995,
+     "appliedPerSec": 1184,
+     "read": 172433,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 173357,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321778086,
+   "el": 190.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 5
+   },
+   "load1": 0.74,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6175,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 3.9
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 654,
+     "cdcState": "streaming",
+     "rows": 380908,
+     "rowsPerSec": 783,
+     "applied": 175908,
+     "appliedPerSec": 783,
+     "read": 176565,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 178357,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321783086,
+   "el": 195.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 0.68,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6178,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 5.9
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 557,
+     "cdcState": "streaming",
+     "rows": 387006,
+     "rowsPerSec": 1220,
+     "applied": 182006,
+     "appliedPerSec": 1220,
+     "read": 182440,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 183362,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321788087,
+   "el": 200.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 0.62,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6170,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 1.8
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 634,
+     "cdcState": "streaming",
+     "rows": 390930,
+     "rowsPerSec": 785,
+     "applied": 185930,
+     "appliedPerSec": 785,
+     "read": 186580,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 188343,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321793086,
+   "el": 205.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 0.57,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6168,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 3.8
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 513,
+     "cdcState": "streaming",
+     "rows": 397051,
+     "rowsPerSec": 1224,
+     "applied": 192051,
+     "appliedPerSec": 1224,
+     "read": 192485,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 193352,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321798086,
+   "el": 210.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 6
+   },
+   "load1": 0.53,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6170,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 5.8
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 576,
+     "cdcState": "streaming",
+     "rows": 400988,
+     "rowsPerSec": 787,
+     "applied": 195988,
+     "appliedPerSec": 787,
+     "read": 196423,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 198334,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321803086,
+   "el": 215.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 4
+   },
+   "load1": 0.48,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6172,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 1.8
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 620,
+     "cdcState": "streaming",
+     "rows": 406944,
+     "rowsPerSec": 1191,
+     "applied": 201944,
+     "appliedPerSec": 1191,
+     "read": 202594,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 203355,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321808087,
+   "el": 220.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 5
+   },
+   "load1": 0.45,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6172,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 3.8
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 499,
+     "cdcState": "streaming",
+     "rows": 411068,
+     "rowsPerSec": 825,
+     "applied": 206068,
+     "appliedPerSec": 825,
+     "read": 206504,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 208357,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321813086,
+   "el": 225.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 223,
+    "cpuPct": 41
+   },
+   "load1": 2.01,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6108,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 5.9
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 1117,
+     "cdcState": "streaming",
+     "rows": 417079,
+     "rowsPerSec": 1202,
+     "applied": 212079,
+     "appliedPerSec": 1202,
+     "read": 212511,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 213255,
+     "errors": 0
+    }
+   ],
+   "note": "beban API 50 paralel"
+  },
+  {
+   "t": 1796321818086,
+   "el": 230.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 224,
+    "cpuPct": 59
+   },
+   "load1": 2.25,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6102,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 8
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 543,
+     "cdcState": "streaming",
+     "rows": 421055,
+     "rowsPerSec": 795,
+     "applied": 216055,
+     "appliedPerSec": 795,
+     "read": 216506,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 218339,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321823086,
+   "el": 235.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 224,
+    "cpuPct": 55
+   },
+   "load1": 4.47,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6075,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 10
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 542,
+     "cdcState": "streaming",
+     "rows": 427072,
+     "rowsPerSec": 1203,
+     "applied": 222072,
+     "appliedPerSec": 1203,
+     "read": 222476,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 223369,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321828086,
+   "el": 240.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 224,
+    "cpuPct": 58
+   },
+   "load1": 6.04,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6043,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 12.1
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 601,
+     "cdcState": "streaming",
+     "rows": 431003,
+     "rowsPerSec": 786,
+     "applied": 226003,
+     "appliedPerSec": 786,
+     "read": 226588,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 228340,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321833087,
+   "el": 245.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 57
+   },
+   "load1": 7.48,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6040,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 8.3
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 559,
+     "cdcState": "streaming",
+     "rows": 437048,
+     "rowsPerSec": 1209,
+     "applied": 232048,
+     "appliedPerSec": 1209,
+     "read": 232443,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 233351,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321838087,
+   "el": 250.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 55
+   },
+   "load1": 7.44,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6033,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 10.9
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 666,
+     "cdcState": "streaming",
+     "rows": 440924,
+     "rowsPerSec": 775,
+     "applied": 235924,
+     "appliedPerSec": 775,
+     "read": 236568,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 238350,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321843087,
+   "el": 255.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 55
+   },
+   "load1": 8.44,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6025,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 12.9
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 1087,
+     "cdcState": "streaming",
+     "rows": 447117,
+     "rowsPerSec": 1239,
+     "applied": 241515,
+     "appliedPerSec": 1118,
+     "read": 242546,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 243365,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321848086,
+   "el": 260.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 55
+   },
+   "load1": 9.37,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6001,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 8.7
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 1111,
+     "cdcState": "streaming",
+     "rows": 451131,
+     "rowsPerSec": 803,
+     "applied": 245480,
+     "appliedPerSec": 793,
+     "read": 246442,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 248338,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321853087,
+   "el": 265.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 55
+   },
+   "load1": 10.38,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5998,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 11.4
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 481,
+     "cdcState": "streaming",
+     "rows": 457113,
+     "rowsPerSec": 1196,
+     "applied": 252113,
+     "appliedPerSec": 1326,
+     "read": 252526,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 253350,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321858086,
+   "el": 270.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 56
+   },
+   "load1": 11.47,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6008,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 13.5
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 499,
+     "cdcState": "streaming",
+     "rows": 461098,
+     "rowsPerSec": 797,
+     "applied": 256098,
+     "appliedPerSec": 797,
+     "read": 256538,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 258355,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321863086,
+   "el": 275.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 54
+   },
+   "load1": 12.64,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 6002,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 1.9
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 547,
+     "cdcState": "streaming",
+     "rows": 467043,
+     "rowsPerSec": 1189,
+     "applied": 262043,
+     "appliedPerSec": 1189,
+     "read": 262472,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 263349,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321868087,
+   "el": 280.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 56
+   },
+   "load1": 13.31,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5995,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 3.9
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 623,
+     "cdcState": "streaming",
+     "rows": 471046,
+     "rowsPerSec": 800,
+     "applied": 266046,
+     "appliedPerSec": 800,
+     "read": 266462,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 268344,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321873087,
+   "el": 285.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 57
+   },
+   "load1": 14,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5981,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 6
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 529,
+     "cdcState": "streaming",
+     "rows": 477138,
+     "rowsPerSec": 1218,
+     "applied": 272138,
+     "appliedPerSec": 1218,
+     "read": 272564,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 273354,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321878087,
+   "el": 290.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 56
+   },
+   "load1": 14.64,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5979,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 32.4
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 515,
+     "cdcState": "streaming",
+     "rows": 481144,
+     "rowsPerSec": 801,
+     "applied": 276144,
+     "appliedPerSec": 801,
+     "read": 276459,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 278344,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321883086,
+   "el": 295.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 53
+   },
+   "load1": 15.55,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5984,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 50
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 519,
+     "cdcState": "streaming",
+     "rows": 487151,
+     "rowsPerSec": 1202,
+     "applied": 282151,
+     "appliedPerSec": 1202,
+     "read": 282578,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 283326,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321888086,
+   "el": 300.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 56
+   },
+   "load1": 16.07,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5980,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 60.1
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 573,
+     "cdcState": "streaming",
+     "rows": 491188,
+     "rowsPerSec": 807,
+     "applied": 285534,
+     "appliedPerSec": 677,
+     "read": 286597,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 288342,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321893086,
+   "el": 305.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 55
+   },
+   "load1": 16.54,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5977,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 59.1
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 1038,
+     "cdcState": "streaming",
+     "rows": 497240,
+     "rowsPerSec": 1210,
+     "applied": 291619,
+     "appliedPerSec": 1217,
+     "read": 292457,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 293304,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321898087,
+   "el": 310.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 53
+   },
+   "load1": 17.14,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5968,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 64.7
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 1065,
+     "cdcState": "streaming",
+     "rows": 501222,
+     "rowsPerSec": 796,
+     "applied": 295612,
+     "appliedPerSec": 798,
+     "read": 296595,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 298337,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321903087,
+   "el": 315.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 55
+   },
+   "load1": 17.53,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5969,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 68.4
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 435,
+     "cdcState": "streaming",
+     "rows": 507277,
+     "rowsPerSec": 1211,
+     "applied": 301658,
+     "appliedPerSec": 1209,
+     "read": 302488,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 303347,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321908087,
+   "el": 320.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 225,
+    "cpuPct": 54
+   },
+   "load1": 17.97,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5970,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 18.4
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 1135,
+     "cdcState": "streaming",
+     "rows": 511065,
+     "rowsPerSec": 758,
+     "applied": 306065,
+     "appliedPerSec": 881,
+     "read": 306512,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 308334,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321913086,
+   "el": 325.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 54
+   },
+   "load1": 18.37,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5962,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 21.3
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 994,
+     "cdcState": "streaming",
+     "rows": 517109,
+     "rowsPerSec": 1209,
+     "applied": 312109,
+     "appliedPerSec": 1209,
+     "read": 312535,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 313326,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321918086,
+   "el": 330.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 55
+   },
+   "load1": 18.74,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5968,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 23.9
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 1054,
+     "cdcState": "streaming",
+     "rows": 521103,
+     "rowsPerSec": 799,
+     "applied": 316103,
+     "appliedPerSec": 799,
+     "read": 316280,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 318344,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321923086,
+   "el": 335.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 57
+   },
+   "load1": 19.48,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5965,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 10.4
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 545,
+     "cdcState": "streaming",
+     "rows": 527123,
+     "rowsPerSec": 1204,
+     "applied": 322123,
+     "appliedPerSec": 1204,
+     "read": 322569,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 323343,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321928086,
+   "el": 340.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 55
+   },
+   "load1": 19.69,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5963,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 12.7
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 497,
+     "cdcState": "streaming",
+     "rows": 531258,
+     "rowsPerSec": 827,
+     "applied": 325647,
+     "appliedPerSec": 705,
+     "read": 326435,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 328267,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321933086,
+   "el": 345.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 55
+   },
+   "load1": 19.79,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5966,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 14.8
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 1037,
+     "cdcState": "streaming",
+     "rows": 537262,
+     "rowsPerSec": 1201,
+     "applied": 331645,
+     "appliedPerSec": 1200,
+     "read": 332633,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 333351,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321938087,
+   "el": 350.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 54
+   },
+   "load1": 20.21,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5963,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 8.5
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 960,
+     "cdcState": "streaming",
+     "rows": 540737,
+     "rowsPerSec": 695,
+     "applied": 335737,
+     "appliedPerSec": 818,
+     "read": 336564,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 338353,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321943086,
+   "el": 355.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 54
+   },
+   "load1": 20.35,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5965,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 10.9
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 513,
+     "cdcState": "streaming",
+     "rows": 547156,
+     "rowsPerSec": 1284,
+     "applied": 342156,
+     "appliedPerSec": 1284,
+     "read": 342591,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 343352,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321948086,
+   "el": 360.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 54
+   },
+   "load1": 20.48,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5964,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 13
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 553,
+     "cdcState": "streaming",
+     "rows": 551132,
+     "rowsPerSec": 795,
+     "applied": 346132,
+     "appliedPerSec": 795,
+     "read": 346538,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 348353,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321953086,
+   "el": 365.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 55
+   },
+   "load1": 20.69,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5965,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 8.4
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 502,
+     "cdcState": "streaming",
+     "rows": 557200,
+     "rowsPerSec": 1214,
+     "applied": 352200,
+     "appliedPerSec": 1214,
+     "read": 352570,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 353343,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321958086,
+   "el": 370.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 53
+   },
+   "load1": 21.11,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5956,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 1,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 15.7
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 1088,
+     "cdcState": "streaming",
+     "rows": 561225,
+     "rowsPerSec": 805,
+     "applied": 355609,
+     "appliedPerSec": 682,
+     "read": 356652,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 358353,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321963122,
+   "el": 375.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 55
+   },
+   "load1": 20.38,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5954,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 17.8
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 366,
+     "cdcState": "streaming",
+     "rows": 567308,
+     "rowsPerSec": 1208,
+     "applied": 362308,
+     "appliedPerSec": 1330,
+     "read": 362509,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 363216,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321968121,
+   "el": 380.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 55
+   },
+   "load1": 20.51,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5956,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 1.7
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 832,
+     "cdcState": "streaming",
+     "rows": 571168,
+     "rowsPerSec": 772,
+     "applied": 365684,
+     "appliedPerSec": 675,
+     "read": 366579,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 368380,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321973122,
+   "el": 385.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 55
+   },
+   "load1": 20.71,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5962,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 3.9
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 974,
+     "cdcState": "streaming",
+     "rows": 577326,
+     "rowsPerSec": 1231,
+     "applied": 371716,
+     "appliedPerSec": 1206,
+     "read": 372598,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 373385,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321978122,
+   "el": 390.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 54
+   },
+   "load1": 20.89,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5960,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 6
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 411,
+     "cdcState": "streaming",
+     "rows": 581299,
+     "rowsPerSec": 795,
+     "applied": 376299,
+     "appliedPerSec": 917,
+     "read": 376510,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 378383,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321983122,
+   "el": 395.2,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 57
+   },
+   "load1": 21.06,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5957,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 8.1
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 423,
+     "cdcState": "streaming",
+     "rows": 587209,
+     "rowsPerSec": 1182,
+     "applied": 382209,
+     "appliedPerSec": 1182,
+     "read": 382568,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 383379,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321988151,
+   "el": 400.3,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 53
+   },
+   "load1": 21.22,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5953,
+   "diskFreePct": 83,
+   "diskFreeGB": 100.6,
+   "pgConns": {
+    "postgres": 1,
+    "st_t6_pg_pg_src": 3,
+    "st_t6_pg_pg_tgt": 2,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [
+    {
+     "slot": "rm_slot_675_8405c5bb6e50",
+     "db": "st_t6_pg_pg_src",
+     "active": true,
+     "retainedMB": 10.2
+    }
+   ],
+   "binlogMB": 4645.2,
+   "jobs": [
+    {
+     "dir": "pg-pg",
+     "tag": "t6",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 941,
+     "cdcState": "streaming",
+     "rows": 591240,
+     "rowsPerSec": 802,
+     "applied": 385822,
+     "appliedPerSec": 718,
+     "read": 386440,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-pg",
+     "rate": 1000,
+     "ops": 388292,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796321993150,
+   "el": 405.3,
+   "api": {
+    "pid": 442718,
+    "rssMB": 226,
+    "cpuPct": 19
+   },
+   "load1": 19.68,
+   "swapUsedPct": 11.7,
+   "memAvailMB": 5951,
+   "diskFreePct": 83.2,
+   "diskFreeGB": 100.9,
+   "pgConns": {
+    "postgres": 1,
+    "universal_migrator": 20
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [],
+   "binlogMB": 4645.2,
+   "jobs": [],
+   "writers": []
+  }
+ ]
+}

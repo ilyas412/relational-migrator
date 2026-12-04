@@ -1,0 +1,297 @@
+# Laporan uji stres migrator
+
+Tanggal uji: 3–4 Desember 2026 (arah Mongo untuk T2–T8 diuji 4 Desember pukul 06:20–08:50) · commit aplikasi `98275cc` (main) · skrip `server/scripts/stress.ts` · hasil mentah (disensor) di `laporan/stres/hasil/`.
+
+## 1. Mesin dan cakupan
+
+| | |
+|---|---|
+| Mesin | VM `training3`, QEMU 2 vCPU, RAM 8 GB, swap 6 GB, disk 113 GB (kosong ±99–107 GB selama uji) |
+| OS / runtime | RHEL 9 kernel 5.14, Node v22.23.5, `rm-api` lewat systemd |
+| PostgreSQL | 16.15 · `wal_level=logical`, `max_replication_slots=20`, `max_slot_wal_keep_size=-1` (tanpa batas), `shared_buffers=128MB`, `synchronous_commit=off` |
+| MySQL | 8.0.46 · binlog ROW, `innodb_buffer_pool_size=128MB`, `max_allowed_packet=64MB`, `innodb_flush_log_at_trx_commit=2`, `sync_binlog=0` |
+| MongoDB | 8.0.13, replica set 3 anggota (cluster bersama) |
+| Aplikasi | `WORKER_SLOTS=8`, satu worker (`rm-api-1`), `batchSize` bawaan 1.000 baris |
+
+Semua angka berlaku relatif terhadap mesin ini, yang kecil (2 core). Sebagian besar batas yang ditemukan adalah batas CPU mesin, bukan batas desain.
+
+**Arah yang diuji**
+- T1 mencakup kesembilan arah (PG/MySQL/Mongo × PG/MySQL/Mongo).
+- T2 sampai T8 mencakup arah PG dan MySQL. Arah perwakilan PG→Mongo dan Mongo→PG diuji untuk T2, T3a–c, T5, T7, dan T8.
+- Cluster MongoDB (192.168.0.180/181/184) tidak terjangkau dari sekitar pukul 19:30 tanggal 3 Desember sampai pagi 4 Desember. Selama itu beban Mongo tidak dijalankan (aturan keselamatan). Pukul 06:17 ketiga anggota terjangkau, ada primary, dan lag replikasi 0 dtk, lalu uji Mongo dijalankan.
+- Kesehatan cluster dicek sebelum dan sesudah tiap kelompok tahap. Lag replikasi tetap 0 dtk, dan tidak ada sisa `rm_st_*`.
+- T4 (job paralel) dan T6 (beban API) tidak diulang untuk Mongo, supaya beban di cluster bersama tetap rendah.
+
+## 2. Ringkasan kapasitas
+
+| Arah | Snapshot (baris/dtk) | Stabil sampai | CDC berkelanjutan maks. | Kejar backlog 10 menit × 1.000/dtk | Job paralel sehat |
+|---|---|---|---|---|---|
+| PG→PG | 35–39 rb | 5 jt (tidak turun) | **2.000/dtk** (5.000: lag naik ke ±11 dtk) | – | 4 |
+| MySQL→PG | 36–43 rb | 5 jt (paruh ke-2 turun ke 30 rb) | **≥ 5.000/dtk** (lag < 1 dtk) | 40 dtk (14,9 rb/dtk) | 4 |
+| PG→MySQL | 12,5 rb (1 jt) → **7,8 rb (5 jt)** | turun seiring ukuran | **2.000/dtk** (5.000: hanya 2.040/dtk diterapkan) | 153 dtk (3,9 rb/dtk) | 4 |
+| MySQL→MySQL | 7,4–9,4 rb | 1 jt | tidak diuji | – | 4 |
+| Mongo→PG | 23–24 rb | 200 rb (batas cluster) | ≥ 500/dtk (batas uji, lag datar ±1,2 dtk) | 90 rb dalam 20 dtk (4,5 rb/dtk) | – |
+| PG→Mongo | 5,9–7,6 rb | 200 rb | ≥ 500/dtk (batas uji); **penerapan ke Mongo ±650 peristiwa/dtk** | 90 rb dalam 183 dtk (**492/dtk**) | – |
+| MySQL→Mongo / Mongo→MySQL | 7–8,7 rb | 200 rb | tidak diuji | – | – |
+| Mongo→Mongo | 2,8–3,1 rb | 200 rb | tidak diuji | – | – |
+
+Untuk arah Mongo, kolom kejar backlog memakai jeda 10 menit × 150/dtk. Laju di atas 500/dtk tidak diuji karena batas 200 rb dokumen di cluster bersama, jadi angka itu batas uji, bukan batas migrator.
+
+Jumlah job paralel: dengan 2 core, **4 job `snapshot_cdc` serentak sudah membawa load ke ±6** (3× core). Empat job, termasuk penulisan serentak dan validasi, sehat. Delapan job berjalan tanpa galat, tetapi load bertahan di 8–10. Rinciannya di T4.
+
+## 3. Hasil per tahap
+
+### T1. Snapshot membesar
+
+| Arah | 100 rb | 1 jt | 5 jt | RSS puncak |
+|---|---|---|---|---|
+| PG→PG | 36.008/dtk | 35.470 | 38.791 (129 dtk) | 454 MB |
+| MySQL→PG | 40.808 | 43.293 | 36.131 (139 dtk) | 460 MB |
+| PG→MySQL | 9.243 | 12.492 | **7.800 (642 dtk)** | 449 MB |
+| MySQL→MySQL | 9.437 | 7.405 | tidak diuji (waktu) | 433 MB |
+| PG→Mongo | 5.938 | 7.604 (200 rb) | – | 434 MB |
+| Mongo→PG | 24.233 | 23.219 (200 rb) | – | 437 MB |
+| MySQL→Mongo | 7.028 | 8.306 (200 rb) | – | 437 MB |
+| Mongo→MySQL | 7.876 | 8.681 (200 rb) | – | 438 MB |
+| Mongo→Mongo | 2.774 | 3.076 (200 rb) | – | 438 MB |
+
+- Validasi `full` menghasilkan **0 beda di semua ukuran dan arah**, tanpa error records.
+- Memori tidak tumbuh linier dengan ukuran data. RSS naik pelan dari 325 MB ke 460 MB selama seluruh T1, lalu datar.
+- Throughput ke target PG datar sampai 5 juta baris. Throughput ke target MySQL turun saat ukuran membesar: PG→MySQL paruh pertama/kedua 15,5 rb → 11,1 rb/dtk (1 jt), lalu 8,5 rb → 7,3 rb/dtk (5 jt). Penurunan ini sejalan dengan `innodb_buffer_pool_size` yang hanya 128 MB.
+- Pengisian 5 juta baris ke MySQL (oleh skrip uji) makan 497 dtk. Itu waktu persiapan, bukan waktu migrator.
+
+### T2. Tangga laju CDC (200 rb baris awal, campuran 60/30/10, 3 menit per anak tangga)
+
+| Arah | 200 | 500 | 1.000 | 2.000 | 5.000 | Kejar setelah berhenti | Validasi |
+|---|---|---|---|---|---|---|---|
+| PG→PG | lag 0,6 dtk | 0,5 | 0,3 | 0,2 | **0,7 → 10,9 dtk, naik** (diterapkan 4.841 dari 4.891/dtk) | 8 dtk | 0 beda |
+| PG→MySQL | 0,7 | 0,6 | 0,5 | 0,8 | **16 → 87 dtk, naik** (diterapkan 2.040 dari 5.001/dtk) | 225 dtk | 0 beda |
+| MySQL→PG | 0,6 | 0,7 | 0,7 | 0,8 | 0,6 dtk, stabil (diterapkan 4.785 dari 4.807/dtk) | 6 dtk | 0 beda |
+
+Angka di sel adalah lag rata-rata pada sepertiga terakhir tiap anak tangga.
+
+- Pada 5.000/dtk, CPU `rm-api` di PG→MySQL hanya 25%. Hambatannya ada di sisi penulisan ke MySQL, bukan di pembacaan WAL.
+- WAL yang tertahan slot tetap di bawah 51 MB sampai 2.000/dtk, dan sekitar 205 MB di 5.000/dtk.
+**Arah Mongo** (seed 50 rb dokumen; laju 1.000/dtk dilewati karena akan melewati batas 200 rb dokumen):
+
+| Arah | 200 | 500 | Kejar | Validasi | Koneksi Mongo |
+|---|---|---|---|---|---|
+| PG→Mongo | lag 1,1 dtk stabil (diterapkan 195/dtk) | 1,4 dtk stabil (492/dtk) | 6 dtk | 0 beda | ±65 |
+| Mongo→PG | 1,2 dtk stabil (199/dtk) | 1,2 dtk stabil (493/dtk) | 6 dtk | 0 beda | ±64 |
+
+- Percobaan pertama T2 terputus oleh sinyal dari luar (bukan oleh penjaga), lalu diulang dari awal. Hasil yang terputus disimpan di `t2-terputus.json`.
+
+### T3. Ledakan dan backlog
+
+**(a) Satu transaksi 1 juta insert**
+
+| Arah | Commit | Sampai benar-benar sinkron | Lag 0 palsu setelah commit | RSS puncak | WAL tertahan | Validasi |
+|---|---|---|---|---|---|---|
+| PG→PG | 5,6 dtk | 55 dtk | **31,5 dtk** | **1.696 MB** | 371 MB | 0 beda |
+| PG→MySQL | 6,5 dtk | 76 dtk | **31 dtk** | **1.817 MB** | 172 MB | 0 beda |
+| MySQL→PG | 38,8 dtk | 50 dtk | – (melapor `stalled`) | 1.648 MB | – | 0 beda |
+| PG→Mongo (100 rb) | 0,7 dtk | 38 dtk | 4,9 dtk | 512 MB | 17 MB | 0 beda |
+| Mongo→PG (100 rb) | 2,5 dtk | 14 dtk | **5,7 dtk** | 496 MB | – | 0 beda |
+
+Run pertama gagal validasi dengan selisih sekitar 985 rb baris. Penyebabnya: skrip mempercayai lag 0 lalu memvalidasi sebelum transaksi diterapkan (lihat temuan B2). Hasil run itu disimpan di `t3a-validasi-dini.json`. Setelah skrip menunggu penghitung `applied`, semua arah menghasilkan 0 beda.
+
+**(b) Jeda 10 menit sambil menulis 1.000/dtk**
+
+| Arah | Perubahan selama jeda | Kejar | Laju kejar | Penumpukan | RSS | Validasi |
+|---|---|---|---|---|---|---|
+| PG→MySQL | 600.010 | 153 dtk | 3.927/dtk | WAL tertahan 189 MB | 336 MB | 0 beda |
+| MySQL→PG | 600.028 | 40 dtk | 14.889/dtk | binlog +106 MB | 411 MB | 0 beda |
+| PG→Mongo (150/dtk) | 90.005 | 183 dtk | **492/dtk** | WAL tertahan 30 MB | – | 0 beda |
+| Mongo→PG (150/dtk) | 89.990 | 20 dtk | 4.455/dtk | oplog cluster | – | 0 beda |
+
+Disk yang terpakai selama jeda sekitar 0,1 GB, jadi penumpukan log tidak mengganggu.
+
+**(c) Baris besar dan tabel lebar**
+
+| Bagian | Arah | Hasil |
+|---|---|---|
+| Teks 1 MB × 2.000 | PG→PG | Snapshot 327 dtk (**6 baris/dtk**), RSS 3,7 GB, WAL tertahan **4,5 GB**. Saat validasi `full`, **`rm-api` mati karena kehabisan heap (OOM, core dump)** dan systemd me-restart-nya (B1). |
+| | PG→MySQL | **Gagal**: 0 baris, lima kali percobaan ulang semuanya `write EPIPE` (B3). |
+| | MySQL→PG | Mengisi 2 GB ke MySQL butuh 40 menit. Job lalu menaikkan load ke 7–11 dan RSS ke 3 GB. Penjaga sumber daya menghentikan tahap. Batalkan tidak selesai dalam 180 dtk. |
+| Teks 1 MB × 200 (batas 300 MB Mongo) | PG→Mongo | Snapshot 20 dtk (10 baris/dtk), RSS 563 MB, CDC 100 update dikejar dalam 30 dtk, 0 beda |
+| | Mongo→PG | Snapshot 5,7 dtk (35 baris/dtk), RSS 729 MB, CDC dikejar dalam 8 dtk, 0 beda |
+| 200 kolom × 50 rb | PG→PG | 52 dtk (959 baris/dtk), RSS 622 MB, CDC 5.000 update dikejar dalam 12 dtk, 0 beda |
+| | MySQL→PG | 61 dtk (814 baris/dtk), RSS 750 MB, CDC dikejar dalam 19 dtk, 0 beda |
+| | PG→MySQL | **Gagal**: `Row size too large (> 8126)` (B5) |
+
+Setelah job baris besar selesai dan dihapus, RSS `rm-api` tetap 2,2 GB. Memori tidak dilepas (B6).
+
+### T4. Banyak job paralel (100 rb baris per job, arah campuran PG/MySQL)
+
+**Run 1, tingkat 4 → 8 → 16:**
+
+| Tingkat | Status | Waktu sampai stabil | RSS puncak | Koneksi PG / MySQL | Lag maks |
+|---|---|---|---|---|---|
+| 4 | 4 berjalan | 53 dtk | 382 MB | 40 / 26 | 4,7 dtk |
+| 8 | 4 berjalan + 4 antre, lalu 8 berjalan | 1 dtk antre | 382 MB | 47 / 48 | 5,5 dtk |
+| 16 | **8 berjalan, 8 antre ("Menunggu slot worker kosong")** | 10 dtk | 458 MB | 47 / 57 | 1,5 dtk |
+
+- Antrean bekerja dengan benar: job di atas slot berstatus antre, tidak gagal, dan job baru mendapat slot dalam 0,3–1,9 dtk selama slot masih ada.
+- Penjaga sumber daya menghentikan tahap sekitar 4 menit setelah tingkat 16 karena load bertahan di 8–10. Fase tulis serentak dan validasi tidak sempat jalan.
+- Delapan job yang mengantre **tidak pernah mendapat slot** sampai job lain dibatalkan (B7).
+- Teardown makan sekitar 20 menit karena tiap Batalkan tidak selesai dalam 180 dtk (B4).
+
+**Run 2, 4 job (PG→PG, PG→MySQL, MySQL→PG, MySQL→MySQL), termasuk tulis serentak 5 menit dan validasi:**
+- Keempat job berjalan dalam 32,5 dtk.
+- Selama 5 menit tiap sumber menerima sekitar 30.000 perubahan (100/dtk) tanpa galat.
+- Lag maksimum 2,7 dtk dan waktu kejar 4–8 dtk.
+- RSS puncak 490 MB, koneksi PG/MySQL paling banyak 41/30, load paling tinggi 5,1.
+- Validasi `full` keempat job menghasilkan **0 beda**.
+
+Jadi **4 job paralel sehat** di mesin 2 core ini.
+
+### T5. Banyak tabel
+
+| Bagian | Arah | Persiapan tabel (skrip) | Katalog | Snapshot | CDC (5 update × 200 tabel) | Validasi |
+|---|---|---|---|---|---|---|
+| 200 × 1.000 baris | PG→PG | 20 dtk | 0,1 dtk (118 KB) | 85 dtk (2,4 rb baris/dtk) | **diterapkan setelah ±24 dtk, selama itu lag 0/`idle`** | 0 beda |
+| | MySQL→PG | 182 dtk | **17,9 dtk** (112 KB) | 45 dtk (4,5 rb baris/dtk) | 6 dtk | 0 beda |
+| 200 koleksi × 1.000 dok | Mongo→PG | 315 dtk | 0,2 dtk (38 KB), skema 1,1 dtk | 27 dtk | – | 0 beda |
+| 2.000 tabel kosong | PG→PG | 239 dtk | 0,4 dtk (1,2 MB) | – | – | **gagal: HTTP 431** saat meminta skema 2.000 tabel (B8) |
+| | MySQL→PG | 1.263 dtk | **129 dtk** (1,1 MB) | – | – | **gagal: HTTP 431** |
+
+- Katalog PostgreSQL cepat. Katalog MySQL lambat: 18 dtk untuk 200 tabel dan 129 dtk untuk 2.000 tabel (B9). Refresh dan cache cepat di keduanya (≤ 0,4 dtk).
+- Run pertama PG→PG gagal validasi dengan selisih 1.000 baris, tepat 5 baris di tiap tabel. Penyebabnya validasi yang berjalan terlalu dini akibat lag 0 palsu (B2). Run ulang yang menunggu penghitung `applied` lolos dengan 0 beda. Hasil run pertama disimpan di `t5-small200-validasi-dini.json`.
+
+### T6. API dan UI di bawah beban (CDC PG→PG 1.000/dtk + 50 permintaan paralel, 3 menit)
+
+| Endpoint | n | p50 | p95 | p99 (ms) |
+|---|---|---|---|---|
+| `/api/jobs/:id` | 8.674 | 292 | 375 | 421 |
+| `/api/jobs` | 8.674 | 176 | 244 | 283 |
+| `/api/dashboard` | 8.673 | 167 | 234 | 278 |
+| `/api/jobs/:id/errors` | 8.673 | 120 | 176 | 217 |
+| `/api/connections` | 8.673 | 84 | 130 | 167 |
+| `/api/jobs/:id/logs` | 8.673 | 80 | 124 | 161 |
+| `/api/jobs/:id/throughput` | 8.673 | 81 | 125 | 161 |
+| **Total** | 60.713 (337/dtk) | 124 | 310 | 367 (maks 529) |
+
+- Tidak ada galat. **Job tidak melambat**: laju yang diterapkan 998/dtk, sama dengan tanpa beban, dan lag maksimum hanya naik dari 0,7 ke 1,1 dtk. CPU `rm-api` naik dari 5% ke 55%.
+- Load mencapai 20,7. Sebagian besar load ini berasal dari pembangkit beban yang berjalan di mesin 2 core yang sama. Penjaga aktif di akhir tahap, jadi validasi `full` T6 tidak sempat jalan.
+
+### T7. Soak 60 menit (PG→MySQL dan MySQL→PG, 300/dtk masing-masing)
+
+| Menit | RSS | Lag maks | Koneksi PG / MySQL | WAL tertahan | Peristiwa |
+|---|---|---|---|---|---|
+| 5 | 350 MB | 1,2 dtk | 15 / 17 | 50 MB | |
+| 10 | 350 | 2,3 dtk | 10 / 17 | 28 | |
+| 15 | | | | | jeda 60 dtk + lanjutkan |
+| 20 | 350 | 61,5 dtk | 9 / 8 | 40 | |
+| 25 | 350 | 2,8 dtk | 9 / 8 | 24 | |
+| 30 | | | | | **restart `rm-api`** (job berjalan lagi dalam 4,3 dtk), jeda + lanjutkan |
+| 35 | 164 | 49,5 dtk | 10 / 9 | 23 | |
+| 40 | 165 | 1,1 dtk | 9 / 9 | 18 | |
+| 45 | | | | | jeda + lanjutkan |
+| 50 | 166 | 32 dtk | 11 / 9 | 29 | |
+| 55 | 170 | 5,4 dtk | 10 / 9 | 22 | |
+| 60 | 171 | 5,3 dtk | 10 / 9 | 26 | |
+
+- Total 1.081.315 (PG→MySQL) dan 1.080.485 (MySQL→PG) perubahan, tanpa galat penulis. Waktu kejar akhir 8,1 dtk dan 4 dtk.
+- Validasi `full` menghasilkan **0 beda**, tanpa baris hilang maupun baris ganda (736.612 dan 745.591 baris).
+- **Arah Mongo** (PG→Mongo dan Mongo→PG, 300/dtk, campuran insert/delete seimbang agar tetap sekitar 50 rb dokumen): 1.080.236 dan 1.070.130 perubahan. Restart di menit ke-30 pulih dalam 6 dtk. Validasi `full` menghasilkan **0 beda** (50.000/50.000 dan 5.000/5.000). RSS 418 → 279 MB, koneksi Mongo ±72, WAL tertahan ≤ 37 MB.
+  - Catatan: di 10 menit pertama PG→Mongo hanya menerapkan sekitar 200/dtk dari 300/dtk yang ditulis, sehingga lag naik sampai 203 dtk. Setelah jeda di menit ke-15, lag kembali dan bertahan di bawah 5 dtk sampai akhir (lihat B10).
+- **Tidak terlihat kebocoran.** RSS datar sebelum restart, dan setelah restart hanya naik 7 MB dalam 30 menit. Koneksi tetap stabil. Tabel metadata tumbuh wajar: `job_logs` 916 → 1.253 baris, `job_throughput` 693 → 815 baris, dan ukurannya tetap.
+
+### T8. Titik panas (1.000 kunci, 8 penulis, 3 menit, update dan hapus+sisip ulang kunci yang sama)
+
+| Arah | Transaksi panas | Lag maks | Kejar | Validasi |
+|---|---|---|---|---|
+| PG→PG | 167.206 (925/dtk) | 65 dtk | 69 dtk | 0 beda |
+| PG→MySQL | 233.260 (1.294/dtk) | 126 dtk | **489 dtk** | 0 beda |
+| MySQL→PG | 34.998 (194/dtk, batas penulis uji) | 2,5 dtk | 6 dtk | 0 beda |
+| Mongo→PG | 4.725 (26/dtk, batas transaksi Mongo penulis uji) | 1,9 dtk | 6 dtk | 0 beda |
+| PG→Mongo | 334.044 (1.856/dtk), sekitar 8 juta peristiwa | **> 32 menit, terus naik** | **tidak selesai dalam 30 menit** | tidak dijalankan |
+
+PG→Mongo: penerapan ke Mongo datar di 400–1.200 peristiwa/dtk (rata-rata ±650), dengan CPU `rm-api` 3–8%. Setelah 33 menit baru 1,3 juta dari sekitar 8 juta peristiwa yang terbaca, dan WAL tertahan sekitar 1,1 GB (B10). Teardown membatalkan job dan menghapus slot dengan bersih.
+
+Deadlock (71 di PG→PG dan 42 di PG→MySQL) terjadi di penulis uji pada sumber dan memang diharapkan dalam skenario ini. Urutan perubahan pada kunci yang sama diterapkan dengan benar.
+
+## 4. Temuan
+
+Urutan menurut dampak.
+
+**B1. `rm-api` crash karena kehabisan heap pada baris besar (kritis).**
+- Bukti: `t3c.json` → `journalOnRestart`, berisi `FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory` lalu `code=dumped, status=6/ABRT`. Crash terjadi saat validasi `full` PG→PG pada tabel 2.000 × 1 MB. Snapshot tabel yang sama sudah membuat RSS mencapai 3,7 GB.
+- Dampak: satu job dengan baris besar mematikan seluruh aplikasi, termasuk semua job lain.
+- Dugaan sebab: `batchSize` hanya dibatasi dalam jumlah baris (bawaan 1.000, `server/src/core/definition.ts:137`). Validasi (`server/src/validation/validator.ts`, `scanAll` dengan `batchSize`) dan snapshot menampung 1.000 baris × 1 MB sekaligus, sekitar 1 GB per sisi.
+- Cara mengulang: `npx tsx scripts/stress.ts t3c --part=big --dirs=pg-pg`.
+- Saran: batasi batch juga dalam byte (misalnya ≤ 16–32 MB), atau kecilkan batch otomatis bila ukuran baris rata-rata besar. Sementara itu, set `batchSize` kecil (sekitar 20) di pipeline yang memuat kolom besar, dan pertimbangkan `--max-old-space-size` sesuai RAM.
+
+**B2. Lag 0 dan status `idle` yang menyesatkan, terutama pada sumber PostgreSQL (tinggi).**
+- Bukti 1: T3a. Setelah commit transaksi 1 juta baris, job melaporkan `lagMs=0`, `cdcState=idle`, `read=0` selama sekitar 31 dtk, lalu baru mulai membaca.
+- Bukti 2: T5. 1.000 update kecil di 200 tabel tidak terbaca selama sekitar 24 dtk, dan sepanjang itu lag tetap 0 dan `idle`.
+- Bukti 3: dengan sumber Mongo gejala serupa lebih singkat. Setelah commit 100 rb dokumen (T3a Mongo→PG), lag terbaca 0 selama 5,7 dtk.
+- Dampak: pemantauan maupun otomasi (termasuk skrip uji ini pada run pertama) mengira data sudah sinkron. Validasi yang dijalankan pada saat itu melaporkan ratusan ribu baris "hilang", padahal tidak ada data yang hilang.
+- Dugaan sebab: lag dihitung dari peristiwa yang sudah diterima. Selama PG masih men-decode transaksi, atau slot belum mengirim apa pun, tidak ada peristiwa yang diterima. Posisi slot (`pg_current_wal_lsn()` dibanding `confirmed_flush_lsn`) tidak ikut dihitung.
+- Saran: hitung lag juga dari selisih LSN slot (byte tertahan), dan tampilkan status "menunggu decode" bila WAL tertahan bertambah sementara tidak ada peristiwa yang masuk.
+- Cara mengulang: `t3a --dirs=pg-pg`, lalu lihat sampel di 10–40 dtk setelah commit.
+
+**B3. Baris besar ke MySQL gagal total dengan `write EPIPE` (tinggi).**
+- Bukti: `t3c.json`, run pg-my. Lima kali percobaan ulang semuanya `write EPIPE`, lalu job gagal tanpa menulis satu baris pun.
+- Dugaan sebab: satu `INSERT` multi-baris berisi sekitar 1.000 × 1 MB melebihi `max_allowed_packet` (64 MB), sehingga MySQL memutus koneksi. Akarnya sama dengan B1.
+- Masalah tambahan: pesan "gangguan sementara" dan percobaan ulang menyesatkan, karena error ini pasti terulang.
+- Saran: batasi ukuran batch dalam byte terhadap `max_allowed_packet`, dan golongkan error ini sebagai permanen dengan pesan yang jelas.
+
+**B4. Batalkan tidak selesai dalam 180 dtk saat mesin sibuk (sedang).**
+- Bukti: catatan teardown di T3c (my-pg), T4 (semua job), dan T6 (satu job), berisi "tidak berhenti dalam 180 dtk setelah Batalkan" lalu `409 Batalkan job dulu sebelum menghapus`. Setelah load turun, job memang berhenti dan cleanup berhasil (`cleanup.json`).
+- Dampak: job, pipeline, koneksi, dan slot replikasi tidak bisa dihapus selama beberapa menit. Di T4, teardown 16 job makan sekitar 20 menit.
+- Cara mengulang: T6 (load sekitar 20) lalu Batalkan.
+- Saran: catat dan tampilkan status "sedang membatalkan", dan periksa titik pembatalan di loop snapshot dan CDC (sinyal abort ke query yang sedang berjalan).
+
+**B5. Tabel PG yang lebar gagal dibuat di MySQL: `Row size too large (> 8126)` (sedang).**
+- Bukti: `t3c-wide.json`, run pg-my. Tabel 200 kolom dengan 50 kolom `varchar(50)` dipetakan apa adanya ke `VARCHAR(50)` utf8mb4. Ukuran baris maksimum potensialnya sekitar 10 KB, melebihi batas InnoDB.
+- Saran: di `server/src/connectors/mysql/types.ts`, perkirakan ukuran baris dan alihkan sebagian kolom `VARCHAR` terpanjang ke `TEXT` bila melewati batas, disertai peringatan di rencana.
+- Cara mengulang: `t3c --part=wide --dirs=pg-my`.
+
+**B6. Memori tidak dilepas setelah job besar (sedang).**
+- Bukti: setelah T3c, tanpa job apa pun, RSS `rm-api` tetap 2,2 GB. Setelah restart terkendali, RSS turun ke 121 MB.
+- Saran: periksa buffer dan cache yang tetap direferensikan setelah job selesai. Hal ini juga memperbesar risiko B1 untuk job berikutnya.
+
+**B7. Job `snapshot_cdc` memegang slot worker selamanya, sehingga job yang mengantre tidak pernah berjalan (sedang).**
+- Bukti: T4 tingkat 16. Delapan job berstatus "Menunggu slot worker kosong" sampai job lain dibatalkan.
+- Saran: jelaskan perilaku ini di UI dan dokumentasi, misalnya dengan menampilkan "slot dipakai oleh N job CDC". Alternatifnya, pisahkan kapasitas snapshot dan CDC.
+
+**B8. Editor pipeline dan endpoint skema gagal dengan HTTP 431 untuk pipeline bertabel banyak (sedang).**
+- Bukti: `t5-empty2000.json`, `GET /api/connections/:id/schema?tables=<2000 nama>` → 431 `Request Header Fields Too Large`.
+- UI membangun URL yang sama di `components/pipeline/editor.tsx:167`, sehingga pipeline dengan sekitar 1.000 tabel atau lebih tidak bisa dibuka di editor.
+- Saran: kirim daftar tabel lewat `POST`, atau minta skema per kelompok (misalnya 100 tabel per permintaan).
+
+**B9. Katalog MySQL lambat untuk banyak tabel (rendah).**
+- Bukti: 17,9 dtk untuk 200 tabel dan 129 dtk untuk 2.000 tabel, sedangkan PostgreSQL 0,1 dtk dan 0,4 dtk.
+- Dugaan sebab: kueri `information_schema` dijalankan per tabel. Kueri gabungan untuk satu skema kemungkinan jauh lebih cepat.
+
+**B10. Penerapan CDC ke target MongoDB lambat (±650 peristiwa/dtk) dan tidak memakai CPU (sedang).**
+- Bukti 1: T8 PG→Mongo. Laju penerapan datar 400–1.200/dtk dengan CPU `rm-api` 3–8%, dan backlog sekitar 8 juta peristiwa tidak terkejar dalam 30 menit (`t8-mongo.json`).
+- Bukti 2: T3b. PG→Mongo mengejar 90 rb perubahan dengan laju hanya 492/dtk, sedangkan Mongo→PG 4.455/dtk.
+- Bukti 3: T7. PG→Mongo tertinggal di 10 menit pertama pada 300/dtk.
+- Dugaan sebab: tiap peristiwa ditulis satu per satu ke cluster jarak jauh dengan satu round-trip, sehingga laju dibatasi latensi jaringan dan replikasi, bukan CPU.
+- Saran: kelompokkan peristiwa ke `bulkWrite` (ordered per kunci, paralel antar kunci) dan ukur write concern yang dipakai.
+- Cara mengulang: `t8 --dirs=pg-mg` atau `t3b --dirs=pg-mg`.
+
+**Hambatan dan saran konfigurasi**
+- **Target MongoDB** paling lambat untuk CDC (B10). Untuk beban perubahan tinggi ke Mongo, saat ini kapasitas amannya sekitar 500 perubahan/dtk.
+- **Target MySQL** adalah arah paling lambat di antara target relasional: snapshot 7–12 rb/dtk, CDC berkelanjutan sekitar 2.000/dtk, dan update kunci panas sekitar 480/dtk. Perbesar `innodb_buffer_pool_size` (saat ini 128 MB) dan pertimbangkan penulisan CDC ke MySQL dengan batch atau multi-row yang lebih besar.
+- **`WORKER_SLOTS=8` terlalu besar untuk 2 core.** Empat job sudah membuat load sekitar 6. Sarannya sekitar 2 slot per core (4 di mesin ini).
+- **`max_slot_wal_keep_size=-1`.** Snapshot baris besar sempat membuat slot menahan WAL 4,5 GB. Batas, misalnya 20–50 GB, mencegah disk penuh bila job macet, dengan risiko slot dibatalkan.
+- **`batchSize`:** turunkan untuk tabel dengan kolom besar (lihat B1/B3).
+
+**Hal yang bukan bug, dicatat agar tidak diulang:** deadlock di T8 berasal dari penulis uji. Load tinggi di T6 sebagian besar disebabkan pembangkit beban di mesin yang sama.
+
+**Perubahan pada skrip uji** (kekeliruan uji, bukan bug aplikasi): `waitCaughtUp` kini bisa menunggu penghitung `applied` mencapai nilai minimum (dipakai di T3a dan T5); cleanup tidak lagi gagal total bila Mongo tidak terjangkau; ada opsi `--no-mongo`; dan tabel lebar bersumber MySQL memakai `varchar(20)`, karena 50 × `varchar(50)` tidak bisa dibuat di InnoDB.
+
+**Cabang perbaikan:** tidak ada yang dibuat. B1, B3, dan B5 perbaikannya jelas, tetapi tidak kecil, karena menyentuh batching penulis/validator dan pemetaan tipe. Lebih baik dikerjakan terpisah beserta tesnya.
+
+## 5. Tidak teruji dan alasannya
+
+- **Arah Mongo di atas 500/dtk (T2), dan T4/T6 untuk Mongo:** dibatasi oleh batas dokumen dan beban cluster bersama. MySQL→Mongo, Mongo→MySQL, dan Mongo→Mongo hanya diuji di T1.
+- **T8 PG→Mongo validasi akhir:** backlog tidak terkejar dalam batas waktu 30 menit (B10).
+- **T1 5 juta baris untuk MySQL→MySQL:** tidak dijalankan karena waktu (pengisian MySQL lambat).
+- **T3c baris besar PG/MySQL:** tidak ada arah yang selesai. Penyebabnya OOM di PG→PG, EPIPE di PG→MySQL, dan penjaga sumber daya di MySQL→PG. Arah Mongo (200 baris) lolos.
+- **T4 tingkat 8/16, fase tulis serentak dan validasi:** penjaga sumber daya aktif (load 8–10 di 2 core). Fase tulis dan validasi hanya dibuktikan untuk 4 job.
+- **T5 job dengan 2.000 tabel:** terhenti oleh B8 sebelum job dibuat.
+- **T6 validasi akhir:** penjaga sumber daya aktif di akhir tahap. Pengukuran API tetap lengkap.

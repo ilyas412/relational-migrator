@@ -1,0 +1,22 @@
+{
+ "stage": "cleanup",
+ "label": null,
+ "startedAt": "2026-12-04T01:46:20.175Z",
+ "args": [],
+ "cleanup": {
+  "jobs": 0,
+  "pipelines": 0,
+  "connections": 0,
+  "dropped": {
+   "pg": [],
+   "my": [],
+   "mg": []
+  },
+  "slotsLeft": []
+ },
+ "finishedAt": "2026-12-04T01:46:20.538Z",
+ "durationS": 0.4,
+ "guard": null,
+ "apiPidChanges": [],
+ "samples": []
+}
