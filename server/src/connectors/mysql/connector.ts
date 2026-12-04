@@ -3,6 +3,7 @@ import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise"
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
 import { PROBE_ROWS, RowAccumulator, RowBudget } from "../batching.js"
 import { PacketTooLargeError, inlinedParamBytes, splitByPacket, statementBudget } from "./packet.js"
+import { fitMysqlRow } from "./rowsize.js"
 import { normalizeForCompare } from "../../core/canonical.js"
 import type {
   CdcBacklog,
@@ -715,6 +716,10 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
 
   nativeTypeFor(col: { type: CanonicalType; length?: number; precision?: number; scale?: number; isKey: boolean }) {
     return canonicalToMysql(col)
+  }
+
+  fitTable(plan: TargetTablePlan, keep: Set<string>): string[] {
+    return fitMysqlRow(plan, keep)
   }
 
   private columnDdl(c: TargetColumn): string {

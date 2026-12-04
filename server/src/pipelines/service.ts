@@ -8,6 +8,7 @@ import { mapRecord, rowHash } from "../core/transform.js"
 import { toDisplay } from "../core/serde.js"
 import { canonicalToPg } from "../connectors/postgres/types.js"
 import { canonicalToMysql } from "../connectors/mysql/types.js"
+import { fitMysqlRow } from "../connectors/mysql/rowsize.js"
 import { canonicalToMongo } from "../connectors/mongodb/types.js"
 
 export function typeMapperFor(type: DbType) {
@@ -15,6 +16,7 @@ export function typeMapperFor(type: DbType) {
     type,
     nativeTypeFor: (col: Parameters<typeof canonicalToMysql>[0]) =>
       type === "postgresql" ? canonicalToPg(col) : type === "mysql" ? canonicalToMysql(col) : canonicalToMongo(col),
+    fitTable: type === "mysql" ? fitMysqlRow : undefined,
   }
 }
 

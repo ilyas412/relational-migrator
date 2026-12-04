@@ -75,6 +75,11 @@ export interface TargetTypeMapper {
     nativeType: string
     warnings: string[]
   }
+  /**
+   * Adjusts the native types of a whole target table (limits that apply to the row, not to one column), e.g. MySQL's
+   * row size. `keep` lists columns whose type must not change (chosen by the user). Returns warnings.
+   */
+  fitTable?(plan: TargetTablePlan, keep: Set<string>): string[]
 }
 
 /** Finds a source column by name or (MongoDB) dotted path into nested documents. */
@@ -473,6 +478,12 @@ export function compilePipeline(
     plans.push(p)
   }
   for (const t of tables) {
+    // types the user chose explicitly are kept as they are
+    const keep = new Set(t.columns.filter((c) => c.nativeType).map((c) => c.target))
+    for (const p of [t.plan, ...t.arrays.map((a) => a.plan)]) {
+      if (!p || !target.fitTable) continue
+      for (const message of target.fitTable(p, keep)) warnings.push({ table: t.key, message: p === t.plan ? message : `${p.name}: ${message}` })
+    }
     if (t.plan) addPlan(t.plan, t.key)
     for (const a of t.arrays) addPlan(a.plan, t.key)
   }
