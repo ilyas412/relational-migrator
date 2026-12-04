@@ -2,6 +2,7 @@ import mysql from "mysql2/promise"
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise"
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
 import { PROBE_ROWS, RowAccumulator, RowBudget } from "../batching.js"
+import { PacketTooLargeError, inlinedParamBytes, splitByPacket, statementBudget } from "./packet.js"
 import { normalizeForCompare } from "../../core/canonical.js"
 import type {
   CdcBacklog,
@@ -878,15 +879,38 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     const plan = this.planFor(tableId)
     const cols = Object.keys(rows[0]).filter((k) => rows[0][k] !== undefined)
     const perStmt = Math.max(1, Math.floor(20000 / Math.max(1, cols.length)))
-    for (let s = 0; s < rows.length; s += perStmt) {
-      const part = rows.slice(s, s + perStmt)
+    const head = `INSERT INTO ${qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)} (${cols.map(quoteId).join(", ")}) VALUES `
+    const params = rows.map((r) => cols.map((c) => toMysqlParam(r[c], this.colType(plan, c))))
+    // each tuple costs its values plus "(", ", " separators and ")"
+    const tupleBytes = (p: unknown[]) => p.reduce<number>((n, v) => n + inlinedParamBytes(v), 0) + 2 * p.length + 2
+    const packet = await this.maxAllowedPacket(conn)
+    const budget = statementBudget(packet, Buffer.byteLength(head + suffix))
+    for (const part of splitByPacket(params, tupleBytes, budget, perStmt, packet)) {
       const values: unknown[] = []
-      const tuples = part.map((r) => `(${cols.map((c) => (values.push(toMysqlParam(r[c], this.colType(plan, c))), "?")).join(", ")})`)
-      await conn.query(
-        `INSERT INTO ${qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)} (${cols.map(quoteId).join(", ")}) VALUES ${tuples.join(", ")}${suffix}`,
-        values
-      )
+      const tuples = part.map((p) => `(${p.map((v) => (values.push(v), "?")).join(", ")})`)
+      await conn.query(`${head}${tuples.join(", ")}${suffix}`, values)
     }
+  }
+
+  private packetCache: { value: number; at: number } | null = null
+  /**
+   * The server's max_allowed_packet (bytes), re-read every 5 minutes so that raising it on the server
+   * (SET GLOBAL ...) takes effect without restarting the job.
+   */
+  private async maxAllowedPacket(conn: PoolConnection): Promise<number> {
+    if (this.packetCache && Date.now() - this.packetCache.at < 300_000) return this.packetCache.value
+    const [rows] = await conn.query<RowDataPacket[]>("SELECT @@global.max_allowed_packet AS g, @@session.max_allowed_packet AS s")
+    // a session opened before SET GLOBAL keeps the old limit: the smaller of the two is the safe one
+    const value = Math.min(Number(rows[0]?.g) || 4 * 1024 * 1024, Number(rows[0]?.s) || 4 * 1024 * 1024)
+    this.packetCache = { value, at: Date.now() }
+    return value
+  }
+
+  /** Refuses a single-row statement that the server would answer by dropping the connection. */
+  private async checkSingleRow(conn: PoolConnection, sql: string, values: unknown[]) {
+    const bytes = Buffer.byteLength(sql) + values.reduce<number>((n, v) => n + inlinedParamBytes(v), 0)
+    const packet = await this.maxAllowedPacket(conn)
+    if (bytes > statementBudget(packet, 0)) throw new PacketTooLargeError(bytes, packet)
   }
 
   private async execUpsert(conn: PoolConnection, tableId: string, rows: Row[], keyColumns: string[]) {
@@ -922,10 +946,10 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
           continue
         }
         if (!updateCols.length) continue
-        await conn.query(`UPDATE ${ref} SET ${updateCols.map((c) => `${quoteId(c)} = ?`).join(", ")} WHERE ${keyColumns.map((c) => `${quoteId(c)} = ?`).join(" AND ")}`, [
-          ...updateCols.map((c) => toMysqlParam(r[c], this.colType(plan, c))),
-          ...keyParams(r),
-        ])
+        const sql = `UPDATE ${ref} SET ${updateCols.map((c) => `${quoteId(c)} = ?`).join(", ")} WHERE ${keyColumns.map((c) => `${quoteId(c)} = ?`).join(" AND ")}`
+        const params = [...updateCols.map((c) => toMysqlParam(r[c], this.colType(plan, c))), ...keyParams(r)]
+        await this.checkSingleRow(conn, sql, params)
+        await conn.query(sql, params)
       }
       await this.execInsert(conn, tableId, fresh)
       return
@@ -981,7 +1005,9 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
         // JSON columns compare as JSON values
         return t === "json" || t === "array" || t === "document" ? `${quoteId(c)} <=> CAST(? AS JSON)` : `${quoteId(c)} <=> ?`
       })
-    await conn.query(`DELETE FROM ${qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)} WHERE ${conds.join(" AND ")} LIMIT 1`, values)
+    const sql = `DELETE FROM ${qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)} WHERE ${conds.join(" AND ")} LIMIT 1`
+    await this.checkSingleRow(conn, sql, values)
+    await conn.query(sql, values)
   }
 
   async scanAll(plan: TargetTablePlan, batchSize: number, onBatch: (rows: Row[]) => Promise<void>): Promise<void> {
