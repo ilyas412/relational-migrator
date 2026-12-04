@@ -1,6 +1,7 @@
 import pg from "pg"
 import crypto from "node:crypto"
 import type { ColumnDef, Row, TableSchema, UniqueKey } from "../../core/canonical.js"
+import { RowBudget } from "../batching.js"
 import { normalizeForCompare, toPlainJson } from "../../core/canonical.js"
 import type {
   CdcBacklog,
@@ -535,12 +536,15 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
             const cursor = `rm_cur_${crypto.randomBytes(4).toString("hex")}`
             await client.query(`DECLARE ${cursor} NO SCROLL CURSOR FOR SELECT ${cols} FROM ${ref}`)
             try {
+              const budget = new RowBudget(batchSize)
               for (;;) {
                 if (signal.aborted) throw new Error("dibatalkan")
-                const { rows } = await client.query(`FETCH ${batchSize} FROM ${cursor}`)
+                const limit = budget.next
+                const { rows } = await client.query(`FETCH ${limit} FROM ${cursor}`)
                 if (!rows.length) break
+                budget.observe(rows)
                 await onBatch(rows, null)
-                if (rows.length < batchSize) break
+                if (rows.length < limit) break
               }
             } finally {
               await client.query(`CLOSE ${cursor}`).catch(() => {})
@@ -551,8 +555,10 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
           const keyList = keyColumns.map(quoteIdent)
           const firstKey = keyList[0]
           let last = chunk.lastKey
+          const budget = new RowBudget(batchSize)
           for (;;) {
             if (signal.aborted) throw new Error("dibatalkan")
+            const limit = budget.next
             const values: unknown[] = []
             const conds: string[] = []
             if (chunk.lower !== null) {
@@ -572,14 +578,15 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
             }
             const where = conds.length ? ` WHERE ${conds.join(" AND ")}` : ""
             const { rows } = await client.query(
-              `SELECT ${cols} FROM ${ref}${where} ORDER BY ${keyList.join(", ")} LIMIT ${batchSize}`,
+              `SELECT ${cols} FROM ${ref}${where} ORDER BY ${keyList.join(", ")} LIMIT ${limit}`,
               values
             )
             if (!rows.length) break
+            budget.observe(rows)
             const lastRow = rows[rows.length - 1]
             last = keyColumns.map((k) => lastRow[k])
             await onBatch(rows, last)
-            if (rows.length < batchSize) break
+            if (rows.length < limit) break
           }
         } finally {
           release(client)
@@ -1060,9 +1067,11 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     try {
       await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
       await client.query(`DECLARE rm_scan NO SCROLL CURSOR FOR SELECT * FROM ${qualified(plan.namespace, plan.name)}`)
+      const budget = new RowBudget(batchSize)
       for (;;) {
-        const { rows } = await client.query(`FETCH ${batchSize} FROM rm_scan`)
+        const { rows } = await client.query(`FETCH ${budget.next} FROM rm_scan`)
         if (!rows.length) break
+        budget.observe(rows)
         await onBatch(rows)
       }
       await client.query("COMMIT")

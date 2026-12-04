@@ -10,6 +10,7 @@ import { getConnection, getSchemaFor, mergeSchemaCache, toConfig } from "../conn
 import { getCheckpoint, getJobTables, jobSettings, type JobRow, type JobTableRow } from "../jobs/repo.js"
 import { JobMetrics, PgKeyMap, SourceClock, jobLog, saveErrorRecords, throttle, type PendingError } from "./support.js"
 import { writeWithIsolation } from "./writer.js"
+import { approxRowBytes, batchMaxBytes } from "../connectors/batching.js"
 import { diffColumns, evolveMapping, isEmptyDiff, observedDrift, widenFromDocuments, type SchemaDiff } from "./schema-evolution.js"
 
 export type RunOutcome =
@@ -821,6 +822,9 @@ export class JobRunner {
 
     let buffer: CdcTransaction[] = []
     let bufferedEvents = 0
+    /** Approximate size of the buffered events: large rows must not pile up until batchSize events. */
+    let bufferedBytes = 0
+    const maxBufferedBytes = batchMaxBytes()
     let chain: Promise<void> = Promise.resolve()
     let fatal: Error | null = null
     let rejectFatal!: (e: Error) => void
@@ -850,6 +854,7 @@ export class JobRunner {
       const txs = buffer
       buffer = []
       bufferedEvents = 0
+      bufferedBytes = 0
       applyingOldestMs = localTs(txs.find((t) => t.timestampMs)) ?? Date.now()
       cdc.writer.applying = true
       try {
@@ -912,6 +917,10 @@ export class JobRunner {
       idlePosition = null
       buffer.push(tx)
       bufferedEvents += tx.events.length
+      for (const e of tx.events) {
+        const r = e.after ?? e.before ?? e.key
+        bufferedBytes += r ? approxRowBytes(r) : 16
+      }
       cdc.reader.lastReadAt = new Date(now).toISOString()
       cdc.reader.transactions++
       cdc.reader.events += tx.events.length
@@ -920,7 +929,7 @@ export class JobRunner {
       const txLocal = localTs(tx)
       if (txLocal !== null) cdc.reader.readLagMs = Math.max(0, now - txLocal)
       cdc.writer.pendingEvents = bufferedEvents
-      if (bufferedEvents >= this.settings.batchSize || buffer.length >= 2000) {
+      if (bufferedEvents >= this.settings.batchSize || buffer.length >= 2000 || bufferedBytes >= maxBufferedBytes) {
         await flush()
         if (fatal) throw fatal
       }

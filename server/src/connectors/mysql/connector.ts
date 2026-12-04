@@ -1,6 +1,7 @@
 import mysql from "mysql2/promise"
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise"
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
+import { PROBE_ROWS, RowAccumulator, RowBudget } from "../batching.js"
 import { normalizeForCompare } from "../../core/canonical.js"
 import type {
   CdcBacklog,
@@ -513,8 +514,10 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
           }
           let last = chunk.lastKey
           const first = quoteId(keyColumns[0])
+          const budget = new RowBudget(batchSize)
           for (;;) {
             if (signal.aborted) throw new Error("dibatalkan")
+            const limit = budget.next
             const values: unknown[] = []
             const conds: string[] = []
             if (chunk.lower !== null) {
@@ -528,15 +531,16 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
             if (last) conds.push(keysetCondition(keyColumns, last, values, keyTypes))
             const where = conds.length ? ` WHERE ${conds.join(" AND ")}` : ""
             const [rows] = await conn.query<RowDataPacket[]>(
-              `SELECT ${cols} FROM ${ref}${where} ORDER BY ${keyColumns.map(quoteId).join(", ")} LIMIT ${batchSize}`,
+              `SELECT ${cols} FROM ${ref}${where} ORDER BY ${keyColumns.map(quoteId).join(", ")} LIMIT ${limit}`,
               values
             )
             if (!rows.length) break
+            budget.observe(rows as Row[])
             const canon = rows.map((r) => canonicalMysqlRow(r as Row, table))
             const lastRow = canon[canon.length - 1]
             last = keyColumns.map((k) => lastRow[k])
             await onBatch(canon, last)
-            if (rows.length < batchSize) break
+            if (rows.length < limit) break
           }
         } finally {
           release(conn)
@@ -562,25 +566,23 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
   ): Promise<void> {
     return new Promise((resolve, reject) => {
       const raw = (conn as unknown as { connection: { query(sql: string): { stream(o: object): NodeJS.ReadableStream } } }).connection
-      const stream = raw.query(sql).stream({ highWaterMark: batchSize }) as NodeJS.ReadableStream & {
+      // few rows buffered by the driver while paused: with large rows a high water mark of batchSize is itself ~GBs
+      const stream = raw.query(sql).stream({ highWaterMark: Math.min(batchSize, PROBE_ROWS) }) as NodeJS.ReadableStream & {
         pause(): void
         resume(): void
         destroy(err?: Error): void
       }
-      let buffer: Row[] = []
+      const buffer = new RowAccumulator(batchSize)
       let busy = false
       let ended = false
       let failed = false
       const flush = async () => {
-        if (!buffer.length) return
-        const rows = buffer
-        buffer = []
-        await onBatch(rows, null)
+        if (!buffer.rows.length) return
+        await onBatch(buffer.take(), null)
       }
       stream.on("data", (r: unknown) => {
         if (failed) return
-        buffer.push(canonicalMysqlRow(r as Row, table))
-        if (buffer.length >= batchSize && !busy) {
+        if (buffer.push(canonicalMysqlRow(r as Row, table)) && !busy) {
           busy = true
           stream.pause()
           flush()
