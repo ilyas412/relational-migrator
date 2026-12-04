@@ -135,6 +135,16 @@ Setelah job baris besar selesai dan dihapus, RSS `rm-api` tetap 2,2 GB. Memori t
 - Catatan PG→MySQL: tulisnya sekitar 0,85 MB/dtk. Mengisi 2 GB yang sama ke MySQL dengan skrip uji juga makan 2.425 dtk, jadi batasnya kecepatan tulis disk MySQL di VM ini, bukan migrator.
 - Run pertama PG→PG dan PG→MySQL gagal validasi dengan selisih tepat 100 baris, yaitu nilai berbeda pada 100 baris yang di-update lewat CDC dalam satu transaksi sekitar 100 MB. Penyebabnya validasi yang berjalan 4 dtk setelah lag terbaca 0 (B2), padahal transaksi itu butuh 122 dtk (PG→PG) dan 193 dtk (PG→MySQL) untuk diterapkan. Setelah skrip menunggu penghitung `applied`, kedua arah lolos. Hasilnya ada di `t3c-fix-pg.json` (run pertama) dan `t3c-fix-pg2.json`; arah Mongo dan MySQL di `t3c-fix-mongo.json` dan `t3c-fix-my.json`.
 
+**Uji ulang dengan perbaikan B3** (cabang `perbaikan/paket-mysql`, commit `2577625`, PR #10, di-deploy ke `rm-api`; 4 Desember pukul 15:50–16:36). Batch 16 MiB dari perbaikan B1 sudah mencegah kasus 1 MB per baris, jadi skenario yang masih gagal di `main` adalah satu baris yang lebih besar dari `max_allowed_packet` (64 MB). Opsi baru `--hugeRows`/`--hugeMb` di T3c membuat beberapa baris terakhir sumber PG sebesar itu. Skenario ini hanya mungkin dari sumber PG, karena MySQL sumber tidak bisa menyimpan atau membaca baris sebesar itu dan dokumen Mongo dibatasi 16 MB.
+
+| Skenario | Di `main` | Dengan perbaikan |
+|---|---|---|
+| PG→MySQL, 198 × 1 MB + 2 × 70 MB | statement > 64 MB → koneksi diputus, job mencoba ulang lalu gagal | **Job tetap berjalan.** 198 baris dan 100 update CDC tertulis. Kedua baris 70 MB menjadi error record: *"Satu baris (±70.0 MB setelah dikirim sebagai SQL) melebihi max_allowed_packet MySQL target (64.0 MB). Naikkan max_allowed_packet …"*. Validasi: tepat 2 baris hilang (keduanya), selebihnya 0 beda. |
+| PG→MySQL, 300 × 1 MB | lolos | 0 beda, 0 error record, RSS puncak 364 MB |
+| MySQL→MySQL, 300 × 1 MB | lolos | 0 beda, 0 error record, RSS puncak 540 MB |
+
+Hasilnya ada di `t3c-paket-huge.json` dan `t3c-paket-normal.json`. Tidak ada restart `rm-api`.
+
 ### T4. Banyak job paralel (100 rb baris per job, arah campuran PG/MySQL)
 
 **Run 1, tingkat 4 → 8 → 16:**
@@ -229,7 +239,7 @@ Deadlock (71 di PG→PG dan 42 di PG→MySQL) terjadi di penulis uji pada sumber
 
 Urutan menurut dampak.
 
-**B1. `rm-api` crash karena kehabisan heap pada baris besar (kritis) — diperbaiki di `perbaikan/batas-byte-batch`.**
+**B1. `rm-api` crash karena kehabisan heap pada baris besar (kritis) — diperbaiki (PR #9, sudah digabung ke `main`).**
 - Bukti: `t3c.json` → `journalOnRestart`, berisi `FATAL ERROR: Ineffective mark-compacts near heap limit Allocation failed - JavaScript heap out of memory` lalu `code=dumped, status=6/ABRT`. Crash terjadi saat validasi `full` PG→PG pada tabel 2.000 × 1 MB. Snapshot tabel yang sama sudah membuat RSS mencapai 3,7 GB.
 - Dampak: satu job dengan baris besar mematikan seluruh aplikasi, termasuk semua job lain.
 - Dugaan sebab: `batchSize` hanya dibatasi dalam jumlah baris (bawaan 1.000, `server/src/core/definition.ts:137`). Validasi (`server/src/validation/validator.ts`, `scanAll` dengan `batchSize`) dan snapshot menampung 1.000 baris × 1 MB sekaligus, sekitar 1 GB per sisi.
@@ -249,12 +259,15 @@ Urutan menurut dampak.
 - Saran: hitung lag juga dari selisih LSN slot (byte tertahan), dan tampilkan status "menunggu decode" bila WAL tertahan bertambah sementara tidak ada peristiwa yang masuk.
 - Cara mengulang: `t3a --dirs=pg-pg`, lalu lihat sampel di 10–40 dtk setelah commit.
 
-**B3. Baris besar ke MySQL gagal total dengan `write EPIPE` (tinggi) — teratasi oleh perbaikan B1 untuk `max_allowed_packet` 64 MB.**
+**B3. Baris besar ke MySQL gagal total dengan `write EPIPE` (tinggi) — diperbaiki di `perbaikan/paket-mysql` (PR #10).**
 - Bukti: `t3c.json`, run pg-my. Lima kali percobaan ulang semuanya `write EPIPE`, lalu job gagal tanpa menulis satu baris pun.
 - Dugaan sebab: satu `INSERT` multi-baris berisi sekitar 1.000 × 1 MB melebihi `max_allowed_packet` (64 MB), sehingga MySQL memutus koneksi. Akarnya sama dengan B1.
 - Masalah tambahan: pesan "gangguan sementara" dan percobaan ulang menyesatkan, karena error ini pasti terulang.
 - Saran: batasi ukuran batch dalam byte terhadap `max_allowed_packet`, dan golongkan error ini sebagai permanen dengan pesan yang jelas.
-- Status: dengan batch sekitar 16 MiB, PG→MySQL 2.000 × 1 MB lolos dengan 0 beda di server ini. Penulis MySQL masih memecah statement hanya per jumlah baris, jadi server dengan `max_allowed_packet` lebih kecil dari ukuran batch (misalnya 4 MB) masih bisa kena. Pemecahan per byte terhadap `max_allowed_packet` dan penggolongan error sebagai permanen tetap disarankan.
+- Status setelah PR #9: dengan batch sekitar 16 MiB, PG→MySQL 2.000 × 1 MB lolos dengan 0 beda di server ini. Namun penulis MySQL masih memecah statement hanya per jumlah baris, jadi server dengan `max_allowed_packet` lebih kecil dari ukuran batch (misalnya 4 MB), atau satu baris yang lebih besar dari `max_allowed_packet`, masih kena.
+- **Perbaikan** (commit `2577625`, PR #10): modul baru `server/src/connectors/mysql/packet.ts`. Ukuran tiap nilai setelah di-inline `mysql2` diperkirakan (byte UTF-8, escape, hex untuk `Buffer`), lalu statement `INSERT`/upsert dipecah supaya muat di 90% `max_allowed_packet` server. Batasnya diambil dari nilai terkecil antara global dan session, dan dibaca ulang tiap 5 menit. Satu baris yang sendirian sudah melewati batas tidak dikirim: penulis melempar error permanen dengan cara menaikkan batas, sehingga baris itu menjadi error record dan baris lain tetap ditulis. Hal yang sama berlaku untuk `UPDATE` per baris dan `DELETE` tabel tanpa kunci.
+- Tes: `test/unit/mysql-packet.test.ts` (10 tes) dan `test/integration/mysql-packet.test.ts` (2 tes ke MySQL sungguhan; ukuran baris dihitung dari `max_allowed_packet` server). Dengan penulis lama kedua tes integrasi gagal. Typecheck, 91 tes unit, dan 29 tes integrasi lolos.
+- Hasil uji ulang: lihat T3c di atas.
 
 **B4. Batalkan tidak selesai dalam 180 dtk saat mesin sibuk (sedang).**
 - Bukti: catatan teardown di T3c (my-pg), T4 (semua job), dan T6 (satu job), berisi "tidak berhenti dalam 180 dtk setelah Batalkan" lalu `409 Batalkan job dulu sebelum menghapus`. Setelah load turun, job memang berhenti dan cleanup berhasil (`cleanup.json`).
@@ -303,7 +316,10 @@ Urutan menurut dampak.
 
 **Perubahan pada skrip uji** (kekeliruan uji, bukan bug aplikasi): `waitCaughtUp` kini bisa menunggu penghitung `applied` mencapai nilai minimum (dipakai di T3a, T3c, dan T5); cleanup tidak lagi gagal total bila Mongo tidak terjangkau; ada opsi `--no-mongo`; dan tabel lebar bersumber MySQL memakai `varchar(20)`, karena 50 × `varchar(50)` tidak bisa dibuat di InnoDB.
 
-**Cabang perbaikan:** `perbaikan/batas-byte-batch` (commit `5e9e306`) memperbaiki B1 dan, untuk `max_allowed_packet` 64 MB, juga B3. Cabang ini belum digabung ke `main`. B5 belum diperbaiki.
+**Cabang perbaikan:**
+- `perbaikan/batas-byte-batch` (commit `5e9e306`) memperbaiki B1. Sudah digabung ke `main` lewat PR #9.
+- `perbaikan/paket-mysql` (commit `2577625`) memperbaiki B3. PR #10, belum digabung.
+- B2 dan B4–B10 belum diperbaiki.
 
 ## 5. Tidak teruji dan alasannya
 

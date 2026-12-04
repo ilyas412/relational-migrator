@@ -1335,6 +1335,14 @@ async function stageT3c() {
               n,
               Math.floor((mb * 1024 * 1024) / 32),
             ])
+            // --hugeRows=K: K baris terakhir dibuat lebih besar dari max_allowed_packet MySQL (--hugeMb, bawaan 70)
+            const huge = Number(opt("hugeRows") ?? 0)
+            if (huge > 0) {
+              const hugeMb = Number(opt("hugeMb") ?? 70)
+              await c.query(`UPDATE st_big SET body = repeat(md5(id::text), $2::int) WHERE id > $1`, [n - huge, Math.floor((hugeMb * 1024 * 1024) / 32)])
+              run.hugeRows = huge
+              run.hugeMb = hugeMb
+            }
           })
         else if (d.src === "my")
           await myDo(d.srcDb, async (c) => {
