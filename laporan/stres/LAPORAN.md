@@ -117,7 +117,7 @@ Disk yang terpakai selama jeda sekitar 0,1 GB, jadi penumpukan log tidak menggan
 | | Mongo→PG | Snapshot 5,7 dtk (35 baris/dtk), RSS 729 MB, CDC dikejar dalam 8 dtk, 0 beda |
 | 200 kolom × 50 rb | PG→PG | 52 dtk (959 baris/dtk), RSS 622 MB, CDC 5.000 update dikejar dalam 12 dtk, 0 beda |
 | | MySQL→PG | 61 dtk (814 baris/dtk), RSS 750 MB, CDC dikejar dalam 19 dtk, 0 beda |
-| | PG→MySQL | **Gagal**: `Row size too large (> 8126)` (B5) |
+| | PG→MySQL | **Gagal**: `Row size too large (> 8126)` (B5). Setelah perbaikan: 63 dtk (796 baris/dtk), 0 beda (lihat di bawah). |
 
 Setelah job baris besar selesai dan dihapus, RSS `rm-api` tetap 2,2 GB. Memori tidak dilepas (B6).
 
@@ -144,6 +144,17 @@ Setelah job baris besar selesai dan dihapus, RSS `rm-api` tetap 2,2 GB. Memori t
 | MySQL→MySQL, 300 × 1 MB | lolos | 0 beda, 0 error record, RSS puncak 540 MB |
 
 Hasilnya ada di `t3c-paket-huge.json` dan `t3c-paket-normal.json`. Tidak ada restart `rm-api`.
+
+**Uji ulang dengan perbaikan B5** (cabang `perbaikan/ukuran-baris-mysql`, commit `43dfd32`, PR #11, di-deploy ke `rm-api`; 4 Desember malam). Skenario: tabel lebar PG→MySQL, 200 kolom (50 × `varchar(50)`), 50.000 baris.
+
+| | Sebelum | Sesudah |
+|---|---|---|
+| Pembuatan tabel | gagal, `Row size too large (> 8126)` | berhasil; rencana memperingatkan kolom `VARCHAR` yang dibuat sebagai `TEXT` |
+| Snapshot | – | 62,8 dtk (796 baris/dtk), RSS puncak 647 MB |
+| CDC 5.000 update | – | diterapkan, lag ~0 setelah 13,9 dtk |
+| Validasi | – | 0 beda, 0 error record, tidak ada restart `rm-api` |
+
+Hasilnya ada di `t3c-baris-lebar.json`.
 
 ### T4. Banyak job paralel (100 rb baris per job, arah campuran PG/MySQL)
 
@@ -259,7 +270,7 @@ Urutan menurut dampak.
 - Saran: hitung lag juga dari selisih LSN slot (byte tertahan), dan tampilkan status "menunggu decode" bila WAL tertahan bertambah sementara tidak ada peristiwa yang masuk.
 - Cara mengulang: `t3a --dirs=pg-pg`, lalu lihat sampel di 10–40 dtk setelah commit.
 
-**B3. Baris besar ke MySQL gagal total dengan `write EPIPE` (tinggi) — diperbaiki di `perbaikan/paket-mysql` (PR #10).**
+**B3. Baris besar ke MySQL gagal total dengan `write EPIPE` (tinggi) — diperbaiki (PR #10, sudah digabung ke `main`).**
 - Bukti: `t3c.json`, run pg-my. Lima kali percobaan ulang semuanya `write EPIPE`, lalu job gagal tanpa menulis satu baris pun.
 - Dugaan sebab: satu `INSERT` multi-baris berisi sekitar 1.000 × 1 MB melebihi `max_allowed_packet` (64 MB), sehingga MySQL memutus koneksi. Akarnya sama dengan B1.
 - Masalah tambahan: pesan "gangguan sementara" dan percobaan ulang menyesatkan, karena error ini pasti terulang.
@@ -275,10 +286,13 @@ Urutan menurut dampak.
 - Cara mengulang: T6 (load sekitar 20) lalu Batalkan.
 - Saran: catat dan tampilkan status "sedang membatalkan", dan periksa titik pembatalan di loop snapshot dan CDC (sinyal abort ke query yang sedang berjalan).
 
-**B5. Tabel PG yang lebar gagal dibuat di MySQL: `Row size too large (> 8126)` (sedang).**
+**B5. Tabel PG yang lebar gagal dibuat di MySQL: `Row size too large (> 8126)` (sedang) — diperbaiki di `perbaikan/ukuran-baris-mysql` (PR #11).**
 - Bukti: `t3c-wide.json`, run pg-my. Tabel 200 kolom dengan 50 kolom `varchar(50)` dipetakan apa adanya ke `VARCHAR(50)` utf8mb4. Ukuran baris maksimum potensialnya sekitar 10 KB, melebihi batas InnoDB.
 - Saran: di `server/src/connectors/mysql/types.ts`, perkirakan ukuran baris dan alihkan sebagian kolom `VARCHAR` terpanjang ke `TEXT` bila melewati batas, disertai peringatan di rencana.
 - Cara mengulang: `t3c --part=wide --dirs=pg-my`.
+- **Perbaikan** (commit `43dfd32`, PR #11): modul baru `server/src/connectors/mysql/rowsize.ts` memperkirakan ukuran baris dari tipe native untuk batas InnoDB (8.126 byte) dan batas server (65.535 byte), dengan margin. `compilePipeline` memanggil hook baru `fitTable` milik target MySQL. Kolom `VARCHAR`/`VARBINARY` yang paling banyak menghemat byte diubah menjadi `TEXT`/`BLOB` sampai baris muat. Kolom kunci, kolom berindeks, dan kolom yang tipenya dipilih pengguna tidak diubah. Rencana menyebut kolom yang diubah, atau memperingatkan bila tidak ada yang bisa dipindah.
+- Tes: `test/unit/mysql-rowsize.test.ts` (8 tes) dan `test/integration/mysql-rowsize.test.ts` (7 tes ke MySQL sungguhan, dengan tabel sampai 400 kolom dan `varchar(2000)` yang diisi sampai panjang maksimum). Estimasinya tidak lebih longgar dari InnoDB. Tanpa perbaikan, 5 tes gagal. Typecheck, 99 tes unit, dan 36 tes integrasi lolos.
+- Hasil uji ulang: lihat T3c di atas.
 
 **B6. Memori tidak dilepas setelah job besar (sedang).**
 - Bukti: setelah T3c, tanpa job apa pun, RSS `rm-api` tetap 2,2 GB. Setelah restart terkendali, RSS turun ke 121 MB.
@@ -318,8 +332,9 @@ Urutan menurut dampak.
 
 **Cabang perbaikan:**
 - `perbaikan/batas-byte-batch` (commit `5e9e306`) memperbaiki B1. Sudah digabung ke `main` lewat PR #9.
-- `perbaikan/paket-mysql` (commit `2577625`) memperbaiki B3. PR #10, belum digabung.
-- B2 dan B4–B10 belum diperbaiki.
+- `perbaikan/paket-mysql` (commit `2577625`) memperbaiki B3. Sudah digabung ke `main` lewat PR #10.
+- `perbaikan/ukuran-baris-mysql` (commit `43dfd32`) memperbaiki B5. PR #11, belum digabung.
+- B2, B4, dan B6–B10 belum diperbaiki.
 
 ## 5. Tidak teruji dan alasannya
 
