@@ -1,0 +1,31 @@
+09:09:28 awal: pid 1572338 VmHWM: 809492 kB VmRSS: 167820 kB 
+[t3c +50s] pg-pg big: seed 48.8 dtk
+[t3c +93s] pg-pg big: snapshot 39.2 dtk (13 baris/dtk), RSS puncak 356 MB
+[t3c +124s] pg-pg big: CDC 100 update diterapkan, lag ~0 setelah 16.6 dtk, RSS puncak 467 MB
+[t3c +130s] pg-pg big: validasi passed, beda 0
+[t3c +139s] hasil: ../laporan/stres/hasil/t3c-b6-pg-pg.json (guard: -, restart rm-api terdeteksi: 0)
+09:12:48 60 dtk setelah pg-pg: pid 1572338 VmHWM: 809492 kB VmRSS: 213020 kB 
+[t3c +50s] pg-my big: seed 48.5 dtk
+[t3c +623s] pg-my big: snapshot 569.9 dtk (1 baris/dtk), RSS puncak 285 MB
+[t3c +774s] pg-my big: CDC 100 update diterapkan, lag ~0 setelah 142.8 dtk, RSS puncak 412 MB
+[t3c +997s] pg-my big: validasi passed, beda 0
+[t3c +1000s] hasil: ../laporan/stres/hasil/t3c-b6-pg-my.json (guard: -, restart rm-api terdeteksi: 0)
+09:30:30 60 dtk setelah pg-my: pid 1572338 VmHWM: 809492 kB VmRSS: 251864 kB 
+[t3c +540s] my-pg big: seed 539.4 dtk
+[t3c +559s] my-pg big: snapshot 15.4 dtk (32 baris/dtk), RSS puncak 347 MB
+[t3c +680s] my-pg big: CDC 100 update diterapkan, lag ~0 setelah 8 dtk, RSS puncak 554 MB
+[t3c +860s] my-pg big: validasi passed, beda 0
+[t3c +865s] hasil: ../laporan/stres/hasil/t3c-b6-my-pg.json (guard: -, restart rm-api terdeteksi: 0)
+09:45:56 60 dtk setelah my-pg: pid 1572338 VmHWM: 809492 kB VmRSS: 198448 kB 
+[t3c +19s] pg-mg big: seed 17.8 dtk
+[t3c +75s] pg-mg big: snapshot 54.9 dtk (4 baris/dtk), RSS puncak 324 MB
+[t3c +121s] pg-mg big: CDC 100 update diterapkan, lag ~0 setelah 40.2 dtk, RSS puncak 398 MB
+[t3c +124s] pg-mg big: validasi passed, beda 0
+[t3c +134s] hasil: ../laporan/stres/hasil/t3c-b6-pg-mg.json (guard: -, restart rm-api terdeteksi: 0)
+09:49:11 60 dtk setelah pg-mg: pid 1572338 VmHWM: 809492 kB VmRSS: 269476 kB 
+[t3c +39s] mg-pg big: seed 37.8 dtk
+[t3c +49s] mg-pg big: snapshot 5.3 dtk (38 baris/dtk), RSS puncak 429 MB
+[t3c +151s] mg-pg big: CDC 100 update diterapkan, lag ~0 setelah 6.1 dtk, RSS puncak 317 MB
+[t3c +154s] mg-pg big: validasi passed, beda 0
+[t3c +159s] hasil: ../laporan/stres/hasil/t3c-b6-mg-pg.json (guard: -, restart rm-api terdeteksi: 0)
+09:52:51 60 dtk setelah mg-pg: pid 1572338 VmHWM: 809492 kB VmRSS: 296524 kB 

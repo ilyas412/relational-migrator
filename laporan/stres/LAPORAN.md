@@ -166,12 +166,12 @@ Hasilnya ada di `t3c-baris-lebar.json`.
 | RSS idle sesudahnya | 213 MB | 252 MB | 198 MB | 269 MB | 297 MB |
 | Validasi | 0 beda | 0 beda | 0 beda | 0 beda | 0 beda |
 
-   RSS idle sebelum uji adalah 168 MB. Tidak ada tren naik, dan tidak ada restart `rm-api`. Hasilnya ada di `t3c-b6-*.json` dan `b6/rm-api-semua-arah.log`.
+   RSS idle sebelum uji adalah 168 MB. Tidak ada tren naik, dan tidak ada restart `rm-api`. Hasilnya ada di `t3c-b6-*.json` dan `b6/rm-api-semua-arah.txt`.
 2. **Heap snapshot pada instance API terpisah** (skrip baru `server/scripts/mem-diag.ts`, metadata DB `st_mem_meta`, dibandingkan dengan `server/scripts/heap-diff.ts`):
    - **Satu job PG→PG 200 × 1 MB**: heap JS 68,6 MB sebelum job dan 69,2 MB sesudahnya. Selisihnya hanya kode hasil JIT, dan tidak ada objek baru di atas 256 KB.
    - **Enam job `snapshot_cdc` 500 × 1 MB berturut-turut dalam satu proses**: RSS idle setelah tiap putaran adalah 270, 282, 267, 283, 242, dan 269 MB. Heap setelah putaran 6 dibanding putaran 1 hanya +0,6 MB.
-   - Rinciannya ada di `b6/diag-200x1mb.log` dan `b6/diag-6-putaran.log`.
-3. **PG→PG 2.000 × 1 MB, mode `snapshot`, plus validasi `full`**: RSS puncak 448 MB, lalu 143 MB 60 dtk setelah job dihapus. RSS awal 115 MB. Pengaturan glibc (`MALLOC_ARENA_MAX=2` dan ambang mmap/trim 128 KB) hanya menurunkannya ke 121 MB, jadi unit systemd tidak diubah. Lihat `b6/diag-2000x1mb-glibc.log`.
+   - Rinciannya ada di `b6/diag-200x1mb.txt` dan `b6/diag-6-putaran.txt`.
+3. **PG→PG 2.000 × 1 MB, mode `snapshot`, plus validasi `full`**: RSS puncak 448 MB, lalu 143 MB 60 dtk setelah job dihapus. RSS awal 115 MB. Pengaturan glibc (`MALLOC_ARENA_MAX=2` dan ambang mmap/trim 128 KB) hanya menurunkannya ke 121 MB, jadi unit systemd tidak diubah. Lihat `b6/diag-2000x1mb-glibc.txt`.
 
 Selama uji ini juga tercatat dua hal kecil, keduanya **belum diperbaiki**:
 - Validasi `full` putaran 5 pada `mem-diag.ts` sekali gagal. Skrip itu memulai validasi 30 dtk setelah update CDC 100 × 1 MB tanpa menunggu penghitung `applied`, jadi kemungkinan besar penyebabnya sama dengan B2. Database ujinya sudah dihapus, jadi penyebab pastinya tidak bisa dicek.

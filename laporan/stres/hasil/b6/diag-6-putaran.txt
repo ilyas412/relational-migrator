@@ -1,0 +1,31 @@
+[51s] seed 500 × 1 MB
+[62s] idle awal {"rssMB":120,"hwmMB":133,"brkHeapMB":4}
+[66s] heap snapshot 1-awal: 27 MB file, proses {"rssMB":242,"hwmMB":242,"brkHeapMB":140}
+[130s] snapshot selesai, RSS puncak 336 MB
+[206s] validasi passed, RSS puncak 533 MB
+[208s] job dihapus {"rssMB":367,"hwmMB":610,"brkHeapMB":160}
+[268s] putaran 1: 60 dtk setelah job dihapus {"rssMB":270,"hwmMB":610,"brkHeapMB":160}
+[272s] heap snapshot 2a-setelah-putaran-1: 28 MB file, proses {"rssMB":269,"hwmMB":610,"brkHeapMB":161}
+[350s] snapshot selesai, RSS puncak 368 MB
+[420s] validasi passed, RSS puncak 368 MB
+[421s] job dihapus {"rssMB":272,"hwmMB":622,"brkHeapMB":131}
+[481s] putaran 2: 60 dtk setelah job dihapus {"rssMB":282,"hwmMB":622,"brkHeapMB":131}
+[567s] snapshot selesai, RSS puncak 395 MB
+[624s] validasi passed, RSS puncak 464 MB
+[625s] job dihapus {"rssMB":262,"hwmMB":637,"brkHeapMB":131}
+[685s] putaran 3: 60 dtk setelah job dihapus {"rssMB":267,"hwmMB":637,"brkHeapMB":131}
+[766s] snapshot selesai, RSS puncak 384 MB
+[836s] validasi passed, RSS puncak 471 MB
+[837s] job dihapus {"rssMB":281,"hwmMB":646,"brkHeapMB":131}
+[897s] putaran 4: 60 dtk setelah job dihapus {"rssMB":283,"hwmMB":646,"brkHeapMB":131}
+[985s] snapshot selesai, RSS puncak 392 MB
+[1042s] validasi failed, RSS puncak 853 MB
+[1042s] job dihapus {"rssMB":470,"hwmMB":886,"brkHeapMB":131}
+[1102s] putaran 5: 60 dtk setelah job dihapus {"rssMB":242,"hwmMB":886,"brkHeapMB":131}
+[1196s] snapshot selesai, RSS puncak 364 MB
+[1256s] validasi passed, RSS puncak 364 MB
+[1258s] job dihapus {"rssMB":258,"hwmMB":886,"brkHeapMB":131}
+[1318s] putaran 6: 60 dtk setelah job dihapus {"rssMB":269,"hwmMB":886,"brkHeapMB":131}
+[1321s] heap snapshot 2-setelah-job: 28 MB file, proses {"rssMB":255,"hwmMB":886,"brkHeapMB":144}
+[1321s] setelah snapshot (GC penuh) {"rssMB":255,"hwmMB":886,"brkHeapMB":144}
+# heap-diff putaran 1 → 6: total self size 69.4 MB → 70.0 MB (yang bertambah hanya kode JIT)
