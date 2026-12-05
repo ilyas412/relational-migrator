@@ -119,7 +119,7 @@ Disk yang terpakai selama jeda sekitar 0,1 GB, jadi penumpukan log tidak menggan
 | | MySQL→PG | 61 dtk (814 baris/dtk), RSS 750 MB, CDC dikejar dalam 19 dtk, 0 beda |
 | | PG→MySQL | **Gagal**: `Row size too large (> 8126)` (B5). Setelah perbaikan: 63 dtk (796 baris/dtk), 0 beda (lihat di bawah). |
 
-Setelah job baris besar selesai dan dihapus, RSS `rm-api` tetap 2,2 GB. Memori tidak dilepas (B6).
+Setelah job baris besar selesai dan dihapus, RSS `rm-api` tetap 2,2 GB. Memori tidak dilepas (B6). Setelah perbaikan B1, gejala ini tidak muncul lagi (lihat uji ulang B6 di bawah).
 
 **Uji ulang baris besar dengan perbaikan B1** (cabang `perbaikan/batas-byte-batch`, commit `5e9e306`, di-deploy ke `rm-api`; 4 Desember pukul 10:55–13:51):
 
@@ -155,6 +155,27 @@ Hasilnya ada di `t3c-paket-huge.json` dan `t3c-paket-normal.json`. Tidak ada res
 | Validasi | – | 0 beda, 0 error record, tidak ada restart `rm-api` |
 
 Hasilnya ada di `t3c-baris-lebar.json`.
+
+**Uji ulang B6 (memori tidak dilepas)** dengan `main` `940a967`, yang sudah berisi perbaikan B1, B3, dan B5; 5 Desember pukul 08:40–10:15. Hasilnya: memori dilepas, dan tidak ada kebocoran yang perlu diperbaiki.
+
+1. **`rm-api` sungguhan, T3c 500 × 1 MB per arah** (Mongo 200 × 1 MB). RSS diukur 60 dtk setelah tiap arah selesai dan job-nya dihapus:
+
+| | PG→PG | PG→MySQL | MySQL→PG | PG→Mongo | Mongo→PG |
+|---|---|---|---|---|---|
+| RSS puncak selama job | 467 MB | 412 MB | 554 MB | 398 MB | 429 MB |
+| RSS idle sesudahnya | 213 MB | 252 MB | 198 MB | 269 MB | 297 MB |
+| Validasi | 0 beda | 0 beda | 0 beda | 0 beda | 0 beda |
+
+   RSS idle sebelum uji adalah 168 MB. Tidak ada tren naik, dan tidak ada restart `rm-api`. Hasilnya ada di `t3c-b6-*.json` dan `b6/rm-api-semua-arah.log`.
+2. **Heap snapshot pada instance API terpisah** (skrip baru `server/scripts/mem-diag.ts`, metadata DB `st_mem_meta`, dibandingkan dengan `server/scripts/heap-diff.ts`):
+   - **Satu job PG→PG 200 × 1 MB**: heap JS 68,6 MB sebelum job dan 69,2 MB sesudahnya. Selisihnya hanya kode hasil JIT, dan tidak ada objek baru di atas 256 KB.
+   - **Enam job `snapshot_cdc` 500 × 1 MB berturut-turut dalam satu proses**: RSS idle setelah tiap putaran adalah 270, 282, 267, 283, 242, dan 269 MB. Heap setelah putaran 6 dibanding putaran 1 hanya +0,6 MB.
+   - Rinciannya ada di `b6/diag-200x1mb.log` dan `b6/diag-6-putaran.log`.
+3. **PG→PG 2.000 × 1 MB, mode `snapshot`, plus validasi `full`**: RSS puncak 448 MB, lalu 143 MB 60 dtk setelah job dihapus. RSS awal 115 MB. Pengaturan glibc (`MALLOC_ARENA_MAX=2` dan ambang mmap/trim 128 KB) hanya menurunkannya ke 121 MB, jadi unit systemd tidak diubah. Lihat `b6/diag-2000x1mb-glibc.log`.
+
+Selama uji ini juga tercatat dua hal kecil, keduanya **belum diperbaiki**:
+- Validasi `full` putaran 5 pada `mem-diag.ts` sekali gagal. Skrip itu memulai validasi 30 dtk setelah update CDC 100 × 1 MB tanpa menunggu penghitung `applied`, jadi kemungkinan besar penyebabnya sama dengan B2. Database ujinya sudah dihapus, jadi penyebab pastinya tidak bisa dicek.
+- Log mencatat `gagal mencatat notifikasi … notification_events_job_id_fkey` ketika job dihapus tepat setelah selesai. Notifikasi `job.completed` ditulis setelah job-nya terhapus (B11).
 
 ### T4. Banyak job paralel (100 rb baris per job, arah campuran PG/MySQL)
 
@@ -286,7 +307,7 @@ Urutan menurut dampak.
 - Cara mengulang: T6 (load sekitar 20) lalu Batalkan.
 - Saran: catat dan tampilkan status "sedang membatalkan", dan periksa titik pembatalan di loop snapshot dan CDC (sinyal abort ke query yang sedang berjalan).
 
-**B5. Tabel PG yang lebar gagal dibuat di MySQL: `Row size too large (> 8126)` (sedang) — diperbaiki di `perbaikan/ukuran-baris-mysql` (PR #11).**
+**B5. Tabel PG yang lebar gagal dibuat di MySQL: `Row size too large (> 8126)` (sedang) — diperbaiki (PR #11, sudah digabung ke `main`).**
 - Bukti: `t3c-wide.json`, run pg-my. Tabel 200 kolom dengan 50 kolom `varchar(50)` dipetakan apa adanya ke `VARCHAR(50)` utf8mb4. Ukuran baris maksimum potensialnya sekitar 10 KB, melebihi batas InnoDB.
 - Saran: di `server/src/connectors/mysql/types.ts`, perkirakan ukuran baris dan alihkan sebagian kolom `VARCHAR` terpanjang ke `TEXT` bila melewati batas, disertai peringatan di rencana.
 - Cara mengulang: `t3c --part=wide --dirs=pg-my`.
@@ -294,9 +315,11 @@ Urutan menurut dampak.
 - Tes: `test/unit/mysql-rowsize.test.ts` (8 tes) dan `test/integration/mysql-rowsize.test.ts` (7 tes ke MySQL sungguhan, dengan tabel sampai 400 kolom dan `varchar(2000)` yang diisi sampai panjang maksimum). Estimasinya tidak lebih longgar dari InnoDB. Tanpa perbaikan, 5 tes gagal. Typecheck, 99 tes unit, dan 36 tes integrasi lolos.
 - Hasil uji ulang: lihat T3c di atas.
 
-**B6. Memori tidak dilepas setelah job besar (sedang).**
-- Bukti: setelah T3c, tanpa job apa pun, RSS `rm-api` tetap 2,2 GB. Setelah restart terkendali, RSS turun ke 121 MB.
-- Saran: periksa buffer dan cache yang tetap direferensikan setelah job selesai. Hal ini juga memperbesar risiko B1 untuk job berikutnya.
+**B6. Memori tidak dilepas setelah job besar (sedang) — teratasi oleh perbaikan B1 (PR #9); bukan kebocoran.**
+- Bukti awal: setelah T3c, tanpa job apa pun, RSS `rm-api` tetap 2,2 GB. Setelah restart terkendali, RSS turun ke 121 MB.
+- Penyebab: sebelum perbaikan B1, pembaca mengambil batch berisi ratusan MB, sehingga heap V8 membengkak sampai beberapa GB dan tertahan. Sejak batas byte per batch masuk, puncak memori tetap di bawah 900 MB.
+- Uji ulang (lihat T3c): heap JS tidak menahan data job, dengan selisih +0,6 MB setelah 6 job berturut-turut. Di `rm-api`, RSS idle setelah job besar di kelima arah adalah 198–297 MB, tanpa tren naik. Angka ini wajar karena V8 menyimpan sebagian heap untuk dipakai lagi.
+- Tidak ada perubahan kode. Skrip diagnostik `server/scripts/mem-diag.ts` dan `server/scripts/heap-diff.ts` disimpan di cabang ini untuk pemeriksaan berikutnya. Heap snapshot tidak disimpan karena bisa berisi isi `server/.env`.
 
 **B7. Job `snapshot_cdc` memegang slot worker selamanya, sehingga job yang mengantre tidak pernah berjalan (sedang).**
 - Bukti: T4 tingkat 16. Delapan job berstatus "Menunggu slot worker kosong" sampai job lain dibatalkan.
@@ -326,6 +349,11 @@ Urutan menurut dampak.
 - **`max_slot_wal_keep_size=-1`.** Snapshot baris besar sempat membuat slot menahan WAL 4,5 GB. Batas, misalnya 20–50 GB, mencegah disk penuh bila job macet, dengan risiko slot dibatalkan.
 - **`batchSize`:** turunkan untuk tabel dengan kolom besar (lihat B1/B3).
 
+**B11. Notifikasi `job.completed` hilang bila job dihapus tepat setelah selesai (rendah).**
+- Bukti: log uji ulang B6 mencatat `gagal mencatat notifikasi … violates foreign key constraint "notification_events_job_id_fkey"`.
+- Dampak: hanya satu notifikasi yang hilang, untuk job yang memang sudah dihapus. Data migrasi tidak terpengaruh.
+- Saran: abaikan pelanggaran FK ini dengan tenang (job sudah tidak ada), atau catat event sebelum job boleh dihapus.
+
 **Hal yang bukan bug, dicatat agar tidak diulang:** deadlock di T8 berasal dari penulis uji. Load tinggi di T6 sebagian besar disebabkan pembangkit beban di mesin yang sama.
 
 **Perubahan pada skrip uji** (kekeliruan uji, bukan bug aplikasi): `waitCaughtUp` kini bisa menunggu penghitung `applied` mencapai nilai minimum (dipakai di T3a, T3c, dan T5); cleanup tidak lagi gagal total bila Mongo tidak terjangkau; ada opsi `--no-mongo`; dan tabel lebar bersumber MySQL memakai `varchar(20)`, karena 50 × `varchar(50)` tidak bisa dibuat di InnoDB.
@@ -333,8 +361,9 @@ Urutan menurut dampak.
 **Cabang perbaikan:**
 - `perbaikan/batas-byte-batch` (commit `5e9e306`) memperbaiki B1. Sudah digabung ke `main` lewat PR #9.
 - `perbaikan/paket-mysql` (commit `2577625`) memperbaiki B3. Sudah digabung ke `main` lewat PR #10.
-- `perbaikan/ukuran-baris-mysql` (commit `43dfd32`) memperbaiki B5. PR #11, belum digabung.
-- B2, B4, dan B6–B10 belum diperbaiki.
+- `perbaikan/ukuran-baris-mysql` (commit `43dfd32`) memperbaiki B5. Sudah digabung ke `main` lewat PR #11.
+- B6 teratasi oleh perbaikan B1, tanpa perubahan kode tambahan.
+- B2, B4, B7–B10, dan B11 belum diperbaiki.
 
 ## 5. Tidak teruji dan alasannya
 
