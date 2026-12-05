@@ -150,6 +150,11 @@ async function main() {
     if (!process.argv.includes("--no-heap")) await snapshot(pid, "2-setelah-job")
     say(`setelah snapshot (GC penuh) ${JSON.stringify(procMem(pid))}`)
   } finally {
+    const ev = await pgAdmin(
+      async (c) => (await c.query(`SELECT kind, count(*)::int AS n, count(*) FILTER (WHERE job_id IS NULL)::int AS tanpa_job FROM notification_events GROUP BY kind ORDER BY kind`)).rows,
+      META
+    ).catch((e) => [{ error: String(e) }])
+    say(`notification_events: ${JSON.stringify(ev)}`)
     child.kill("SIGTERM")
     await new Promise((r) => child.once("exit", r))
     fs.writeFileSync(path.join(OUT, "server.log"), output)

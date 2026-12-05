@@ -175,7 +175,7 @@ Hasilnya ada di `t3c-baris-lebar.json`.
 
 Selama uji ini juga tercatat dua hal kecil, keduanya **belum diperbaiki**:
 - Validasi `full` putaran 5 pada `mem-diag.ts` sekali gagal. Skrip itu memulai validasi 30 dtk setelah update CDC 100 × 1 MB tanpa menunggu penghitung `applied`, jadi kemungkinan besar penyebabnya sama dengan B2. Database ujinya sudah dihapus, jadi penyebab pastinya tidak bisa dicek.
-- Log mencatat `gagal mencatat notifikasi … notification_events_job_id_fkey` ketika job dihapus tepat setelah selesai. Notifikasi `job.completed` ditulis setelah job-nya terhapus (B11).
+- Log mencatat `gagal mencatat notifikasi … notification_events_job_id_fkey` ketika job dihapus tepat setelah selesai. Notifikasi `job.completed` ditulis setelah job-nya terhapus (B11, diperbaiki di PR #12; lihat di bawah).
 
 ### T4. Banyak job paralel (100 rb baris per job, arah campuran PG/MySQL)
 
@@ -349,10 +349,15 @@ Urutan menurut dampak.
 - **`max_slot_wal_keep_size=-1`.** Snapshot baris besar sempat membuat slot menahan WAL 4,5 GB. Batas, misalnya 20–50 GB, mencegah disk penuh bila job macet, dengan risiko slot dibatalkan.
 - **`batchSize`:** turunkan untuk tabel dengan kolom besar (lihat B1/B3).
 
-**B11. Notifikasi `job.completed` hilang bila job dihapus tepat setelah selesai (rendah).**
+**B11. Notifikasi `job.completed` hilang bila job dihapus tepat setelah selesai (rendah) — diperbaiki di `perbaikan/notifikasi-job-dihapus` (PR #12).**
 - Bukti: log uji ulang B6 mencatat `gagal mencatat notifikasi … violates foreign key constraint "notification_events_job_id_fkey"`.
-- Dampak: hanya satu notifikasi yang hilang, untuk job yang memang sudah dihapus. Data migrasi tidak terpengaruh.
-- Saran: abaikan pelanggaran FK ini dengan tenang (job sudah tidak ada), atau catat event sebelum job boleh dihapus.
+- Dampak: notifikasi untuk job yang sudah dihapus hilang. Data migrasi tidak terpengaruh. Selain event yang ditolak FK, event yang sudah tercatat juga ikut terhapus bersama job, termasuk antrean pengirimannya, karena `ON DELETE CASCADE`.
+- **Perbaikan** (commit `553e614`, PR #12):
+  - Migrasi `004_notification_events_job_set_null.sql` mengubah FK menjadi `ON DELETE SET NULL`, sehingga riwayat dan pengiriman yang tertunda tetap ada.
+  - `emitEvent` mencatat event tanpa rujukan job bila job sudah tidak ada, termasuk bila job terhapus di antara pencarian dan pemeriksaan FK. Kanal yang dibatasi ke job itu tetap menerimanya.
+  - Celah laten ikut ditutup: kalau `emitEvent` gagal di dalam transaksi (scheduler, alert lag CDC), transaksi pemanggil ikut batal. Kini `emitEvent` memakai savepoint.
+- Tes: `test/integration/notifications-deleted-job.test.ts` (4 tes; tanpa perbaikan 3 gagal). Typecheck, 99 tes unit, dan 32 tes integrasi lolos.
+- Uji ulang lewat aplikasi: `rm-api` menerapkan migrasi 004 saat restart. 6 job yang dihapus tepat setelah selesai menghasilkan 6 event `job.completed` yang tetap tersimpan (`job_id` NULL), tanpa satu pun peringatan FK. Log `rm-api` bersih tanpa restart. Lihat `b11/uji-ulang.txt`.
 
 **Hal yang bukan bug, dicatat agar tidak diulang:** deadlock di T8 berasal dari penulis uji. Load tinggi di T6 sebagian besar disebabkan pembangkit beban di mesin yang sama.
 
@@ -363,7 +368,8 @@ Urutan menurut dampak.
 - `perbaikan/paket-mysql` (commit `2577625`) memperbaiki B3. Sudah digabung ke `main` lewat PR #10.
 - `perbaikan/ukuran-baris-mysql` (commit `43dfd32`) memperbaiki B5. Sudah digabung ke `main` lewat PR #11.
 - B6 teratasi oleh perbaikan B1, tanpa perubahan kode tambahan.
-- B2, B4, B7–B10, dan B11 belum diperbaiki.
+- `perbaikan/notifikasi-job-dihapus` (commit `553e614`) memperbaiki B11. PR #12, belum digabung. Migrasi 004 sudah diterapkan ke metadata DB `rm-api` di VM uji.
+- B2, B4, dan B7–B10 belum diperbaiki.
 
 ## 5. Tidak teruji dan alasannya
 
