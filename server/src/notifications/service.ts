@@ -19,31 +19,58 @@ export function wakeDispatcher() {
 
 /**
  * Records an event and queues one delivery for every enabled channel subscribed to it. Never throws: a notification
- * problem must not break the job or the request that caused it.
+ * problem must not break the job or the request that caused it. When `db` is a transaction it works inside a
+ * savepoint, so a failure here does not abort the caller's transaction.
+ *
+ * The job may already be gone (deleted right after it finished): the event is then kept without a job reference
+ * instead of being refused by the foreign key, and channels limited to that job still receive it.
  */
 export async function emitEvent(e: NotificationEvent, db: Queryable = pool): Promise<number | null> {
+  const inTransaction = db !== pool
   try {
-    const sub = subscriptionOf(e.kind)
-    const { rows } = await db.query<{ id: string }>(
-      `INSERT INTO notification_events(kind, severity, job_id, title, body, data) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-      [e.kind, e.severity, e.jobId, e.title, e.body, e.data ? JSON.stringify(e.data) : null]
-    )
-    const id = Number(rows[0].id)
-    if (sub) {
-      const { rowCount } = await db.query(
-        `INSERT INTO notification_deliveries(event_id, channel_id)
-         SELECT $1, c.id FROM notification_channels c
-          WHERE c.enabled AND $2 = ANY(c.events) AND (cardinality(c.job_ids) = 0 OR $3::uuid = ANY(c.job_ids))
-         ON CONFLICT DO NOTHING`,
-        [id, sub, e.jobId]
-      )
-      if (rowCount) wake?.()
-    }
+    if (inTransaction) await db.query("SAVEPOINT rm_emit_event")
+    const id = await recordEvent(e, db)
+    if (inTransaction) await db.query("RELEASE SAVEPOINT rm_emit_event")
     return id
   } catch (err) {
+    if (inTransaction) await db.query("ROLLBACK TO SAVEPOINT rm_emit_event").catch(() => {})
     log.warn("gagal mencatat notifikasi", { kind: e.kind, job: e.jobId, err: (err as Error).message })
     return null
   }
+}
+
+async function recordEvent(e: NotificationEvent, db: Queryable): Promise<number> {
+  const insert = (jobRef: "lookup" | "none") =>
+    db.query<{ id: string }>(
+      `INSERT INTO notification_events(kind, severity, job_id, title, body, data)
+       VALUES ($1, $2, ${jobRef === "lookup" ? "(SELECT id FROM jobs WHERE id = $3::uuid)" : "NULL::uuid"}, $4, $5, $6) RETURNING id`,
+      [e.kind, e.severity, jobRef === "lookup" ? e.jobId : null, e.title, e.body, e.data ? JSON.stringify(e.data) : null]
+    )
+  const inTransaction = db !== pool
+  let rows: { id: string }[]
+  try {
+    if (inTransaction) await db.query("SAVEPOINT rm_emit_insert")
+    ;({ rows } = await insert("lookup"))
+    if (inTransaction) await db.query("RELEASE SAVEPOINT rm_emit_insert")
+  } catch (err) {
+    // the job was deleted between the lookup and the foreign key check: keep the event without the reference
+    if ((err as { code?: string }).code !== "23503") throw err
+    if (inTransaction) await db.query("ROLLBACK TO SAVEPOINT rm_emit_insert")
+    ;({ rows } = await insert("none"))
+  }
+  const id = Number(rows[0].id)
+  const sub = subscriptionOf(e.kind)
+  if (sub) {
+    const { rowCount } = await db.query(
+      `INSERT INTO notification_deliveries(event_id, channel_id)
+       SELECT $1, c.id FROM notification_channels c
+        WHERE c.enabled AND $2 = ANY(c.events) AND (cardinality(c.job_ids) = 0 OR $3::uuid = ANY(c.job_ids))
+       ON CONFLICT DO NOTHING`,
+      [id, sub, e.jobId]
+    )
+    if (rowCount) wake?.()
+  }
+  return id
 }
 
 export async function jobRef(jobId: string, db: Queryable = pool): Promise<JobRef | null> {
