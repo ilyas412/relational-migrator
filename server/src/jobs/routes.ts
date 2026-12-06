@@ -7,7 +7,7 @@ import { audit } from "../audit.js"
 import { jobSettingsSchema, type PipelineDefinition } from "../core/definition.js"
 import { decodeStorable, toDisplay } from "../core/serde.js"
 import { getCheckpoint, getJob, type JobRow } from "./repo.js"
-import { cronProblem, nextCronRun } from "../scheduler/scheduler.js"
+import { cronProblem, nextCronRun, streamingSql, streamsFromStart } from "../scheduler/scheduler.js"
 import { refreshAppSettings } from "../settings/app-settings.js"
 import { compileFor } from "../pipelines/service.js"
 import { retryErrorRecords } from "../engine/retry.js"
@@ -224,7 +224,7 @@ export async function jobRoutes(app: FastifyInstance) {
         )
         const full = rows.find((r) => r.used >= r.max_concurrent_jobs)
         if (full) waitingReason = `Kuota koneksi ${full.name} penuh (${full.used}/${full.max_concurrent_jobs} job berjalan)`
-        else waitingReason = "Menunggu slot worker kosong"
+        else waitingReason = await slotWaitingReason(job)
       }
     }
     return {
@@ -548,4 +548,33 @@ export async function cleanupJobResources(jobId: string) {
   } catch {
     // the source may be unreachable; resources stay recorded so cleanup can be retried
   }
+}
+
+/**
+ * Why a queued job waits for a worker: snapshot slots and CDC slots are separate (a streaming CDC job does not hold a
+ * snapshot slot), so say which side is full across the live workers.
+ */
+async function slotWaitingReason(job: JobRow): Promise<string> {
+  const { rows } = await pool.query<{ workers: number; slots: number; cdc_slots: number; running: number; running_cdc: number }>(
+    `SELECT count(*)::int AS workers, COALESCE(sum(w.slots), 0)::int AS slots, COALESCE(sum(w.cdc_slots), 0)::int AS cdc_slots,
+            (SELECT count(*) FROM jobs j JOIN workers w2 ON w2.id = j.worker_id
+              WHERE j.status = 'running' AND w2.heartbeat_at > now() - interval '1 minute')::int AS running,
+            (SELECT count(*) FROM jobs j JOIN workers w2 ON w2.id = j.worker_id
+              WHERE j.status = 'running' AND w2.heartbeat_at > now() - interval '1 minute' AND ${streamingSql("j")})::int AS running_cdc
+       FROM workers w WHERE w.heartbeat_at > now() - interval '1 minute'`
+  )
+  const r = rows[0]
+  if (!r || r.workers === 0) return "Menunggu worker aktif (tidak ada worker yang berjalan)"
+  const snapshotRunning = r.running - r.running_cdc
+  if (r.running >= r.slots + r.cdc_slots) {
+    return `Menunggu worker kosong (${r.running} job berjalan, batas ${r.slots} snapshot + ${r.cdc_slots} CDC)`
+  }
+  if (streamsFromStart(job)) {
+    return `Menunggu slot CDC kosong (${r.running_cdc}/${r.cdc_slots} job CDC berjalan; naikkan WORKER_CDC_SLOTS bila perlu)`
+  }
+  return (
+    `Menunggu slot snapshot kosong (${snapshotRunning}/${r.slots} job sedang snapshot` +
+    (r.running_cdc ? `; ${r.running_cdc} job CDC berjalan di slot CDC terpisah` : "") +
+    ")"
+  )
 }

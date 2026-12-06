@@ -456,12 +456,12 @@ export default function DashboardPage() {
                     <StatusDot tone="success" />
                     <span className="truncate font-medium">{w.hostname}</span>
                   </span>
-                  <span className="tabular shrink-0 text-xs">
-                    {w.running}/{w.slots} slot
+                  <span className="tabular shrink-0 text-xs" title="Job snapshot / slot snapshot · job CDC / slot CDC">
+                    {w.running - w.running_cdc}/{w.slots} snapshot · {w.running_cdc}/{w.cdc_slots} CDC
                   </span>
                 </div>
                 <Progress
-                  value={w.slots ? w.running / w.slots : 0}
+                  value={w.slots ? Math.min(1, (w.running - w.running_cdc) / w.slots) : 0}
                   tone="info"
                   className="mt-1.5 h-1.5"
                   label={`Slot terpakai ${w.hostname}`}
