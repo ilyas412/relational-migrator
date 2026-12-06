@@ -1,10 +1,10 @@
-# Tugas VM: perbaiki sisa temuan uji stres (B2, B4, B10)
+# Tugas VM: perbaiki sisa temuan uji stres (B2, B4, B9, B10)
 
 Kerjakan sebagai user `dev` di `~/rm`. Mulai dari `main` terbaru (`git checkout main && git pull`). Baca `AGENTS.md`, `HANDOFF.md`, dan bagian "Temuan" di `git show origin/uji/stres:laporan/stres/LAPORAN.md`.
 
-Target: selesai minggu ini. Kerjakan langsung tanpa menunggu persetujuan, satu temuan satu cabang, berurutan B10 → B2 → B4. Satu temuan yang buntu tidak menghentikan yang lain: catat lalu lanjut.
+Target: selesai minggu ini. Kerjakan langsung tanpa menunggu persetujuan, satu temuan satu cabang, berurutan B10 → B2 → B4 → B9. Satu temuan yang buntu tidak menghentikan yang lain: catat lalu lanjut.
 
-Sisa temuan lain (B7, B8, B9) dikerjakan terpisah di cabang `perbaikan/editor-banyak-tabel`, `perbaikan/katalog-mysql`, dan `perbaikan/slot-cdc-ui`; jangan ubah file yang sama untuk hal itu.
+Sisa temuan B7 dan B8 dikerjakan terpisah di cabang `perbaikan/slot-cdc-ui` dan `perbaikan/editor-banyak-tabel`; jangan kerjakan keduanya.
 
 ## Aturan
 - Sama seperti tugas sebelumnya: jangan cetak password atau isi `~/rahasia.txt`/`~/mongo-rm.uri`/`.env`; Mongo hanya database `rm_st_*`/`rm_mx_*`, batas 200 rb dokumen, jangan ubah replica set; PG/MySQL uji hanya `st_*`; bersihkan semuanya di akhir.
@@ -35,5 +35,12 @@ Cabang `perbaikan/batalkan-cepat`.
 - Tampilkan status "sedang membatalkan" (UI + API) sejak tombol ditekan sampai job benar-benar berhenti.
 - Target: dengan beban seperti T6 (load ±20) Batalkan selesai < 30 dtk; tes integrasi untuk pembatalan saat query panjang berjalan.
 
+## B9 — Katalog MySQL lambat untuk banyak tabel (17,9 dtk / 200 tabel, 129 dtk / 2.000 tabel)
+Cabang `perbaikan/katalog-mysql`.
+- Di sandbox ini TIDAK terulang: 2.000 tabel (5 kolom, PK + unique) dibaca `introspect()` dalam 0,4–2 dtk, dan tiap kueri `information_schema` (COLUMNS+TABLES, STATISTICS, KEY_COLUMN_USAGE) < 100 ms, termasuk setelah MySQL di-restart. `introspectAll` di `server/src/connectors/mysql/connector.ts` sudah tiga kueri per skema, bukan per tabel. Jadi dugaan "kueri per tabel" di laporan kemungkinan keliru.
+- Ukur dulu di VM, jangan menebak: buat ulang `st_*` dengan 200 dan 2.000 tabel, lalu catat waktu tiap kueri di `introspectAll` (jalankan sendiri dengan `mysql`, sesudah `systemctl restart mysqld` dan sesudah pemanasan), `SHOW VARIABLES LIKE 'information_schema_stats_expiry'`, serta waktu `getCatalog` lewat API dan waktu menulis `schema_cache`. Kandidat: `TABLE_ROWS`/`STATISTICS` memicu pembukaan tiap tabel di disk lambat, `KEY_COLUMN_USAGE` di MySQL 8, atau penulisan `schema_cache` jsonb yang besar.
+- Perbaiki bagian yang terbukti lambat (mis. estimasi baris dari `mysql.innodb_table_stats` dengan cadangan ke `TABLES.TABLE_ROWS` bila tak ada izin). Bila ternyata lambatnya dari disk VM/konfigurasi MySQL, tidak perlu perubahan kode: tulis temuannya dan saran konfigurasinya.
+- Target: katalog 2.000 tabel < 5 dtk di VM.
+
 ## Laporan
-Tambahkan hasil ke `laporan/stres/LAPORAN.md` di cabang `uji/stres` (bagian B2, B4, B10: perbaikan, tes, angka uji ulang sebelum/sesudah) dan push. Di akhir tampilkan: cabang yang di-push, link compare tiap PR (`https://github.com/ilyas412/relational-migrator/compare/main...<cabang>?expand=1`) dengan judul dan deskripsinya, serta temuan baru bila ada.
+Tambahkan hasil ke `laporan/stres/LAPORAN.md` di cabang `uji/stres` (bagian B2, B4, B9, B10: perbaikan, tes, angka uji ulang sebelum/sesudah) dan push. Di akhir tampilkan: cabang yang di-push, link compare tiap PR (`https://github.com/ilyas412/relational-migrator/compare/main...<cabang>?expand=1`) dengan judul dan deskripsinya, serta temuan baru bila ada.
