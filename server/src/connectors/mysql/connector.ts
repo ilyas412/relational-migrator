@@ -166,13 +166,48 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return all.filter((t) => wanted.has(t.key))
   }
 
+  /**
+   * Estimated rows per table (B9). information_schema.TABLES.TABLE_ROWS computes the statistics of every table whose
+   * cached statistics are missing or older than information_schema_stats_expiry (24 h by default): ±64 ms per table
+   * on the test VM, 129 s for 2,000 new tables. InnoDB's persistent statistics (mysql.innodb_table_stats) hold the
+   * same estimate and are read in milliseconds. TABLE_ROWS stays the fallback for other engines and for users
+   * without access to the mysql schema, then with a time limit: an estimate is not worth minutes (0 = counted when
+   * the snapshot starts).
+   */
+  private async rowEstimates(db: string): Promise<Map<string, number>> {
+    const pool = this.getPool()
+    const out = new Map<string, number>()
+    let innodb = true
+    try {
+      const [rows] = await pool.query<RowDataPacket[]>(`SELECT table_name AS tbl, n_rows AS n FROM mysql.innodb_table_stats WHERE database_name = ?`, [db])
+      // partitions are listed as "t#p#p0" (and "t#p#p0#sp#s0"): their estimates add up to the table's
+      for (const r of rows) {
+        const tbl = String(r.tbl).split(/#p#/i)[0]
+        out.set(tbl, (out.get(tbl) ?? 0) + Number(r.n ?? 0))
+      }
+    } catch {
+      innodb = false
+    }
+    try {
+      const [rows] = await pool.query<RowDataPacket[]>(
+        `SELECT /*+ MAX_EXECUTION_TIME(5000) */ TABLE_NAME AS tbl, TABLE_ROWS AS n FROM information_schema.TABLES
+          WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE'${innodb ? " AND ENGINE <> 'InnoDB'" : ""}`,
+        [db]
+      )
+      for (const r of rows) if (!out.has(String(r.tbl))) out.set(String(r.tbl), Number(r.n ?? 0))
+    } catch {
+      // statistics took too long: the snapshot counts the rows itself
+    }
+    return out
+  }
+
   private async introspectAll(): Promise<TableSchema[]> {
     const pool = this.getPool()
     const db = this.cfg.database
     const [cols] = await pool.query<RowDataPacket[]>(
       `SELECT c.TABLE_NAME AS tbl, c.COLUMN_NAME AS col, c.DATA_TYPE AS dataType, c.COLUMN_TYPE AS columnType,
               c.IS_NULLABLE AS nullable, c.CHARACTER_MAXIMUM_LENGTH AS charLen, c.NUMERIC_PRECISION AS prec,
-              c.NUMERIC_SCALE AS scale, c.EXTRA AS extra, t.TABLE_ROWS AS est
+              c.NUMERIC_SCALE AS scale, c.EXTRA AS extra
          FROM information_schema.COLUMNS c
          JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
         WHERE c.TABLE_SCHEMA = ? AND t.TABLE_TYPE = 'BASE TABLE'
@@ -194,12 +229,13 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
         [db]
       )
     )
+    const estimates = await this.rowEstimates(db)
     const tables = new Map<string, TableSchema>()
     for (const r of cols) {
       const key = `${db}.${r.tbl}`
       let t = tables.get(key)
       if (!t) {
-        t = { key, namespace: db, name: r.tbl, kind: "table", columns: [], primaryKey: [], uniqueKeys: [], estimatedRows: Number(r.est ?? 0) }
+        t = { key, namespace: db, name: r.tbl, kind: "table", columns: [], primaryKey: [], uniqueKeys: [], estimatedRows: estimates.get(String(r.tbl)) ?? 0 }
         tables.set(key, t)
       }
       const mapped = mysqlToCanonical(
