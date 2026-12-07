@@ -9,14 +9,16 @@ import { isTransientError } from "../connectors/registry.js"
 export async function writeWithIsolation(
   target: TargetConnector,
   ops: { op: WriteOp; eventIndex: number }[],
-  onFailed: (eventIndexes: number[], err: Error) => void
+  onFailed: (eventIndexes: number[], err: Error) => void,
+  signal?: AbortSignal
 ): Promise<void> {
   if (!ops.length) return
   try {
     await target.write(ops.map((o) => o.op))
     return
   } catch (err) {
-    if (isTransientError(err)) throw err
+    // a write cancelled with the job (B4) is not a bad row: no isolation, no error record, no retry
+    if (isTransientError(err) || signal?.aborted) throw err
     // group ops by event, keeping order
     const groups: { eventIndex: number; ops: WriteOp[] }[] = []
     for (const o of ops) {
@@ -31,7 +33,7 @@ export async function writeWithIsolation(
     const mid = Math.ceil(groups.length / 2)
     const left = groups.slice(0, mid).flatMap((g) => g.ops.map((op) => ({ op, eventIndex: g.eventIndex })))
     const right = groups.slice(mid).flatMap((g) => g.ops.map((op) => ({ op, eventIndex: g.eventIndex })))
-    await writeWithIsolation(target, left, onFailed)
-    await writeWithIsolation(target, right, onFailed)
+    await writeWithIsolation(target, left, onFailed, signal)
+    await writeWithIsolation(target, right, onFailed, signal)
   }
 }

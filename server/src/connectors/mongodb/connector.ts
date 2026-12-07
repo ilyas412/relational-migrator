@@ -121,6 +121,13 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     if (c) await c.close()
   }
 
+  /** Closing the client with force ends every operation and cursor in flight (the server kills the cursors). */
+  async cancelRunning(): Promise<void> {
+    const c = this.client
+    this.client = null
+    if (c) await c.close(true)
+  }
+
   // ------------------------------------------------------------------ source
 
   async test() {

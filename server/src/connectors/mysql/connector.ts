@@ -99,6 +99,8 @@ function keysetCondition(keyCols: string[], last: unknown[], values: unknown[], 
 export class MysqlConnector implements SourceConnector, TargetConnector {
   readonly type = "mysql" as const
   private pool: Pool | null = null
+  /** Server thread ids of the pool's connections, for cancelRunning. */
+  private readonly threads = new Set<number>()
   private readonly targetPlans = new Map<string, TargetTablePlan>()
   /**
    * Table readers take several pool connections each and hold them until closed. Taken one by one by readers
@@ -122,9 +124,16 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
         waitForConnections: true,
       })
       // Every session works in UTC so TIMESTAMP values are unambiguous.
-      ;(this.pool as unknown as { pool: { on(ev: string, fn: (c: { query(sql: string): void }) => void): void } }).pool.on(
+      ;(this.pool as unknown as { pool: { on(ev: string, fn: (c: { query(sql: string): void; threadId: number | null; once(ev: string, fn: () => void): void }) => void): void } }).pool.on(
         "connection",
-        (conn) => conn.query("SET time_zone = '+00:00'")
+        (conn) => {
+          conn.query("SET time_zone = '+00:00'")
+          const id = conn.threadId
+          if (id) {
+            this.threads.add(id)
+            conn.once("end", () => this.threads.delete(id))
+          }
+        }
       )
     }
     return this.pool
@@ -133,7 +142,23 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
   async close(): Promise<void> {
     const p = this.pool
     this.pool = null
+    this.threads.clear()
     if (p) await p.end()
+  }
+
+  async cancelRunning(): Promise<void> {
+    if (!this.threads.size) return
+    // a separate connection: the pool may be full of the very statements being cancelled
+    const conn = await mysql.createConnection({ ...mysqlOptions(this.cfg), connectTimeout: 10_000 })
+    try {
+      const [rows] = await conn.query<RowDataPacket[]>(
+        `SELECT ID AS id FROM information_schema.PROCESSLIST WHERE ID IN (?) AND COMMAND = 'Query'`,
+        [[...this.threads]]
+      )
+      for (const r of rows) await conn.query(`KILL QUERY ${Number(r.id)}`).catch(() => {})
+    } finally {
+      await conn.end().catch(() => {})
+    }
   }
 
   get database(): string {
