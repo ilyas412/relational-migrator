@@ -19,6 +19,7 @@ import type {
   WriteOp,
 } from "../types.js"
 import { canonicalToMongo, inferColumns } from "./types.js"
+import { compactDocOps, isDocOp, mongoWriteParallel, partitionByKey } from "./bulk.js"
 import { log } from "../../logger.js"
 
 export function mongoUri(cfg: ConnectionConfig): string {
@@ -518,9 +519,38 @@ export class MongoConnector implements SourceConnector, TargetConnector {
       }
       const coll = db.collection(this.collectionName(table))
       // reordering across documents is only safe when no other unique index links them
-      const batches = (await this.onlyIdUnique(coll)) ? groupBulk(items) : [items.flatMap((x) => x.bulk)]
-      for (const batch of batches) if (batch.length) await coll.bulkWrite(batch, { ordered: true })
+      if (!(await this.onlyIdUnique(coll))) {
+        const all = items.flatMap((x) => x.bulk)
+        if (all.length) await coll.bulkWrite(all, { ordered: true })
+        continue
+      }
+      const run = ops.slice(i - items.length, i)
+      if (run.every(isDocOp)) {
+        await this.writeDocOps(coll, run)
+        continue
+      }
+      for (const batch of groupBulk(items)) if (batch.length) await coll.bulkWrite(batch, { ordered: true })
     }
+  }
+
+  /**
+   * Operations on single documents only (the usual CDC flush): compacted per document, then spread over a few
+   * parallel bulkWrites by key (see bulk.ts). Every group is awaited before an error is reported, so a retry of the
+   * batch (error isolation, checkpoint) never runs while a part of it is still being written.
+   */
+  private async writeDocOps(coll: import("mongodb").Collection<Document>, run: WriteOp[]) {
+    const keyOf = (op: WriteOp) => docKey(op)!
+    const compact = compactDocOps(run as Parameters<typeof compactDocOps>[0], keyOf)
+    const parts = partitionByKey(compact, keyOf, mongoWriteParallel())
+    const results = await Promise.allSettled(
+      parts.map(async (part) => {
+        for (const batch of groupBulk(part.map((op) => ({ key: keyOf(op), bulk: this.toBulk(op) })))) {
+          if (batch.length) await coll.bulkWrite(batch, { ordered: true })
+        }
+      })
+    )
+    const failed = results.find((r): r is PromiseRejectedResult => r.status === "rejected")
+    if (failed) throw failed.reason
   }
 
   private uniqueCache = new Map<string, { at: number; onlyId: boolean }>()

@@ -614,10 +614,12 @@ export class JobRunner {
       if (changed) return this.applyEvents(items.map((it) => ({ ...it, table: this.compiled.byKey.get(it.table.key) ?? it.table })), phase, useShadow)
     }
 
+    const writeStart = performance.now()
     await writeWithIsolation(this.target, ops, (indexes, err) => {
       for (const idx of indexes) failed.set(idx, { stage: "writer", message: err.message })
     })
     await this.keyMap.flush()
+    const writeMs = performance.now() - writeStart
 
     const errors: PendingError[] = []
     const perTable = new Map<string, { written: number; errors: number; dropped: number; ignored: number }>()
@@ -639,6 +641,8 @@ export class JobRunner {
       tc.dropped += c.dropped
       tc.ignored += c.ignored
       const w = this.metrics.stage(key, "writer")
+      // time spent writing, shared between the tables of the batch by their number of events
+      w.ms += (writeMs * (c.written + c.errors + c.dropped + c.ignored)) / items.length
       w.in += c.written + c.errors
       w.out += c.written
       w.errors += errors.filter((e) => e.tableKey === key && e.stage === "writer").length
