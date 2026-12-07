@@ -49,6 +49,7 @@ const CDC_STATE_LABEL: Record<NonNullable<JobSummary["cdcState"]>, string> = {
   connecting: "menyambung",
   streaming: "berjalan",
   idle: "idle",
+  reading: "menunggu decode",
   catching_up: "mengejar",
   stalled: "macet",
 }

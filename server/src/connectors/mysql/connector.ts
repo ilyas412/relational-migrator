@@ -694,6 +694,8 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
       head: `${head.file}:${head.pos}`,
       bytes: applied,
       caughtUp,
+      headPoint: { file: head.file, pos: head.pos },
+      readPoint: read?.file ? { file: String(read.file), pos: Number(read.pos) } : null,
       warning: purged
         ? `Binlog ${String(ctx.applied!.file)} sudah dihapus server (retensi binlog); CDC tidak bisa lanjut, pilih "Ulangi snapshot"`
         : null,

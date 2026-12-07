@@ -118,6 +118,10 @@ export interface CdcBacklog {
   caughtUp: boolean | null
   /** Something the operator should act on (slot about to be lost, binlog purged…). */
   warning?: string | null
+  /** The head as a point comparable with comparePoints, to measure the lag from the source position. */
+  headPoint?: SnapshotPoint | null
+  /** How far the source reader really is (PostgreSQL: WAL decoded by the walsender), comparable with headPoint. */
+  readPoint?: SnapshotPoint | null
 }
 
 export interface SourceConnector {

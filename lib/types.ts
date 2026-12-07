@@ -352,7 +352,7 @@ export interface JobMetrics {
 }
 
 export type CdcState =
-  "connecting" | "streaming" | "idle" | "catching_up" | "stalled"
+  "connecting" | "streaming" | "idle" | "reading" | "catching_up" | "stalled"
 
 export interface CdcBacklog {
   head: string

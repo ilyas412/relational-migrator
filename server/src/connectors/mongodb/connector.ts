@@ -425,7 +425,17 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     } catch {
       // no access to the oplog: the window stays unknown
     }
-    return { head: head ? `cluster time ${formatClusterTime(head)}` : "–", bytes: null, retentionSeconds, caughtUp: null, warning }
+    // the reader's position: the time of its last resume token (also the post-batch token while idle)
+    const read = tokenTime(ctx.read ?? ctx.applied)
+    return {
+      head: head ? `cluster time ${formatClusterTime(head)}` : "–",
+      bytes: null,
+      retentionSeconds,
+      caughtUp: null,
+      warning,
+      headPoint: head,
+      readPoint: read,
+    }
   }
 
   describePosition(p: CdcPosition | SnapshotPoint | null | undefined): string {

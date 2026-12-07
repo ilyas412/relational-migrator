@@ -32,6 +32,12 @@ const STATE: Record<
   connecting: { label: "Menyambung", tone: "info", pulse: true, help: "Membuka stream perubahan di sumber." },
   streaming: { label: "Berjalan", tone: "success", pulse: true, help: "Perubahan mengalir dan diterapkan ke target." },
   idle: { label: "Idle · sinkron", tone: "success", help: "Tidak ada perubahan baru di sumber; target sudah sama dengan sumber." },
+  reading: {
+    label: "Menunggu decode",
+    tone: "warning",
+    pulse: true,
+    help: "Log sumber berisi perubahan yang belum terbaca: sumber masih men-decode atau mengirim transaksi (mis. transaksi besar di PostgreSQL). Target belum sinkron.",
+  },
   catching_up: { label: "Mengejar", tone: "warning", pulse: true, help: "Ada perubahan menumpuk; job sedang mengejar ketertinggalan." },
   stalled: {
     label: "Macet",
@@ -275,6 +281,8 @@ export function CdcProcesses({ detail }: { detail: JobDetail }) {
         ? STATE.stalled
         : shown === "idle"
           ? { label: "Idle", tone: "success" as const }
+          : shown === "reading"
+            ? { label: "Menunggu decode", tone: "warning" as const, pulse: true }
           : { label: "Membaca", tone: "success" as const, pulse: true }
   const writerState = !running
     ? STATE[shown]
