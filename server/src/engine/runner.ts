@@ -828,6 +828,8 @@ export class JobRunner {
     let bufferedEvents = 0
     /** Approximate size of the buffered events: large rows must not pile up until batchSize events. */
     let bufferedBytes = 0
+    /** Bytes of the batch being written (read-ahead counts it against the limit). */
+    let inFlightBytes = 0
     const maxBufferedBytes = batchMaxBytes()
     let chain: Promise<void> = Promise.resolve()
     let fatal: Error | null = null
@@ -858,6 +860,7 @@ export class JobRunner {
       const txs = buffer
       buffer = []
       bufferedEvents = 0
+      inFlightBytes = bufferedBytes
       bufferedBytes = 0
       applyingOldestMs = localTs(txs.find((t) => t.timestampMs)) ?? Date.now()
       cdc.writer.applying = true
@@ -902,6 +905,7 @@ export class JobRunner {
         for (const it of items) this.metrics.table(it.table.key).lastEventAt = now
       } finally {
         applyingOldestMs = null
+        inFlightBytes = 0
         cdc.writer.applying = false
         cdc.writer.pendingEvents = bufferedEvents
       }
@@ -933,9 +937,13 @@ export class JobRunner {
       const txLocal = localTs(tx)
       if (txLocal !== null) cdc.reader.readLagMs = Math.max(0, now - txLocal)
       cdc.writer.pendingEvents = bufferedEvents
-      if (bufferedEvents >= this.settings.batchSize || buffer.length >= 2000 || bufferedBytes >= maxBufferedBytes) {
-        await flush()
+      if (bufferedEvents >= this.settings.batchSize || buffer.length >= 2000 || bufferedBytes + inFlightBytes >= maxBufferedBytes) {
+        // the next batch is read while one is written (the reader no longer waits for every write; B10).
+        // Batches are still applied and checkpointed one after the other through the chain, and the batch being
+        // written counts against the byte limit, so memory stays bounded by batchMaxBytes.
+        if (cdc.writer.applying) await chain
         if (fatal) throw fatal
+        void flush()
       }
     }
 
