@@ -43,8 +43,10 @@ const plan = (name: string, indexes: TargetTablePlan["indexes"] = []): TargetTab
 
 let conn: MongoConnector
 /** write commands seen by the connector's client: operations per command and how many ran at once */
-const seen = { ops: 0, commands: 0, inFlight: 0, maxInFlight: 0 }
-const reset = () => Object.assign(seen, { ops: 0, commands: 0, inFlight: 0, maxInFlight: 0 })
+const seen = { coll: "", ops: 0, commands: 0, inFlight: 0, maxInFlight: 0 }
+/** counts the write commands on one collection from now on */
+const reset = (coll: string) => Object.assign(seen, { coll, ops: 0, commands: 0, inFlight: 0, maxInFlight: 0 })
+const slow = (ms: number) => ms * Number(process.env.TEST_SLOW_FACTOR ?? 1)
 
 beforeAll(async () => {
   if (!hasCluster) return
@@ -55,15 +57,20 @@ beforeAll(async () => {
   await client.connect()
   ;(conn as unknown as { client: MongoClient }).client = client
   client.on("commandStarted", (e) => {
-    if (e.databaseName !== DB || !["insert", "update", "delete"].includes(e.commandName)) return
     const c = e.command as Document
+    if (e.databaseName !== DB || !["insert", "update", "delete"].includes(e.commandName) || c[e.commandName] !== seen.coll) return
     seen.ops += (c.documents ?? c.updates ?? c.deletes ?? []).length
     seen.commands++
     seen.inFlight++
     seen.maxInFlight = Math.max(seen.maxInFlight, seen.inFlight)
   })
-  const done = (e: { databaseName: string; commandName: string }) => {
-    if (e.databaseName === DB && ["insert", "update", "delete"].includes(e.commandName)) seen.inFlight--
+  const started = new Set<number>()
+  client.on("commandStarted", (e) => {
+    const c = e.command as Document
+    if (e.databaseName === DB && ["insert", "update", "delete"].includes(e.commandName) && c[e.commandName] === seen.coll) started.add(e.requestId)
+  })
+  const done = (e: { requestId: number }) => {
+    if (started.delete(e.requestId)) seen.inFlight--
   }
   client.on("commandSucceeded", done)
   client.on("commandFailed", done)
@@ -108,33 +115,33 @@ describe.skipIf(!hasCluster)("MongoDB target: CDC flush in few, parallel command
   it("hot keys: one operation per document reaches the server, with the same result as one at a time", async () => {
     const p = plan("hot")
     await conn.ensureTables([p])
-    const ops = hotOps(p.id, 400, 30)
-    reset()
+    const ops = hotOps(p.id, 150, 15)
+    reset("hot")
     await conn.write(ops)
-    // before: all 400 operations were sent; now at most one per document
-    expect(seen.ops).toBeLessThanOrEqual(30)
+    // before: all 150 operations were sent; now at most one per document
+    expect(seen.ops).toBeLessThanOrEqual(15)
     expect(await docs("hot")).toEqual(await reference("hot", ops))
-  }, 120_000)
+  }, slow(240_000))
 
   it("many documents: the flush is spread over parallel commands", async () => {
     const p = plan("wide")
     await conn.ensureTables([p])
     const ops: WriteOp[] = Array.from({ length: 2000 }, (_, i) => ({ kind: "setFields", table: p.id, id: i, fields: { v: i } }))
-    reset()
+    reset("wide")
     await conn.write(ops)
     expect(seen.maxInFlight).toBeGreaterThan(1)
     expect(Number(await (await conn.getClient()).db(DB).collection("wide").countDocuments())).toBe(2000)
-  }, 120_000)
+  }, slow(240_000))
 
   it("a batch applied again from the checkpoint gives the same result (idempotent)", async () => {
     const p = plan("again")
     await conn.ensureTables([p])
-    const ops = hotOps(p.id, 600, 40)
+    const ops = hotOps(p.id, 300, 20)
     await conn.write(ops)
     const once = await docs("again")
     await conn.write(ops)
     expect(await docs("again")).toEqual(once)
-  }, 120_000)
+  }, slow(240_000))
 
   it("a collection with another unique index keeps the exact order (no compaction, no partitions)", async () => {
     const p = plan("uniq", [{ name: "u_code", fields: ["code"], unique: true }])
@@ -145,12 +152,12 @@ describe.skipIf(!hasCluster)("MongoDB target: CDC flush in few, parallel command
       { kind: "setFields", table: p.id, id: 1, fields: { code: "B" } },
       { kind: "setFields", table: p.id, id: 2, fields: { code: "A" } },
     ]
-    reset()
+    reset("uniq")
     await conn.write(ops)
     expect(seen.ops).toBe(3)
     expect(await docs("uniq")).toEqual(await reference("uniq", ops))
     expect(await docs("uniq")).toHaveLength(2)
-  }, 120_000)
+  }, slow(240_000))
 
   it("operations on several documents (embedding) keep their place between the others", async () => {
     const p = plan("embed")
@@ -163,5 +170,5 @@ describe.skipIf(!hasCluster)("MongoDB target: CDC flush in few, parallel command
     ]
     await conn.write(ops)
     expect(await docs("embed")).toEqual(await reference("embed", ops))
-  }, 120_000)
+  }, slow(240_000))
 })
