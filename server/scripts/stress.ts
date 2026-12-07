@@ -481,7 +481,8 @@ async function api<T = any>(method: string, url: string, body?: unknown, timeout
 async function login() {
   await api("POST", "/api/auth/login", { email: S.adminEmail, password: S.adminPass })
 }
-async function waitFor<T>(what: string, timeoutMs: number, fn: () => Promise<T | null | undefined | false>, everyMs = 2000): Promise<T> {
+/** guard=false: tidak berhenti saat penjaga sumber daya aktif (teardown harus tetap menunggu Batalkan selesai) */
+async function waitFor<T>(what: string, timeoutMs: number, fn: () => Promise<T | null | undefined | false>, everyMs = 2000, guard = true): Promise<T> {
   const start = Date.now()
   let last: unknown
   while (Date.now() - start < timeoutMs) {
@@ -492,7 +493,7 @@ async function waitFor<T>(what: string, timeoutMs: number, fn: () => Promise<T |
       last = err
       if ((err as any).fatal) throw err
     }
-    guardCheck()
+    if (guard) guardCheck()
     await sleep(everyMs)
   }
   throw new Error(`timeout ${Math.round(timeoutMs / 1000)} dtk menunggu ${what}${last ? `: ${(last as Error).message}` : ""}`)
@@ -678,10 +679,11 @@ class Dir {
       try {
         const st = (await this.detail()).job.status
         if (["running", "queued", "paused", "retrying"].includes(st)) {
+          const c0 = Date.now()
           await api("POST", `/api/jobs/${this.ids.job}/cancel`).catch(() => {})
-          await waitFor("job berhenti", 180_000, async () => ["completed", "failed", "cancelled"].includes((await this.detail()).job.status)).catch(() =>
-            notes.push(`job ${this.dir} tidak berhenti dalam 180 dtk setelah Batalkan`)
-          )
+          await waitFor("job berhenti", 180_000, async () => ["completed", "failed", "cancelled"].includes((await this.detail()).job.status), 1000, false)
+            .then(() => notes.push(`Batalkan ${this.dir} (${st}): berhenti dalam ${sec(Date.now() - c0)} dtk`))
+            .catch(() => notes.push(`job ${this.dir} tidak berhenti dalam 180 dtk setelah Batalkan`))
         }
         await api("DELETE", `/api/jobs/${this.ids.job}`)
       } catch (err) {
@@ -1403,6 +1405,22 @@ async function stageT3c() {
       await d.connect()
       await d.createJob([table], "snapshot_cdc", {})
       const sFrom = Date.now()
+      // --cancelAfterS=N: Batalkan N dtk setelah job dibuat, di tengah snapshot (B4); sisanya dilewati
+      if (opt("cancelAfterS")) {
+        await sleep(Number(opt("cancelAfterS")) * 1000)
+        const det = await d.detail()
+        const c0 = Date.now()
+        await api("POST", `/api/jobs/${d.ids.job}/cancel`)
+        let st = ""
+        while (Date.now() - c0 < 900_000) {
+          st = (await d.detail()).job.status
+          if (["completed", "failed", "cancelled"].includes(st)) break
+          await sleep(500)
+        }
+        run.cancelMidSnapshot = { status: st, seconds: sec(Date.now() - c0), rowsWrittenAtCancel: det.tables?.[0]?.rowsWritten ?? null, load1: os.loadavg()[0] }
+        say(`${dirName} ${part}: Batalkan di tengah snapshot: ${st} dalam ${run.cancelMidSnapshot.seconds} dtk (${run.cancelMidSnapshot.rowsWrittenAtCancel} baris tertulis, load1 ${os.loadavg()[0].toFixed(1)})`)
+        throw new Error("dibatalkan sesuai --cancelAfterS")
+      }
       await d.waitSnapshot(3 * 3600_000, true)
       run.timings = d.timings
       run.snapshotRes = summarizeSamples(sFrom, Date.now(), dirName)
@@ -1761,7 +1779,24 @@ async function stageT6() {
         }
       }
     }
+    // --cancelUnderLoad: Batalkan 60 dtk sebelum beban selesai, diukur sementara penulis dan 50 permintaan API masih jalan (B4)
+    const cancelUnderLoad = flag("cancelUnderLoad")
+      ? (async () => {
+          await sleep(Math.max(0, ms - 60_000))
+          const c0 = Date.now()
+          await api("POST", `/api/jobs/${d.ids.job}/cancel`)
+          let st = ""
+          while (Date.now() - c0 < 600_000) {
+            st = (await d.detail()).job.status
+            if (["completed", "failed", "cancelled"].includes(st)) break
+            await sleep(500)
+          }
+          run.cancelUnderLoad = { status: st, seconds: sec(Date.now() - c0), load1: os.loadavg()[0] }
+          say(`Batalkan saat beban: ${st} dalam ${run.cancelUnderLoad.seconds} dtk (load1 ${os.loadavg()[0].toFixed(1)})`)
+        })()
+      : null
     await Promise.all(Array.from({ length: conc }, worker))
+    await cancelUnderLoad
     const pct = (a: number[], p: number) => {
       const s = [...a].sort((x, y) => x - y)
       return s.length ? Math.round(s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))]) : null
@@ -1781,10 +1816,12 @@ async function stageT6() {
     say(`API: ${run.api.requests} permintaan, ${run.api.rps}/dtk, p50/p95/p99 ${run.api.overall.p50}/${run.api.overall.p95}/${run.api.overall.p99} ms, galat ${JSON.stringify(errs)}`)
     say(`job: terapan rata dasar ${run.baselineApplied}/dtk vs saat beban ${run.underLoadApplied}/dtk; lag maks dasar ${run.baseline.lagMs.max} vs ${run.underLoad.lagMs.max} ms`)
     await d.writer.stop()
-    run.catchUpS = await d.waitCaughtUp(1800_000)
-    run.validation = await d.validateFull()
-    run.errorRecords = await d.errorRecords()
-    say(`validasi ${run.validation.status}, beda ${run.validation.diff}`)
+    if (!cancelUnderLoad) {
+      run.catchUpS = await d.waitCaughtUp(1800_000)
+      run.validation = await d.validateFull()
+      run.errorRecords = await d.errorRecords()
+      say(`validasi ${run.validation.status}, beda ${run.validation.diff}`)
+    }
   } catch (err) {
     run.error = (err as Error).message
     say(`GAGAL ${run.error}`)

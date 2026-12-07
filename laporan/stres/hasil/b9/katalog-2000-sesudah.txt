@@ -1,0 +1,12 @@
+drop st_kat_100
+drop st_kat_200
+drop st_kat_2000
+information_schema_stats_expiry = 86400 | versi 8.0.46
+2000 tabel dibuat dalam 1640468 ms
+kueri pertama: tables_names=21ms(2000)
+kueri kedua (hangat): tables_names=14ms(2000)
+katalog pertama: 601 ms, 2000 tabel, 1410 KB
+katalog refresh: 582 ms, 2000 tabel, 1410 KB
+katalog cache: 82 ms, 2000 tabel, 1410 KB
+
+[exited with code 0]
