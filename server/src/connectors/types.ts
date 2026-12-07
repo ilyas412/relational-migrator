@@ -122,6 +122,8 @@ export interface CdcBacklog {
   headPoint?: SnapshotPoint | null
   /** How far the source reader really is (PostgreSQL: WAL decoded by the walsender), comparable with headPoint. */
   readPoint?: SnapshotPoint | null
+  /** Bytes between readPoint and the head, when the source can tell (PostgreSQL). */
+  unreadBytes?: number | null
 }
 
 export interface SourceConnector {

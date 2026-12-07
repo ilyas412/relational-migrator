@@ -38,3 +38,14 @@ describe("SourceProgress: lag from the source log position (B2)", () => {
     expect(sp.unreadSince()).toBe(1_000)
   })
 })
+
+describe("SourceProgress: far behind", () => {
+  it("a probe that finds the reader far behind counts on its own", () => {
+    const sp = new SourceProgress(cmp)
+    sp.record(0, p(100), p(100))
+    sp.record(5_000, p(9_000_000), p(150), true)
+    expect(sp.unreadSince()).toBe(5_000)
+    sp.record(10_000, p(9_000_000), p(9_000_000), false)
+    expect(sp.unreadSince()).toBeNull()
+  })
+})

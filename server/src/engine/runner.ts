@@ -1103,8 +1103,9 @@ export class JobRunner {
             applied: (cdc.position as CdcPosition) ?? null,
           })
           const at = Date.now()
-          const { headPoint, readPoint, ...shown } = b
-          progress.record(at, headPoint, readPoint)
+          const { headPoint, readPoint, unreadBytes, ...shown } = b
+          // a reader more than 1 MB behind is not the usual few bytes of a busy server: no need to wait one more probe
+          progress.record(at, headPoint, readPoint, (unreadBytes ?? 0) >= 1024 * 1024)
           cdc.backlog = { ...shown, checkedAt: new Date(at).toISOString(), error: null }
           if (b.caughtUp === true && progress.unreadSince() === null && !buffer.length && applyingOldestMs === null && lastReadMs < at) markIdle(at)
           if (b.warning && b.warning !== lastWarning) await this.log("warn", b.warning)

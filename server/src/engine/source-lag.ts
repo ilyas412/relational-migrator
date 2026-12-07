@@ -12,13 +12,16 @@ import type { SnapshotPoint } from "../connectors/types.js"
 export class SourceProgress {
   private probes: { at: number; head: SnapshotPoint }[] = []
   private lastRead: SnapshotPoint | null = null
+  /** The latest probe found the reader far behind (source-specific, e.g. MBs of WAL): it counts on its own. */
+  private far = false
   /** Last time the reader's position moved (or was first seen). */
   readMovedAt = 0
 
   constructor(private readonly compare: (a: SnapshotPoint, b: SnapshotPoint) => number) {}
 
-  record(at: number, head: SnapshotPoint | null | undefined, read: SnapshotPoint | null | undefined): void {
+  record(at: number, head: SnapshotPoint | null | undefined, read: SnapshotPoint | null | undefined, far = false): void {
     if (!head || !read) return
+    this.far = far
     if (!this.lastRead || this.compare(read, this.lastRead) !== 0) this.readMovedAt = at
     this.lastRead = read
     this.probes.push({ at, head })
@@ -29,11 +32,12 @@ export class SourceProgress {
 
   /** Time of the oldest log head (before the latest probe) the reader has not reached; null when caught up. */
   unreadSince(): number | null {
-    return this.probes.length >= 2 ? this.probes[0].at : null
+    return this.probes.length >= 2 || (this.far && this.probes.length) ? this.probes[0].at : null
   }
 
   reset(): void {
     this.probes = []
     this.lastRead = null
+    this.far = false
   }
 }
