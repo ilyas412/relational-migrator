@@ -89,6 +89,8 @@ describe("cancel during a long-running statement (B4)", () => {
     }
     const slots = await pgAdmin((c) => c.query("SELECT slot_name FROM pg_replication_slots WHERE database = 'cancel_src'"))
     expect(slots.rows).toEqual([])
+    const pubs = await pgAdmin((c) => c.query("SELECT pubname FROM pg_publication"), "cancel_src")
+    expect(pubs.rows).toEqual([])
     const logs = (await api.get(`/api/jobs/${jobId}/logs?limit=200`)).logs as { message: string }[]
     expect(logs.some((l) => l.message.startsWith("Batalkan: kueri yang sedang berjalan dihentikan"))).toBe(true)
   }, slow(240_000))
