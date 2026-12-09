@@ -1155,6 +1155,21 @@ async function stageT2() {
       run.errorRecords = await d.errorRecords()
       run.warnLogs = await d.warnLogs()
       say(`${dirName}: validasi ${run.validation.status}, beda ${run.validation.diff}`)
+      if (flag("stopCdc")) {
+        // hentikan CDC lewat /stop (job selesai, slot dan publication dihapus), lalu periksa sisa di sumber PG
+        const t = Date.now()
+        await api("POST", `/api/jobs/${d.ids.job}/stop`)
+        const st = await waitFor("CDC berhenti", 180_000, async () => {
+          const s = (await d.detail()).job.status
+          return ["completed", "failed", "cancelled"].includes(s) ? s : null
+        }, 1000, false)
+        run.stopCdc = { status: st, s: sec(Date.now() - t) }
+        if (d.src === "pg") {
+          run.stopCdc.slotsLeft = (await pgDo("postgres", async (c) => (await c.query(`SELECT slot_name FROM pg_replication_slots WHERE database = $1`, [d.srcDb])).rows, true)).map((r: any) => r.slot_name)
+          run.stopCdc.publicationsLeft = (await pgDo(d.srcDb, async (c) => (await c.query(`SELECT pubname FROM pg_publication`)).rows, true)).map((r: any) => r.pubname)
+        }
+        say(`${dirName}: CDC dihentikan → ${st} dalam ${run.stopCdc.s} dtk; slot tersisa ${JSON.stringify(run.stopCdc.slotsLeft)}, publication tersisa ${JSON.stringify(run.stopCdc.publicationsLeft)}`)
+      }
     } catch (err) {
       run.error = (err as Error).message
       say(`${dirName}: GAGAL ${run.error}`)
