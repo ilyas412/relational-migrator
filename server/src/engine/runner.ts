@@ -61,6 +61,9 @@ export function formatBytes(n: number): string {
 
 export class JobRunner {
   private readonly stop = new AbortController()
+  /** Set when run() has ended (stops the repeated cancelling of running statements). */
+  private finished = false
+  private cancelling: Promise<void> | null = null
   private stopReason: "pause" | "cancel" | "stop" | "shutdown" | null = null
   readonly metrics = new JobMetrics()
   private readonly keyMap: PgKeyMap
@@ -100,6 +103,36 @@ export class JobRunner {
 
   private log(level: "debug" | "info" | "warn" | "error", message: string, details?: Record<string, unknown>) {
     return jobLog(this.job.id, level, message, details)
+  }
+
+  /**
+   * Cancel: the statements running right now (a long snapshot query, a big write) are cancelled at the source and
+   * the target instead of being waited for (B4); the loops then stop at their next abort check. The job's
+   * resources are cleaned afterwards with new statements.
+   */
+  private cancelRunning() {
+    this.cancelling ??= this.cancelLoop()
+  }
+
+  /** Stops the repeated cancelling (before the job's own cleanup statements run) and waits for a round in flight. */
+  private async stopCancelling() {
+    this.finished = true
+    await this.cancelling
+  }
+
+  private async cancelLoop() {
+    // repeated until the run has ended: a cancelled statement can be followed by another one already on its way
+    // (a step that tolerates the error of the first one), which must not wait either
+    for (let round = 0; !this.finished; round++) {
+      const started = Date.now()
+      const results = await Promise.allSettled([this.source?.cancelRunning?.(), this.target?.cancelRunning?.()])
+      const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected")
+      if (round === 0 || failed.length)
+        await this.log(failed.length ? "warn" : "info", `Batalkan: kueri yang sedang berjalan dihentikan (${Date.now() - started} ms)`, {
+          errors: failed.map((f) => String((f.reason as Error)?.message ?? f.reason)),
+        }).catch(() => {})
+      for (let w = 0; w < 10 && !this.finished; w++) await new Promise((r) => setTimeout(r, 200))
+    }
   }
 
   private checkStop() {
@@ -165,6 +198,7 @@ export class JobRunner {
       await this.log("error", `Job gagal: ${message}`)
       return { status: "failed", error: message, transient: !(err instanceof JobConfigError) && isTransientError(err) }
     } finally {
+      this.finished = true
       for (const t of this.timers) clearInterval(t)
       if (this.stream) await this.stream.stop().catch(() => {})
       await this.keyMap.flush().catch(() => {})
@@ -182,6 +216,8 @@ export class JobRunner {
         return { status: "paused" }
       case "cancel":
         this.metrics.phase = "cancelled"
+        // the slot / publication are dropped with new statements, which must not be cancelled in turn
+        await this.stopCancelling()
         await this.cleanupResources()
         await this.log("info", "Job dibatalkan")
         return { status: "cancelled" }
@@ -296,6 +332,7 @@ export class JobRunner {
           if (desired && !this.stopReason) {
             this.stopReason = desired
             this.stop.abort()
+            if (desired === "cancel") this.cancelRunning()
           }
         } catch {
           // metadata DB hiccup: try again next tick
@@ -616,9 +653,14 @@ export class JobRunner {
     }
 
     const writeStart = performance.now()
-    await writeWithIsolation(this.target, ops, (indexes, err) => {
-      for (const idx of indexes) failed.set(idx, { stage: "writer", message: err.message })
-    })
+    await writeWithIsolation(
+      this.target,
+      ops,
+      (indexes, err) => {
+        for (const idx of indexes) failed.set(idx, { stage: "writer", message: err.message })
+      },
+      this.stop.signal
+    )
     await this.keyMap.flush()
     const writeMs = performance.now() - writeStart
 
@@ -1157,9 +1199,9 @@ export class JobRunner {
       const s = this.stream
       this.stream = null
       await s.stop().catch(() => {})
-      // write what is already buffered (complete transactions only)
-      await flush()
-      await chain
+      // write what is already buffered (complete transactions only); a cancelled job drops it (B4)
+      if (this.stopReason !== "cancel") await flush()
+      await chain.catch(() => {})
     }
     if (fatal) throw fatal
     if (!this.stop.signal.aborted) throw new Error("Stream CDC berhenti")

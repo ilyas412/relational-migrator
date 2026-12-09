@@ -90,6 +90,8 @@ export async function waitSlotFree(pool: { query: (sql: string, params: unknown[
 export class PostgresConnector implements SourceConnector, TargetConnector {
   readonly type = "postgresql" as const
   private pool: pg.Pool | null = null
+  /** Every open connection (pool and dedicated), for cancelRunning. */
+  private readonly clients = new Set<pg.Client>()
   private registry: PgTypeRegistry | null = null
   private readonly clientConfig: pg.ClientConfig
   /** Column types of target tables (for parameter conversion), keyed by plan id. */
@@ -124,6 +126,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       this.pool.on("error", () => {
         // idle client errors are surfaced on the next query
       })
+      this.pool.on("connect", (c) => this.track(c))
     }
     return this.pool
   }
@@ -133,7 +136,30 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     const client = new pg.Client({ ...this.clientConfig, types: registry.pgTypes })
     await client.connect()
     client.on("error", () => {})
+    this.track(client)
     return client
+  }
+
+  private track(c: pg.Client) {
+    this.clients.add(c)
+    c.once("end", () => this.clients.delete(c))
+  }
+
+  async cancelRunning(): Promise<void> {
+    const pids = [...this.clients].map((c) => (c as unknown as { processID?: number }).processID).filter((p): p is number => !!p)
+    if (!pids.length) return
+    // a separate connection: the pool may be full of the very statements being cancelled
+    const admin = new pg.Client({ ...this.clientConfig, types: builtinPgTypes, connectionTimeoutMillis: 10_000 })
+    admin.on("error", () => {})
+    try {
+      await admin.connect()
+      await admin.query(
+        `SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE pid = ANY($1::int[]) AND state <> 'idle'`,
+        [pids]
+      )
+    } finally {
+      await admin.end().catch(() => {})
+    }
   }
 
   async close(): Promise<void> {

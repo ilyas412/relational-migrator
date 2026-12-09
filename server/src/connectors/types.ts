@@ -182,6 +182,8 @@ export interface SourceConnector {
   /** -1/0/1: a < b, equal, a > b (for commit positions vs snapshot points). */
   comparePoints(a: SnapshotPoint, b: SnapshotPoint): number
   close(): Promise<void>
+  /** Cancels the statements running right now on this connector's connections (job cancelled); they fail with an error. */
+  cancelRunning?(): Promise<void>
 }
 
 // ---------------------------------------------------------------------------
@@ -273,4 +275,6 @@ export interface TargetConnector {
   countEmbedded?(collection: string, field: string, kind: "array" | "object"): Promise<number>
   readEmbedded?(collection: string, field: string, keyFields: string[], keys: Row[]): Promise<Row[]>
   close(): Promise<void>
+  /** Cancels the statements running right now on this connector's connections (job cancelled); they fail with an error. */
+  cancelRunning?(): Promise<void>
 }
