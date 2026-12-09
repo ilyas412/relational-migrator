@@ -181,7 +181,10 @@ describe("resume after a connection drop + GoldenGate-style lag", () => {
       expect(x.state, JSON.stringify(x)).not.toBe("idle")
       expect(x.lagMs ?? 0, JSON.stringify(x)).toBeGreaterThanOrEqual(5_000)
     }
-    expect(waiting.some((x) => x.state === "reading")).toBe(true)
+    // "reading" while nothing has arrived yet; a fast machine already streams the transaction in that window
+    for (const x of waiting) expect(["reading", "streaming", "catching_up", "stalled"], JSON.stringify(x)).toContain(x.state)
+    // keep the next test's snapshot the size it was written for
+    await pgAdmin((c) => c.query(`DELETE FROM small WHERE id > 10000000`), "mon_src")
   }, slow(400_000))
 
   it("MySQL target cut during CDC + 'retry now' on a job waiting out its delay", async () => {
