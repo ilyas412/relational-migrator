@@ -1,3 +1,4 @@
+import { SourceProgress } from "./source-lag.js"
 import { pool } from "../db/pool.js"
 import type { TableSchema } from "../core/canonical.js"
 import { compilePipeline, type CompiledPipeline, type CompiledTable } from "../core/compile.js"
@@ -60,6 +61,9 @@ export function formatBytes(n: number): string {
 
 export class JobRunner {
   private readonly stop = new AbortController()
+  /** Set when run() has ended (stops the repeated cancelling of running statements). */
+  private finished = false
+  private cancelling: Promise<void> | null = null
   private stopReason: "pause" | "cancel" | "stop" | "shutdown" | null = null
   readonly metrics = new JobMetrics()
   private readonly keyMap: PgKeyMap
@@ -99,6 +103,36 @@ export class JobRunner {
 
   private log(level: "debug" | "info" | "warn" | "error", message: string, details?: Record<string, unknown>) {
     return jobLog(this.job.id, level, message, details)
+  }
+
+  /**
+   * Cancel: the statements running right now (a long snapshot query, a big write) are cancelled at the source and
+   * the target instead of being waited for (B4); the loops then stop at their next abort check. The job's
+   * resources are cleaned afterwards with new statements.
+   */
+  private cancelRunning() {
+    this.cancelling ??= this.cancelLoop()
+  }
+
+  /** Stops the repeated cancelling (before the job's own cleanup statements run) and waits for a round in flight. */
+  private async stopCancelling() {
+    this.finished = true
+    await this.cancelling
+  }
+
+  private async cancelLoop() {
+    // repeated until the run has ended: a cancelled statement can be followed by another one already on its way
+    // (a step that tolerates the error of the first one), which must not wait either
+    for (let round = 0; !this.finished; round++) {
+      const started = Date.now()
+      const results = await Promise.allSettled([this.source?.cancelRunning?.(), this.target?.cancelRunning?.()])
+      const failed = results.filter((r): r is PromiseRejectedResult => r.status === "rejected")
+      if (round === 0 || failed.length)
+        await this.log(failed.length ? "warn" : "info", `Batalkan: kueri yang sedang berjalan dihentikan (${Date.now() - started} ms)`, {
+          errors: failed.map((f) => String((f.reason as Error)?.message ?? f.reason)),
+        }).catch(() => {})
+      for (let w = 0; w < 10 && !this.finished; w++) await new Promise((r) => setTimeout(r, 200))
+    }
   }
 
   private checkStop() {
@@ -164,6 +198,7 @@ export class JobRunner {
       await this.log("error", `Job gagal: ${message}`)
       return { status: "failed", error: message, transient: !(err instanceof JobConfigError) && isTransientError(err) }
     } finally {
+      this.finished = true
       for (const t of this.timers) clearInterval(t)
       if (this.stream) await this.stream.stop().catch(() => {})
       await this.keyMap.flush().catch(() => {})
@@ -181,6 +216,8 @@ export class JobRunner {
         return { status: "paused" }
       case "cancel":
         this.metrics.phase = "cancelled"
+        // the slot / publication are dropped with new statements, which must not be cancelled in turn
+        await this.stopCancelling()
         await this.cleanupResources()
         await this.log("info", "Job dibatalkan")
         return { status: "cancelled" }
@@ -295,6 +332,7 @@ export class JobRunner {
           if (desired && !this.stopReason) {
             this.stopReason = desired
             this.stop.abort()
+            if (desired === "cancel") this.cancelRunning()
           }
         } catch {
           // metadata DB hiccup: try again next tick
@@ -614,10 +652,17 @@ export class JobRunner {
       if (changed) return this.applyEvents(items.map((it) => ({ ...it, table: this.compiled.byKey.get(it.table.key) ?? it.table })), phase, useShadow)
     }
 
-    await writeWithIsolation(this.target, ops, (indexes, err) => {
-      for (const idx of indexes) failed.set(idx, { stage: "writer", message: err.message })
-    })
+    const writeStart = performance.now()
+    await writeWithIsolation(
+      this.target,
+      ops,
+      (indexes, err) => {
+        for (const idx of indexes) failed.set(idx, { stage: "writer", message: err.message })
+      },
+      this.stop.signal
+    )
     await this.keyMap.flush()
+    const writeMs = performance.now() - writeStart
 
     const errors: PendingError[] = []
     const perTable = new Map<string, { written: number; errors: number; dropped: number; ignored: number }>()
@@ -639,6 +684,8 @@ export class JobRunner {
       tc.dropped += c.dropped
       tc.ignored += c.ignored
       const w = this.metrics.stage(key, "writer")
+      // time spent writing, shared between the tables of the batch by their number of events
+      w.ms += (writeMs * (c.written + c.errors + c.dropped + c.ignored)) / items.length
       w.in += c.written + c.errors
       w.out += c.written
       w.errors += errors.filter((e) => e.tableKey === key && e.stage === "writer").length
@@ -824,6 +871,8 @@ export class JobRunner {
     let bufferedEvents = 0
     /** Approximate size of the buffered events: large rows must not pile up until batchSize events. */
     let bufferedBytes = 0
+    /** Bytes of the batch being written (read-ahead counts it against the limit). */
+    let inFlightBytes = 0
     const maxBufferedBytes = batchMaxBytes()
     let chain: Promise<void> = Promise.resolve()
     let fatal: Error | null = null
@@ -842,6 +891,10 @@ export class JobRunner {
     /** Resume point the source handed over while idle; saved as checkpoint when nothing is pending. */
     let idlePosition: CdcPosition | null = null
     let lastIdleSaveMs = 0
+    /** Latest position the reader is known to have read up to (a transaction, or an idle resume point). */
+    let readThrough: CdcPosition | null = null
+    /** Unread changes in the source log, from the log head at each backlog probe (B2). */
+    const progress = new SourceProgress((a, b) => this.source.comparePoints(a, b))
 
     const markIdle = (at: number) => {
       lastIdleMs = at
@@ -854,6 +907,7 @@ export class JobRunner {
       const txs = buffer
       buffer = []
       bufferedEvents = 0
+      inFlightBytes = bufferedBytes
       bufferedBytes = 0
       applyingOldestMs = localTs(txs.find((t) => t.timestampMs)) ?? Date.now()
       cdc.writer.applying = true
@@ -898,6 +952,7 @@ export class JobRunner {
         for (const it of items) this.metrics.table(it.table.key).lastEventAt = now
       } finally {
         applyingOldestMs = null
+        inFlightBytes = 0
         cdc.writer.applying = false
         cdc.writer.pendingEvents = bufferedEvents
       }
@@ -925,20 +980,28 @@ export class JobRunner {
       cdc.reader.transactions++
       cdc.reader.events += tx.events.length
       cdc.reader.position = tx.position
+      readThrough = tx.position
       cdc.reader.positionLabel = describe(tx.position)
       const txLocal = localTs(tx)
       if (txLocal !== null) cdc.reader.readLagMs = Math.max(0, now - txLocal)
       cdc.writer.pendingEvents = bufferedEvents
-      if (bufferedEvents >= this.settings.batchSize || buffer.length >= 2000 || bufferedBytes >= maxBufferedBytes) {
-        await flush()
+      if (bufferedEvents >= this.settings.batchSize || buffer.length >= 2000 || bufferedBytes + inFlightBytes >= maxBufferedBytes) {
+        // the next batch is read while one is written (the reader no longer waits for every write; B10).
+        // Batches are still applied and checkpointed one after the other through the chain, and the batch being
+        // written counts against the byte limit, so memory stays bounded by batchMaxBytes.
+        if (cdc.writer.applying) await chain
         if (fatal) throw fatal
+        void flush()
       }
     }
 
     const onIdle = (info: { position?: CdcPosition }) => {
       const now = Date.now()
+      if (info.position) readThrough = info.position
       // only meaningful when everything read so far has been applied
       if (buffer.length || applyingOldestMs !== null) return
+      // the stream is quiet but the source still holds unread changes (PostgreSQL sends keepalives while it decodes)
+      if (progress.unreadSince() !== null) return
       markIdle(now)
       if (info.position) idlePosition = info.position
     }
@@ -968,9 +1031,14 @@ export class JobRunner {
       const pendingOldest = applyingOldestMs ?? localTs(buffer.find((t) => t.timestampMs))
       const idleFresh = lastIdleMs > 0 && lastIdleMs >= lastReadMs && now - lastIdleMs < IDLE_FRESH_MS
       const behindKnown = cdc.backlog && cdc.backlog.caughtUp === false && now - Date.parse(cdc.backlog.checkedAt) < 15_000
+      const unreadSince = progress.unreadSince()
       if (pendingOldest !== null) {
-        cdc.lagMs = Math.max(0, now - pendingOldest)
+        cdc.lagMs = Math.max(0, now - Math.min(pendingOldest, unreadSince ?? pendingOldest))
         cdc.state = cdc.lagMs > 30_000 ? "catching_up" : "streaming"
+      } else if (unreadSince !== null) {
+        // nothing received, but the source log has changes the reader has not reached yet
+        cdc.lagMs = Math.max(0, now - unreadSince, watermarkMs === null ? 0 : now - watermarkMs)
+        cdc.state = now - Math.max(lastReadMs, progress.readMovedAt) > 60_000 ? "stalled" : "reading"
       } else if (idleFresh && !behindKnown) {
         cdc.lagMs = 0
         cdc.state = "idle"
@@ -1012,6 +1080,7 @@ export class JobRunner {
           streaming: "mengalir",
           idle: "idle, sudah sinkron dengan sumber",
           catching_up: "mengejar ketertinggalan",
+          reading: "menunggu sumber: log sumber berisi perubahan yang belum terbaca (decode/membaca)",
           stalled: "macet: sumber punya perubahan baru tetapi tidak ada yang terbaca",
           connecting: "menyambung",
         }
@@ -1084,12 +1153,15 @@ export class JobRunner {
         try {
           const b = await this.source.cdcBacklog!({
             resources: checkpoint.resources ?? {},
-            read: (cdc.reader.position as CdcPosition) ?? null,
+            read: readThrough ?? (cdc.reader.position as CdcPosition) ?? null,
             applied: (cdc.position as CdcPosition) ?? null,
           })
           const at = Date.now()
-          cdc.backlog = { ...b, checkedAt: new Date(at).toISOString(), error: null }
-          if (b.caughtUp === true && !buffer.length && applyingOldestMs === null && lastReadMs < at) markIdle(at)
+          const { headPoint, readPoint, unreadBytes, ...shown } = b
+          // a reader more than 1 MB behind is not the usual few bytes of a busy server: no need to wait one more probe
+          progress.record(at, headPoint, readPoint, (unreadBytes ?? 0) >= 1024 * 1024)
+          cdc.backlog = { ...shown, checkedAt: new Date(at).toISOString(), error: null }
+          if (b.caughtUp === true && progress.unreadSince() === null && !buffer.length && applyingOldestMs === null && lastReadMs < at) markIdle(at)
           if (b.warning && b.warning !== lastWarning) await this.log("warn", b.warning)
           lastWarning = b.warning ?? null
         } catch (err) {
@@ -1127,9 +1199,9 @@ export class JobRunner {
       const s = this.stream
       this.stream = null
       await s.stop().catch(() => {})
-      // write what is already buffered (complete transactions only)
-      await flush()
-      await chain
+      // write what is already buffered (complete transactions only); a cancelled job drops it (B4)
+      if (this.stopReason !== "cancel") await flush()
+      await chain.catch(() => {})
     }
     if (fatal) throw fatal
     if (!this.stop.signal.aborted) throw new Error("Stream CDC berhenti")

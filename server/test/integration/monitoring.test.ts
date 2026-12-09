@@ -159,6 +159,34 @@ describe("resume after a connection drop + GoldenGate-style lag", () => {
     expect(tp.points.reduce((a: number, p: any) => a + p.cdcEvents, 0)).toBeGreaterThan(0)
   }, slow(300_000))
 
+  it("big transaction still being decoded by PostgreSQL: not idle and lag not 0 while the WAL waits (B2)", async () => {
+    await waitFor(async () => (await api.get(`/api/jobs/${ids.jobA}`)).metrics?.cdc?.state === "idle", 90_000, "A idle")
+    const before = (await api.get(`/api/jobs/${ids.jobA}`)).metrics.cdc.writer.events as number
+    const N = 1_200_000
+    // one transaction: PostgreSQL decodes all of it (tens of seconds) before the first change reaches the job
+    await pgAdmin((c) => c.query(`INSERT INTO small SELECT g, repeat('b', 40) FROM generate_series(10000001, ${10_000_000 + N}) g`), "mon_src")
+    const committedAt = Date.now()
+    const samples: { s: number; state: string; lagMs: number | null; applied: number }[] = []
+    await waitFor(async () => {
+      const cdc = (await api.get(`/api/jobs/${ids.jobA}`)).metrics?.cdc
+      const applied = cdc.writer.events - before
+      samples.push({ s: Math.round((Date.now() - committedAt) / 1000), state: cdc.state, lagMs: cdc.lagMs, applied })
+      return applied >= N
+    }, 300_000, "transaksi besar diterapkan")
+    // samples while nothing of the transaction has been applied yet, after the detection time (two probes 5 s apart)
+    const waiting = samples.filter((x) => x.s >= 12 && x.applied === 0)
+    // the scenario needs a decode longer than the detection (two probes, 5 s apart)
+    expect(waiting.length, JSON.stringify(samples.slice(0, 40))).toBeGreaterThan(0)
+    for (const x of waiting) {
+      expect(x.state, JSON.stringify(x)).not.toBe("idle")
+      expect(x.lagMs ?? 0, JSON.stringify(x)).toBeGreaterThanOrEqual(5_000)
+    }
+    // "reading" while nothing has arrived yet; a fast machine already streams the transaction in that window
+    for (const x of waiting) expect(["reading", "streaming", "catching_up", "stalled"], JSON.stringify(x)).toContain(x.state)
+    // keep the next test's snapshot the size it was written for
+    await pgAdmin((c) => c.query(`DELETE FROM small WHERE id > 10000000`), "mon_src")
+  }, slow(400_000))
+
   it("MySQL target cut during CDC + 'retry now' on a job waiting out its delay", async () => {
     ids.jobB = await makeJob("my", ["public.small"], "B")
     await waitSnapshot(api, ids.jobB, 120_000)

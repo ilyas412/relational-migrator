@@ -291,7 +291,8 @@ Job snapshot bisa dijadwalkan dengan ekspresi cron 5 bagian (menit jam tanggal b
 | `RM_SECRET_KEY` | dibuat otomatis | Kunci enkripsi password koneksi (32 byte base64) |
 | `HOST` / `PORT` | `127.0.0.1` / `4000` | Alamat API |
 | `WORKER_ENABLED` | `true` | Jalankan worker di proses ini |
-| `WORKER_SLOTS` | `8` | Job bersamaan per proses |
+| `WORKER_SLOTS` | `8` | Job yang sedang snapshot (atau bersiap) bersamaan per proses |
+| `WORKER_CDC_SLOTS` | `16` | Job yang sedang streaming CDC bersamaan per proses. Job CDC berjalan sampai dihentikan, jadi tidak memakai `WORKER_SLOTS` dan tidak menahan antrean snapshot |
 | `WORKER_ID` | hostname-pid | Nama worker |
 | `WORKER_POLL_MS` / `WORKER_LEASE_SECONDS` | `2000` / `30` | Interval cek antrean / masa sewa job |
 | `SESSION_TTL_HOURS` | `12` | Lama sesi login |

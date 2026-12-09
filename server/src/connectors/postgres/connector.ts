@@ -90,6 +90,8 @@ export async function waitSlotFree(pool: { query: (sql: string, params: unknown[
 export class PostgresConnector implements SourceConnector, TargetConnector {
   readonly type = "postgresql" as const
   private pool: pg.Pool | null = null
+  /** Every open connection (pool and dedicated), for cancelRunning. */
+  private readonly clients = new Set<pg.Client>()
   private registry: PgTypeRegistry | null = null
   private readonly clientConfig: pg.ClientConfig
   /** Column types of target tables (for parameter conversion), keyed by plan id. */
@@ -124,6 +126,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       this.pool.on("error", () => {
         // idle client errors are surfaced on the next query
       })
+      this.pool.on("connect", (c) => this.track(c))
     }
     return this.pool
   }
@@ -133,7 +136,30 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     const client = new pg.Client({ ...this.clientConfig, types: registry.pgTypes })
     await client.connect()
     client.on("error", () => {})
+    this.track(client)
     return client
+  }
+
+  private track(c: pg.Client) {
+    this.clients.add(c)
+    c.once("end", () => this.clients.delete(c))
+  }
+
+  async cancelRunning(): Promise<void> {
+    const pids = [...this.clients].map((c) => (c as unknown as { processID?: number }).processID).filter((p): p is number => !!p)
+    if (!pids.length) return
+    // a separate connection: the pool may be full of the very statements being cancelled
+    const admin = new pg.Client({ ...this.clientConfig, types: builtinPgTypes, connectionTimeoutMillis: 10_000 })
+    admin.on("error", () => {})
+    try {
+      await admin.connect()
+      await admin.query(
+        `SELECT pg_cancel_backend(pid) FROM pg_stat_activity WHERE pid = ANY($1::int[]) AND state <> 'idle'`,
+        [pids]
+      )
+    } finally {
+      await admin.end().catch(() => {})
+    }
   }
 
   async close(): Promise<void> {
@@ -744,6 +770,9 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       wal_status: string | null
       found: boolean
       sent_caught_up: boolean | null
+      sent: string | null
+      confirmed: string | null
+      unread: string | null
     }>(
       `WITH h AS (SELECT CASE WHEN pg_is_in_recovery() THEN pg_last_wal_replay_lsn() ELSE pg_current_wal_lsn() END AS head)
        SELECT h.head::text AS head,
@@ -751,7 +780,11 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
               pg_wal_lsn_diff(h.head, s.restart_lsn)::bigint::text AS retained,
               s.wal_status, s.slot_name IS NOT NULL AS found,
               -- the walsender decodes all WAL (also other databases): when it has sent up to the head, nothing is unread
-              (SELECT r.sent_lsn >= h.head FROM pg_stat_replication r WHERE r.pid = s.active_pid) AS sent_caught_up
+              (SELECT r.sent_lsn >= h.head FROM pg_stat_replication r WHERE r.pid = s.active_pid) AS sent_caught_up,
+              -- how far the walsender has decoded: a big transaction is decoded for a long time before it is sent
+              (SELECT r.sent_lsn::text FROM pg_stat_replication r WHERE r.pid = s.active_pid) AS sent,
+              s.confirmed_flush_lsn::text AS confirmed,
+              (SELECT pg_wal_lsn_diff(h.head, r.sent_lsn)::bigint::text FROM pg_stat_replication r WHERE r.pid = s.active_pid) AS unread
          FROM h LEFT JOIN pg_replication_slots s ON s.slot_name = $1`,
       [String(ctx.resources.slot ?? ""), applied]
     )
@@ -767,6 +800,9 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       retainedBytes: r.retained === null ? null : Math.max(0, Number(r.retained)),
       caughtUp: r.sent_caught_up ?? null,
       warning,
+      headPoint: { lsn: r.head },
+      readPoint: r.sent ? { lsn: r.sent } : r.confirmed ? { lsn: r.confirmed } : null,
+      unreadBytes: r.unread === null ? null : Math.max(0, Number(r.unread)),
     }
   }
 

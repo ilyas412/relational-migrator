@@ -217,6 +217,25 @@ export async function connectionRoutes(app: FastifyInstance) {
     }
   })
 
+  /**
+   * Same as GET …/schema?tables=…, with the table list in the body: a pipeline with ~1,000+ tables makes the
+   * query string longer than the HTTP header limit (431 Request Header Fields Too Large).
+   */
+  app.post("/api/connections/:id/schema", async (req) => {
+    requireUser(req)
+    const { id } = parseBody(uuidParam, req.params)
+    const body = parseBody(
+      z.object({ tables: z.array(z.string().trim().min(1).max(1000)).min(1).max(20_000), refresh: z.boolean().default(false) }),
+      req.body
+    )
+    try {
+      return await getSchemaFor(id, [...new Set(body.tables)], body.refresh)
+    } catch (err) {
+      if (err instanceof HttpError) throw err
+      throw badRequest(`Gagal membaca skema: ${friendlyDbError(err)}`)
+    }
+  })
+
   app.post("/api/connections/:id/prerequisites", async (req) => {
     requireUser(req)
     const { id } = parseBody(uuidParam, req.params)

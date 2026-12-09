@@ -82,7 +82,13 @@ export const config = {
   logLevel: process.env.LOG_LEVEL ?? "info",
   worker: {
     enabled: boolEnv("WORKER_ENABLED", true),
+    /** Jobs taking a snapshot (or starting) at the same time in this process. */
     slots: intEnv("WORKER_SLOTS", 8, 1),
+    /**
+     * Jobs streaming CDC at the same time in this process. A CDC job runs until it is stopped: counted against
+     * WORKER_SLOTS, a few of them blocked every other job forever (stress test T4, finding B7).
+     */
+    cdcSlots: intEnv("WORKER_CDC_SLOTS", 16, 1),
     id: process.env.WORKER_ID ?? `${os.hostname()}-${process.pid}`,
     pollIntervalMs: intEnv("WORKER_POLL_MS", 2000, 100),
     leaseSeconds: intEnv("WORKER_LEASE_SECONDS", 30, 5),

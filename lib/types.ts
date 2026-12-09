@@ -352,7 +352,7 @@ export interface JobMetrics {
 }
 
 export type CdcState =
-  "connecting" | "streaming" | "idle" | "catching_up" | "stalled"
+  "connecting" | "streaming" | "idle" | "reading" | "catching_up" | "stalled"
 
 export interface CdcBacklog {
   head: string
@@ -495,8 +495,12 @@ export interface DashboardData {
     id: string
     hostname: string
     slots: number
+    /** WORKER_CDC_SLOTS: streaming CDC jobs do not use the snapshot slots */
+    cdc_slots: number
     heartbeat_at: string
     running: number
+    /** running jobs that stream CDC (counted against cdc_slots) */
+    running_cdc: number
   }[]
   activeJobs: {
     id: string
@@ -519,9 +523,11 @@ export interface Worker {
   hostname: string
   pid: number | null
   slots: number
+  cdc_slots: number
   started_at: string
   heartbeat_at: string
   running: number
+  running_cdc: number
 }
 
 export interface AuditEntry {

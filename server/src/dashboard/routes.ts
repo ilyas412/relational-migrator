@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify"
 import { pool } from "../db/pool.js"
 import { requireUser } from "../http/context.js"
+import { streamingSql } from "../scheduler/scheduler.js"
 
 export async function dashboardRoutes(app: FastifyInstance) {
   app.get("/api/dashboard", async (req) => {
@@ -29,8 +30,9 @@ export async function dashboardRoutes(app: FastifyInstance) {
            FROM validations v JOIN jobs j ON j.id = v.job_id ORDER BY v.started_at DESC LIMIT 5`
       ),
       pool.query(
-        `SELECT w.id, w.hostname, w.slots, w.heartbeat_at,
-                (SELECT count(*) FROM jobs j WHERE j.worker_id = w.id AND j.status = 'running')::int AS running
+        `SELECT w.id, w.hostname, w.slots, w.cdc_slots, w.heartbeat_at,
+                (SELECT count(*) FROM jobs j WHERE j.worker_id = w.id AND j.status = 'running')::int AS running,
+                (SELECT count(*) FROM jobs j WHERE j.worker_id = w.id AND j.status = 'running' AND ${streamingSql("j")})::int AS running_cdc
            FROM workers w WHERE w.heartbeat_at > now() - interval '1 minute' ORDER BY w.id`
       ),
       pool.query(
@@ -81,7 +83,8 @@ export async function dashboardRoutes(app: FastifyInstance) {
   app.get("/api/workers", async (req) => {
     requireUser(req)
     const { rows } = await pool.query(
-      `SELECT w.*, (SELECT count(*) FROM jobs j WHERE j.worker_id = w.id AND j.status = 'running')::int AS running
+      `SELECT w.*, (SELECT count(*) FROM jobs j WHERE j.worker_id = w.id AND j.status = 'running')::int AS running,
+              (SELECT count(*) FROM jobs j WHERE j.worker_id = w.id AND j.status = 'running' AND ${streamingSql("j")})::int AS running_cdc
          FROM workers w ORDER BY w.id`
     )
     return { workers: rows }

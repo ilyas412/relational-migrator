@@ -159,16 +159,18 @@ export function PipelineEditor({
     "/api/connections"
   )
   // Schemas of the pipeline's own tables only (reading a whole MongoDB database is slow and loads a shared source).
+  // The list goes in a POST body: with ~1,000+ tables a query string exceeds the HTTP header limit (431).
   const pipelineSources = draft.definition.tables.map((t) => t.source)
+  const schemaUrl = `/api/connections/${draft.sourceConnectionId}/schema`
   const { data: schemaData, error: schemaError } = useSWR<{
     tables: TableSchema[]
     refreshedAt: string
   }>(
-    `/api/connections/${draft.sourceConnectionId}/schema${
-      pipelineSources.length
-        ? `?tables=${encodeURIComponent(pipelineSources.join(","))}`
-        : ""
-    }`,
+    pipelineSources.length ? [schemaUrl, pipelineSources.join("\n")] : schemaUrl,
+    (key: string | [string, string]) =>
+      typeof key === "string"
+        ? api(key)
+        : api(key[0], { method: "POST", body: { tables: key[1].split("\n") } }),
     { revalidateOnFocus: false, keepPreviousData: true }
   )
   // The full list of source tables is only needed when adding tables

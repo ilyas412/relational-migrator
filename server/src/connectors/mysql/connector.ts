@@ -99,6 +99,8 @@ function keysetCondition(keyCols: string[], last: unknown[], values: unknown[], 
 export class MysqlConnector implements SourceConnector, TargetConnector {
   readonly type = "mysql" as const
   private pool: Pool | null = null
+  /** Server thread ids of the pool's connections, for cancelRunning. */
+  private readonly threads = new Set<number>()
   private readonly targetPlans = new Map<string, TargetTablePlan>()
   /**
    * Table readers take several pool connections each and hold them until closed. Taken one by one by readers
@@ -122,9 +124,16 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
         waitForConnections: true,
       })
       // Every session works in UTC so TIMESTAMP values are unambiguous.
-      ;(this.pool as unknown as { pool: { on(ev: string, fn: (c: { query(sql: string): void }) => void): void } }).pool.on(
+      ;(this.pool as unknown as { pool: { on(ev: string, fn: (c: { query(sql: string): void; threadId: number | null; once(ev: string, fn: () => void): void }) => void): void } }).pool.on(
         "connection",
-        (conn) => conn.query("SET time_zone = '+00:00'")
+        (conn) => {
+          conn.query("SET time_zone = '+00:00'")
+          const id = conn.threadId
+          if (id) {
+            this.threads.add(id)
+            conn.once("end", () => this.threads.delete(id))
+          }
+        }
       )
     }
     return this.pool
@@ -133,7 +142,23 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
   async close(): Promise<void> {
     const p = this.pool
     this.pool = null
+    this.threads.clear()
     if (p) await p.end()
+  }
+
+  async cancelRunning(): Promise<void> {
+    if (!this.threads.size) return
+    // a separate connection: the pool may be full of the very statements being cancelled
+    const conn = await mysql.createConnection({ ...mysqlOptions(this.cfg), connectTimeout: 10_000 })
+    try {
+      const [rows] = await conn.query<RowDataPacket[]>(
+        `SELECT ID AS id FROM information_schema.PROCESSLIST WHERE ID IN (?) AND COMMAND = 'Query'`,
+        [[...this.threads]]
+      )
+      for (const r of rows) await conn.query(`KILL QUERY ${Number(r.id)}`).catch(() => {})
+    } finally {
+      await conn.end().catch(() => {})
+    }
   }
 
   get database(): string {
@@ -166,13 +191,48 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return all.filter((t) => wanted.has(t.key))
   }
 
+  /**
+   * Estimated rows per table (B9). information_schema.TABLES.TABLE_ROWS computes the statistics of every table whose
+   * cached statistics are missing or older than information_schema_stats_expiry (24 h by default): ±64 ms per table
+   * on the test VM, 129 s for 2,000 new tables. InnoDB's persistent statistics (mysql.innodb_table_stats) hold the
+   * same estimate and are read in milliseconds. TABLE_ROWS stays the fallback for other engines and for users
+   * without access to the mysql schema, then with a time limit: an estimate is not worth minutes (0 = counted when
+   * the snapshot starts).
+   */
+  private async rowEstimates(db: string): Promise<Map<string, number>> {
+    const pool = this.getPool()
+    const out = new Map<string, number>()
+    let innodb = true
+    try {
+      const [rows] = await pool.query<RowDataPacket[]>(`SELECT table_name AS tbl, n_rows AS n FROM mysql.innodb_table_stats WHERE database_name = ?`, [db])
+      // partitions are listed as "t#p#p0" (and "t#p#p0#sp#s0"): their estimates add up to the table's
+      for (const r of rows) {
+        const tbl = String(r.tbl).split(/#p#/i)[0]
+        out.set(tbl, (out.get(tbl) ?? 0) + Number(r.n ?? 0))
+      }
+    } catch {
+      innodb = false
+    }
+    try {
+      const [rows] = await pool.query<RowDataPacket[]>(
+        `SELECT /*+ MAX_EXECUTION_TIME(5000) */ TABLE_NAME AS tbl, TABLE_ROWS AS n FROM information_schema.TABLES
+          WHERE TABLE_SCHEMA = ? AND TABLE_TYPE = 'BASE TABLE'${innodb ? " AND ENGINE <> 'InnoDB'" : ""}`,
+        [db]
+      )
+      for (const r of rows) if (!out.has(String(r.tbl))) out.set(String(r.tbl), Number(r.n ?? 0))
+    } catch {
+      // statistics took too long: the snapshot counts the rows itself
+    }
+    return out
+  }
+
   private async introspectAll(): Promise<TableSchema[]> {
     const pool = this.getPool()
     const db = this.cfg.database
     const [cols] = await pool.query<RowDataPacket[]>(
       `SELECT c.TABLE_NAME AS tbl, c.COLUMN_NAME AS col, c.DATA_TYPE AS dataType, c.COLUMN_TYPE AS columnType,
               c.IS_NULLABLE AS nullable, c.CHARACTER_MAXIMUM_LENGTH AS charLen, c.NUMERIC_PRECISION AS prec,
-              c.NUMERIC_SCALE AS scale, c.EXTRA AS extra, t.TABLE_ROWS AS est
+              c.NUMERIC_SCALE AS scale, c.EXTRA AS extra
          FROM information_schema.COLUMNS c
          JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = c.TABLE_SCHEMA AND t.TABLE_NAME = c.TABLE_NAME
         WHERE c.TABLE_SCHEMA = ? AND t.TABLE_TYPE = 'BASE TABLE'
@@ -194,12 +254,13 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
         [db]
       )
     )
+    const estimates = await this.rowEstimates(db)
     const tables = new Map<string, TableSchema>()
     for (const r of cols) {
       const key = `${db}.${r.tbl}`
       let t = tables.get(key)
       if (!t) {
-        t = { key, namespace: db, name: r.tbl, kind: "table", columns: [], primaryKey: [], uniqueKeys: [], estimatedRows: Number(r.est ?? 0) }
+        t = { key, namespace: db, name: r.tbl, kind: "table", columns: [], primaryKey: [], uniqueKeys: [], estimatedRows: estimates.get(String(r.tbl)) ?? 0 }
         tables.set(key, t)
       }
       const mapped = mysqlToCanonical(
@@ -694,6 +755,8 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
       head: `${head.file}:${head.pos}`,
       bytes: applied,
       caughtUp,
+      headPoint: { file: head.file, pos: head.pos },
+      readPoint: read?.file ? { file: String(read.file), pos: Number(read.pos) } : null,
       warning: purged
         ? `Binlog ${String(ctx.applied!.file)} sudah dihapus server (retensi binlog); CDC tidak bisa lanjut, pilih "Ulangi snapshot"`
         : null,
