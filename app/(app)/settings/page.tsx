@@ -637,8 +637,8 @@ function WorkersTab() {
                       </span>
                     ) : null}
                   </td>
-                  <td className="tabular">
-                    {w.running}/{w.slots}
+                  <td className="tabular" title="Job snapshot / slot snapshot · job CDC / slot CDC">
+                    {w.running - w.running_cdc}/{w.slots} · CDC {w.running_cdc}/{w.cdc_slots}
                   </td>
                   <td className={cn("text-xs", !alive && "text-warning")}>
                     {formatRelative(w.heartbeat_at, now)}

@@ -495,8 +495,12 @@ export interface DashboardData {
     id: string
     hostname: string
     slots: number
+    /** WORKER_CDC_SLOTS: streaming CDC jobs do not use the snapshot slots */
+    cdc_slots: number
     heartbeat_at: string
     running: number
+    /** running jobs that stream CDC (counted against cdc_slots) */
+    running_cdc: number
   }[]
   activeJobs: {
     id: string
@@ -519,9 +523,11 @@ export interface Worker {
   hostname: string
   pid: number | null
   slots: number
+  cdc_slots: number
   started_at: string
   heartbeat_at: string
   running: number
+  running_cdc: number
 }
 
 export interface AuditEntry {

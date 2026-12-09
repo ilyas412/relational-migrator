@@ -51,8 +51,36 @@ function backoffSeconds(retry: number): number {
   return [10, 30, 60, 120, 300][Math.min(retry, 4)]
 }
 
+/** A job that streams CDC from the start of its run: CDC only, or snapshot + CDC whose snapshot is already done. */
+export function streamsFromStart(job: Pick<JobRow, "mode" | "snapshot_completed_at" | "restart_snapshot">): boolean {
+  return job.mode === "cdc" || (job.mode === "snapshot_cdc" && Boolean(job.snapshot_completed_at) && !job.restart_snapshot)
+}
+
+/** SQL twin of streamsFromStart; `alias` is the jobs table alias ("" for none). */
+export function streamingSql(alias = "j"): string {
+  const a = alias ? `${alias}.` : ""
+  return `(${a}mode = 'cdc' OR (${a}mode = 'snapshot_cdc' AND ${a}snapshot_completed_at IS NOT NULL AND NOT ${a}restart_snapshot))`
+}
+
+interface Capacity {
+  /** a job that takes a snapshot first may be claimed */
+  snapshot: boolean
+  /** a job that streams from the start may be claimed */
+  cdc: boolean
+}
+
+/**
+ * Free capacity of one worker. Snapshot slots hold jobs that are not streaming yet; CDC slots hold streaming jobs,
+ * which run until stopped and must not starve the queue. A job that finishes its snapshot moves to the CDC side
+ * even when it is full, so the total is capped as well.
+ */
+export function freeCapacity(snapshotRunning: number, cdcRunning: number, slots: number, cdcSlots: number): Capacity {
+  const total = snapshotRunning + cdcRunning < slots + cdcSlots
+  return { snapshot: total && snapshotRunning < slots, cdc: total && cdcRunning < cdcSlots }
+}
+
 export class Scheduler {
-  private readonly running = new Map<string, { runner: JobRunner; promise: Promise<void> }>()
+  private readonly running = new Map<string, { runner: JobRunner; promise: Promise<void>; streamsFromStart: boolean }>()
   private timer: NodeJS.Timeout | null = null
   private ticking = false
   private stopping = false
@@ -60,10 +88,11 @@ export class Scheduler {
 
   async start() {
     await pool.query(
-      `INSERT INTO workers(id, hostname, pid, slots) VALUES ($1, $2, $3, $4)
+      `INSERT INTO workers(id, hostname, pid, slots, cdc_slots) VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (id) DO UPDATE SET hostname = EXCLUDED.hostname, pid = EXCLUDED.pid, slots = EXCLUDED.slots,
+                                      cdc_slots = EXCLUDED.cdc_slots,
                                       started_at = now(), heartbeat_at = now()`,
-      [this.workerId, os.hostname(), process.pid, config.worker.slots]
+      [this.workerId, os.hostname(), process.pid, config.worker.slots, config.worker.cdcSlots]
     )
     // jobs this worker id still "owns" from a previous process run are taken back immediately
     await pool.query(
@@ -71,7 +100,7 @@ export class Scheduler {
         WHERE status = 'running' AND worker_id = $1`,
       [this.workerId]
     )
-    log.info("worker aktif", { worker: this.workerId, slots: config.worker.slots })
+    log.info("worker aktif", { worker: this.workerId, slots: config.worker.slots, cdcSlots: config.worker.cdcSlots })
     this.timer = setInterval(() => void this.tick(), config.worker.pollIntervalMs)
     void this.tick()
   }
@@ -88,6 +117,18 @@ export class Scheduler {
     return [...this.running.keys()]
   }
 
+  /** Running jobs of this process on each side (streaming CDC or not). */
+  usage(): { snapshot: number; cdc: number } {
+    let cdc = 0
+    for (const r of this.running.values()) if (r.streamsFromStart || r.runner.metrics.phase === "cdc") cdc++
+    return { snapshot: this.running.size - cdc, cdc }
+  }
+
+  private capacity(): Capacity {
+    const u = this.usage()
+    return freeCapacity(u.snapshot, u.cdc, config.worker.slots, config.worker.cdcSlots)
+  }
+
   private async tick() {
     if (this.ticking || this.stopping) return
     this.ticking = true
@@ -97,8 +138,10 @@ export class Scheduler {
       await this.reapExpiredLeases()
       await this.enqueueScheduled()
       await this.applyQueuedCommands()
-      while (this.running.size < config.worker.slots && !this.stopping) {
-        const job = await this.claim()
+      while (!this.stopping) {
+        const free = this.capacity()
+        if (!free.snapshot && !free.cdc) break
+        const job = await this.claim(free)
         if (!job) break
         this.launch(job)
       }
@@ -189,13 +232,14 @@ export class Scheduler {
     )
   }
 
-  private async claim(): Promise<JobRow | null> {
+  private async claim(free: Capacity): Promise<JobRow | null> {
     return withTransaction(async (c) => {
       // one claimer at a time across all workers keeps quota counting exact
       await c.query("SELECT pg_advisory_xact_lock(727002)")
       const { rows: candidates } = await c.query<JobRow>(
         `SELECT * FROM jobs
           WHERE status = 'queued' AND desired_state IS NULL AND (not_before IS NULL OR not_before <= now())
+            AND ${free.snapshot && free.cdc ? "true" : free.cdc ? streamingSql("") : `NOT ${streamingSql("")}`}
           ORDER BY priority DESC, queued_at ASC
           LIMIT 50`
       )
@@ -248,6 +292,7 @@ export class Scheduler {
 
   private launch(job: JobRow) {
     const runner = new JobRunner(job, this.workerId)
+    const fromStart = streamsFromStart(job)
     const promise = (async () => {
       let outcome: RunOutcome
       try {
@@ -271,7 +316,7 @@ export class Scheduler {
         }
       }
     })().finally(() => this.running.delete(job.id))
-    this.running.set(job.id, { runner, promise })
+    this.running.set(job.id, { runner, promise, streamsFromStart: fromStart })
   }
 
   private async finish(job: JobRow, outcome: RunOutcome, runner: JobRunner) {
