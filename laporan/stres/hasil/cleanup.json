@@ -1,16 +1,19 @@
 {
  "stage": "cleanup",
  "label": null,
- "startedAt": "2026-12-07T12:44:30.485Z",
- "args": [],
+ "startedAt": "2026-12-09T09:16:03.519Z",
+ "args": [
+  "--no-mongo"
+ ],
  "cleanup": {
   "jobs": 0,
   "pipelines": 0,
   "connections": 0,
   "dropped": {
    "pg": [
+    "st_src",
     "st_tgt",
-    "st_src"
+    "st_many_tables"
    ],
    "my": [
     "st_my"
@@ -19,8 +22,8 @@
   },
   "slotsLeft": []
  },
- "finishedAt": "2026-12-07T12:44:34.014Z",
- "durationS": 3.5,
+ "finishedAt": "2026-12-09T09:16:07.301Z",
+ "durationS": 3.8,
  "guard": null,
  "apiPidChanges": [],
  "samples": []
