@@ -744,6 +744,9 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       wal_status: string | null
       found: boolean
       sent_caught_up: boolean | null
+      sent: string | null
+      confirmed: string | null
+      unread: string | null
     }>(
       `WITH h AS (SELECT CASE WHEN pg_is_in_recovery() THEN pg_last_wal_replay_lsn() ELSE pg_current_wal_lsn() END AS head)
        SELECT h.head::text AS head,
@@ -751,7 +754,11 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
               pg_wal_lsn_diff(h.head, s.restart_lsn)::bigint::text AS retained,
               s.wal_status, s.slot_name IS NOT NULL AS found,
               -- the walsender decodes all WAL (also other databases): when it has sent up to the head, nothing is unread
-              (SELECT r.sent_lsn >= h.head FROM pg_stat_replication r WHERE r.pid = s.active_pid) AS sent_caught_up
+              (SELECT r.sent_lsn >= h.head FROM pg_stat_replication r WHERE r.pid = s.active_pid) AS sent_caught_up,
+              -- how far the walsender has decoded: a big transaction is decoded for a long time before it is sent
+              (SELECT r.sent_lsn::text FROM pg_stat_replication r WHERE r.pid = s.active_pid) AS sent,
+              s.confirmed_flush_lsn::text AS confirmed,
+              (SELECT pg_wal_lsn_diff(h.head, r.sent_lsn)::bigint::text FROM pg_stat_replication r WHERE r.pid = s.active_pid) AS unread
          FROM h LEFT JOIN pg_replication_slots s ON s.slot_name = $1`,
       [String(ctx.resources.slot ?? ""), applied]
     )
@@ -767,6 +774,9 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       retainedBytes: r.retained === null ? null : Math.max(0, Number(r.retained)),
       caughtUp: r.sent_caught_up ?? null,
       warning,
+      headPoint: { lsn: r.head },
+      readPoint: r.sent ? { lsn: r.sent } : r.confirmed ? { lsn: r.confirmed } : null,
+      unreadBytes: r.unread === null ? null : Math.max(0, Number(r.unread)),
     }
   }
 

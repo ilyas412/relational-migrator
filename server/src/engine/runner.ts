@@ -1,3 +1,4 @@
+import { SourceProgress } from "./source-lag.js"
 import { pool } from "../db/pool.js"
 import type { TableSchema } from "../core/canonical.js"
 import { compilePipeline, type CompiledPipeline, type CompiledTable } from "../core/compile.js"
@@ -848,6 +849,10 @@ export class JobRunner {
     /** Resume point the source handed over while idle; saved as checkpoint when nothing is pending. */
     let idlePosition: CdcPosition | null = null
     let lastIdleSaveMs = 0
+    /** Latest position the reader is known to have read up to (a transaction, or an idle resume point). */
+    let readThrough: CdcPosition | null = null
+    /** Unread changes in the source log, from the log head at each backlog probe (B2). */
+    const progress = new SourceProgress((a, b) => this.source.comparePoints(a, b))
 
     const markIdle = (at: number) => {
       lastIdleMs = at
@@ -933,6 +938,7 @@ export class JobRunner {
       cdc.reader.transactions++
       cdc.reader.events += tx.events.length
       cdc.reader.position = tx.position
+      readThrough = tx.position
       cdc.reader.positionLabel = describe(tx.position)
       const txLocal = localTs(tx)
       if (txLocal !== null) cdc.reader.readLagMs = Math.max(0, now - txLocal)
@@ -949,8 +955,11 @@ export class JobRunner {
 
     const onIdle = (info: { position?: CdcPosition }) => {
       const now = Date.now()
+      if (info.position) readThrough = info.position
       // only meaningful when everything read so far has been applied
       if (buffer.length || applyingOldestMs !== null) return
+      // the stream is quiet but the source still holds unread changes (PostgreSQL sends keepalives while it decodes)
+      if (progress.unreadSince() !== null) return
       markIdle(now)
       if (info.position) idlePosition = info.position
     }
@@ -980,9 +989,14 @@ export class JobRunner {
       const pendingOldest = applyingOldestMs ?? localTs(buffer.find((t) => t.timestampMs))
       const idleFresh = lastIdleMs > 0 && lastIdleMs >= lastReadMs && now - lastIdleMs < IDLE_FRESH_MS
       const behindKnown = cdc.backlog && cdc.backlog.caughtUp === false && now - Date.parse(cdc.backlog.checkedAt) < 15_000
+      const unreadSince = progress.unreadSince()
       if (pendingOldest !== null) {
-        cdc.lagMs = Math.max(0, now - pendingOldest)
+        cdc.lagMs = Math.max(0, now - Math.min(pendingOldest, unreadSince ?? pendingOldest))
         cdc.state = cdc.lagMs > 30_000 ? "catching_up" : "streaming"
+      } else if (unreadSince !== null) {
+        // nothing received, but the source log has changes the reader has not reached yet
+        cdc.lagMs = Math.max(0, now - unreadSince, watermarkMs === null ? 0 : now - watermarkMs)
+        cdc.state = now - Math.max(lastReadMs, progress.readMovedAt) > 60_000 ? "stalled" : "reading"
       } else if (idleFresh && !behindKnown) {
         cdc.lagMs = 0
         cdc.state = "idle"
@@ -1024,6 +1038,7 @@ export class JobRunner {
           streaming: "mengalir",
           idle: "idle, sudah sinkron dengan sumber",
           catching_up: "mengejar ketertinggalan",
+          reading: "menunggu sumber: log sumber berisi perubahan yang belum terbaca (decode/membaca)",
           stalled: "macet: sumber punya perubahan baru tetapi tidak ada yang terbaca",
           connecting: "menyambung",
         }
@@ -1096,12 +1111,15 @@ export class JobRunner {
         try {
           const b = await this.source.cdcBacklog!({
             resources: checkpoint.resources ?? {},
-            read: (cdc.reader.position as CdcPosition) ?? null,
+            read: readThrough ?? (cdc.reader.position as CdcPosition) ?? null,
             applied: (cdc.position as CdcPosition) ?? null,
           })
           const at = Date.now()
-          cdc.backlog = { ...b, checkedAt: new Date(at).toISOString(), error: null }
-          if (b.caughtUp === true && !buffer.length && applyingOldestMs === null && lastReadMs < at) markIdle(at)
+          const { headPoint, readPoint, unreadBytes, ...shown } = b
+          // a reader more than 1 MB behind is not the usual few bytes of a busy server: no need to wait one more probe
+          progress.record(at, headPoint, readPoint, (unreadBytes ?? 0) >= 1024 * 1024)
+          cdc.backlog = { ...shown, checkedAt: new Date(at).toISOString(), error: null }
+          if (b.caughtUp === true && progress.unreadSince() === null && !buffer.length && applyingOldestMs === null && lastReadMs < at) markIdle(at)
           if (b.warning && b.warning !== lastWarning) await this.log("warn", b.warning)
           lastWarning = b.warning ?? null
         } catch (err) {

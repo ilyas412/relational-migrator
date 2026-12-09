@@ -51,7 +51,8 @@ export interface TableCounters {
 }
 
 /** CDC process state, modelled on GoldenGate's Extract (reader) and Replicat (writer). */
-export type CdcState = "connecting" | "streaming" | "idle" | "catching_up" | "stalled"
+/** reading: nothing received yet but the source log holds unread changes (e.g. PostgreSQL decoding a big transaction) */
+export type CdcState = "connecting" | "streaming" | "idle" | "reading" | "catching_up" | "stalled"
 
 export interface CdcMetrics {
   transactions: number
