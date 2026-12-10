@@ -34,7 +34,12 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await server?.stop()
-})
+  // 1,500 tables: do not leave them behind after every run
+  await pgAdmin(async (c) => {
+    await c.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`, [DB])
+    await c.query(`DROP DATABASE IF EXISTS ${DB}`)
+  })
+}, slow(120_000))
 
 const keys = Array.from({ length: N }, (_, i) => `public.tabel_transaksi_cabang_${String(i).padStart(4, "0")}`)
 
