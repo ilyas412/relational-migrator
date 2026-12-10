@@ -282,7 +282,7 @@ Urutan menurut dampak.
 - Hasil uji ulang: lihat T3c di atas. RSS puncak turun dari 3,7 GB (crash) ke 362–579 MB di kelima arah, dan semuanya 0 beda.
 - Belum tercakup: pembaca CDC masih menampung satu transaksi sumber utuh di memori, sehingga satu transaksi 1 juta baris tetap menaikkan RSS ke sekitar 1,7 GB (T3a). Memecahnya mengubah cara transaksi diterapkan, jadi perlu perbaikan terpisah.
 
-**B2. Lag 0 dan status `idle` yang menyesatkan, terutama pada sumber PostgreSQL (tinggi) — diperbaiki di `perbaikan/lag-posisi-sumber` (belum ada PR).**
+**B2. Lag 0 dan status `idle` yang menyesatkan, terutama pada sumber PostgreSQL (tinggi) — diperbaiki (sudah digabung ke `main` lewat `gabung/stres`, commit `4c9ad60`).**
 - Bukti 1: T3a. Setelah commit transaksi 1 juta baris, job melaporkan `lagMs=0`, `cdcState=idle`, `read=0` selama sekitar 31 dtk, lalu baru mulai membaca.
 - Bukti 2: T5. 1.000 update kecil di 200 tabel tidak terbaca selama sekitar 24 dtk, dan sepanjang itu lag tetap 0 dan `idle`.
 - Bukti 3: dengan sumber Mongo gejala serupa lebih singkat. Setelah commit 100 rb dokumen (T3a Mongo→PG), lag terbaca 0 selama 5,7 dtk.
@@ -317,7 +317,7 @@ Urutan menurut dampak.
 - Tes: `test/unit/mysql-packet.test.ts` (10 tes) dan `test/integration/mysql-packet.test.ts` (2 tes ke MySQL sungguhan; ukuran baris dihitung dari `max_allowed_packet` server). Dengan penulis lama kedua tes integrasi gagal. Typecheck, 91 tes unit, dan 29 tes integrasi lolos.
 - Hasil uji ulang: lihat T3c di atas.
 
-**B4. Batalkan tidak selesai dalam 180 dtk saat mesin sibuk (sedang) — diperbaiki di `perbaikan/batalkan-cepat` (belum ada PR).**
+**B4. Batalkan tidak selesai dalam 180 dtk saat mesin sibuk (sedang) — diperbaiki (sudah digabung ke `main` lewat `gabung/stres`, commit `4c9ad60`).**
 - Bukti: catatan teardown di T3c (my-pg), T4 (semua job), dan T6 (satu job), berisi "tidak berhenti dalam 180 dtk setelah Batalkan" lalu `409 Batalkan job dulu sebelum menghapus`. Setelah load turun, job memang berhenti dan cleanup berhasil (`cleanup.json`).
 - Dampak: job, pipeline, koneksi, dan slot replikasi tidak bisa dihapus selama beberapa menit. Di T4, teardown 16 job makan sekitar 20 menit.
 - Cara mengulang: T6 (load sekitar 20) lalu Batalkan.
@@ -354,16 +354,28 @@ Urutan menurut dampak.
 - Uji ulang (lihat T3c): heap JS tidak menahan data job, dengan selisih +0,6 MB setelah 6 job berturut-turut. Di `rm-api`, RSS idle setelah job besar di kelima arah adalah 198–297 MB, tanpa tren naik. Angka ini wajar karena V8 menyimpan sebagian heap untuk dipakai lagi.
 - Tidak ada perubahan kode. Skrip diagnostik `server/scripts/mem-diag.ts` dan `server/scripts/heap-diff.ts` disimpan di cabang ini untuk pemeriksaan berikutnya. Heap snapshot tidak disimpan karena bisa berisi isi `server/.env`.
 
-**B7. Job `snapshot_cdc` memegang slot worker selamanya, sehingga job yang mengantre tidak pernah berjalan (sedang).**
+**B7. Job `snapshot_cdc` memegang slot worker selamanya, sehingga job yang mengantre tidak pernah berjalan (sedang) — diperbaiki (sudah digabung ke `main` lewat `gabung/stres`, commit `4c9ad60`).**
 - Bukti: T4 tingkat 16. Delapan job berstatus "Menunggu slot worker kosong" sampai job lain dibatalkan.
 - Saran: jelaskan perilaku ini di UI dan dokumentasi, misalnya dengan menampilkan "slot dipakai oleh N job CDC". Alternatifnya, pisahkan kapasitas snapshot dan CDC.
+- **Perbaikan** (`perbaikan/slot-cdc`, commit `5db5368`):
+  - Kapasitas dipisah: `WORKER_SLOTS` (bawaan 8) untuk job yang sedang snapshot atau bersiap, dan `WORKER_CDC_SLOTS` (bawaan 16) untuk job yang streaming CDC.
+  - Job yang menyelesaikan snapshot pindah ke sisi CDC dan membebaskan slot snapshot.
+  - Migrasi 005 menambah `workers.cdc_slots`.
+  - Dasbor dan Pengaturan menampilkan "job snapshot/slot · CDC job/slot CDC". Alasan menunggu menyebut kapasitas mana yang penuh.
+- Tes: `test/integration/cdc-slots.test.ts` dan `test/unit/scheduler-capacity.test.ts`.
+- Sesudah deploy: Pengaturan menampilkan `snapshot 0/8 · CDC 1/16` saat satu job CDC berjalan.
 
-**B8. Editor pipeline dan endpoint skema gagal dengan HTTP 431 untuk pipeline bertabel banyak (sedang).**
+**B8. Editor pipeline dan endpoint skema gagal dengan HTTP 431 untuk pipeline bertabel banyak (sedang) — diperbaiki (sudah digabung ke `main` lewat `gabung/stres`, commit `4c9ad60`).**
 - Bukti: `t5-empty2000.json`, `GET /api/connections/:id/schema?tables=<2000 nama>` → 431 `Request Header Fields Too Large`.
 - UI membangun URL yang sama di `components/pipeline/editor.tsx:167`, sehingga pipeline dengan sekitar 1.000 tabel atau lebih tidak bisa dibuka di editor.
 - Saran: kirim daftar tabel lewat `POST`, atau minta skema per kelompok (misalnya 100 tabel per permintaan).
+- **Perbaikan** (`perbaikan/editor-banyak-tabel`, commit `5caea5d`):
+  - Endpoint baru `POST /api/connections/:id/schema { tables, refresh }` (maksimal 20.000 nama), dipakai oleh editor pipeline.
+  - `GET ?tables=` tetap ada untuk daftar pendek.
+- Tes: `test/integration/schema-many-tables.test.ts` dengan 1.500 tabel. Tanpa perbaikan, 3 dari 4 tes gagal.
+- Tes ini semula meninggalkan database `st_many_tables` (1.500 tabel) di setiap run. Diperbaiki di PR #13: `afterAll` kini menghapusnya.
 
-**B9. Katalog MySQL lambat untuk banyak tabel (rendah) — diperbaiki di `perbaikan/katalog-mysql` (belum ada PR).**
+**B9. Katalog MySQL lambat untuk banyak tabel (rendah) — diperbaiki (sudah digabung ke `main` lewat `gabung/stres`, commit `4c9ad60`).**
 - Bukti: 17,9 dtk untuk 200 tabel dan 129 dtk untuk 2.000 tabel, sedangkan PostgreSQL 0,1 dtk dan 0,4 dtk.
 - Dugaan sebab: kueri `information_schema` dijalankan per tabel. Kueri gabungan untuk satu skema kemungkinan jauh lebih cepat.
 - Pengukuran di VM (MySQL 8.0.46, `information_schema_stats_expiry = 86400`; `server/scripts/mysql-katalog.ts` dan `mysql-katalog-probe.ts`): dugaan di atas keliru, karena kuerinya sudah satu per skema. Satu-satunya kueri yang lambat adalah `COLUMNS ⋈ TABLES` dengan `TABLE_ROWS`: 15,3 dtk (200 tabel) dan 128,5 dtk (2.000 tabel) untuk tabel baru, 0,03–0,27 dtk bila statistiknya sudah tersimpan. `COLUMNS`, `STATISTICS`, dan `KEY_COLUMN_USAGE` 0,01–0,15 dtk, baik dingin, hangat, maupun sesudah `systemctl restart mysqld`. `TABLE_ROWS` menyimpan statistik baru ke data dictionary satu commit per tabel bila cache-nya kosong atau kedaluwarsa. Dengan `expiry = 0` (dihitung tanpa disimpan) 100 tabel hanya 21 md, dengan `86400` 7,9 dtk (lihat N3).
@@ -377,7 +389,7 @@ Urutan menurut dampak.
 | 2.000 tabel, katalog pertama | 129 dtk | 0,60 dtk |
 | 2.000 tabel, refresh (termasuk tulis `schema_cache`) / cache | – | 0,58 / 0,08 dtk |
 
-**B10. Penerapan CDC ke target MongoDB lambat (±650 peristiwa/dtk) dan tidak memakai CPU (sedang) — sebagian diperbaiki di `perbaikan/cdc-mongo-bulk` (belum ada PR); sasaran 3.000/dtk belum tercapai.**
+**B10. Penerapan CDC ke target MongoDB lambat (±650 peristiwa/dtk) dan tidak memakai CPU (sedang) — sebagian diperbaiki (sudah digabung ke `main` lewat `gabung/stres`, commit `4c9ad60`); sasaran 3.000/dtk belum tercapai.**
 - Bukti 1: T8 PG→Mongo. Laju penerapan datar 400–1.200/dtk dengan CPU `rm-api` 3–8%, dan backlog sekitar 8 juta peristiwa tidak terkejar dalam 30 menit (`t8-mongo.json`).
 - Bukti 2: T3b. PG→Mongo mengejar 90 rb perubahan dengan laju hanya 492/dtk, sedangkan Mongo→PG 4.455/dtk.
 - Bukti 3: T7. PG→Mongo tertinggal di 10 menit pertama pada 300/dtk.
@@ -422,7 +434,7 @@ Urutan menurut dampak.
 **Temuan baru selama perbaikan B2, B4, B9, dan B10:**
 - **T-1 (skrip uji, sudah diperbaiki di `stress.ts`):** saat penjaga sumber daya aktif, teardown tidak menunggu Batalkan. `waitFor` langsung berhenti karena `guardCheck()`, sehingga skrip menulis "tidak berhenti dalam 180 dtk setelah Batalkan", lalu menghapus database dan memutus job yang sebenarnya sedang berhenti. Teardown kini tetap menunggu (tanpa pemeriksaan penjaga) dan mencatat lama Batalkan. Sebagian catatan "> 180 dtk" di uji awal (T3c dan T4, keduanya dengan penjaga aktif) kemungkinan berasal dari sini.
 - **N1. Batas tulis cluster Mongo bersama (infrastruktur):** dengan write concern majority bawaan cluster, laju penerapan ke Mongo dibatasi kecepatan secondary, yaitu 1,2–3,7 rb op/dtk dan berubah-ubah mengikuti beban cluster lain. Sasaran 3.000/dtk (B10) bergantung pada cluster ini. Pilihannya: secondary yang lebih cepat, atau write concern yang lebih longgar bila pemilik data menerimanya (misalnya `w=1` di URI koneksi target).
-- **N2. Tes "CDC under load…" (`monitoring.test.ts`) tidak stabil:** gagal 2 dari 7 run di cabang B2 (validasi menemukan selisih 1 tepat setelah `idle`), tapi lolos 3 dari 3 run di kode lama dan 4 run terakhir di cabang B2. Belum ada penyebab yang terbukti. Perlu dipantau setelah B2 digabung.
+- **N2. Tes "CDC under load…" (`monitoring.test.ts`) tidak stabil:** gagal 2 dari 7 run di cabang B2 (validasi menemukan selisih 1 tepat setelah `idle`), tapi lolos 3 dari 3 run di kode lama dan 4 run terakhir di cabang B2. Belum ada penyebab yang terbukti. Commit `38c4e3f` di `gabung/stres` membuat tes B2 tidak bergantung pada kecepatan mesin, dan menghapus 1,2 juta baris sisa tes B2 yang memperlambat tes berikutnya. Sesudah penggabungan, dua run penuh di VM (9 dan 10 Desember) lolos semua. Tetap perlu dipantau.
 - **N3. Statistik `information_schema` MySQL disimpan per tabel dengan commit (konfigurasi):** setiap kali cache statistik tabel kosong atau kedaluwarsa (`information_schema_stats_expiry`, bawaan 24 jam), MySQL menyimpan statistik baru satu commit per tabel. Di disk VM yang fsync-nya lambat itu ±64–79 md per tabel. Alat lain yang membaca `TABLES.TABLE_ROWS` atau `STATISTICS.CARDINALITY` untuk banyak tabel akan terkena hal yang sama (lihat B9).
 - **N4. Batas waktu di tes ikut `TEST_SLOW_FACTOR`:** `server/.env` di VM mengatur `TEST_SLOW_FACTOR`, sehingga batas kinerja yang ikut diskalakan bisa lolos untuk kode yang lambat. Tes B9 memakai batas tetap karena alasan ini.
 
@@ -436,11 +448,26 @@ Urutan menurut dampak.
 - `perbaikan/ukuran-baris-mysql` (commit `43dfd32`) memperbaiki B5. Sudah digabung ke `main` lewat PR #11.
 - B6 teratasi oleh perbaikan B1, tanpa perubahan kode tambahan.
 - `perbaikan/notifikasi-job-dihapus` (commit `553e614`) memperbaiki B11. Sudah digabung ke `main` lewat PR #12. Migrasi 004 sudah diterapkan ke metadata DB `rm-api` di VM uji.
-- `perbaikan/cdc-mongo-bulk` memperbaiki sebagian B10. Belum ada PR.
-- `perbaikan/lag-posisi-sumber` memperbaiki B2. Belum ada PR.
-- `perbaikan/batalkan-cepat` memperbaiki B4. Belum ada PR.
-- `perbaikan/katalog-mysql` memperbaiki B9. Belum ada PR.
-- B7 dan B8 dikerjakan terpisah (`perbaikan/slot-cdc-ui` dan `perbaikan/editor-banyak-tabel`). Cabang lama `perbaikan/slot-cdc` (commit `5db5368`, di-push tanpa PR) juga menyentuh B7. Sebaiknya cabang itu dibandingkan dengan `perbaikan/slot-cdc-ui` sebelum salah satunya dipakai.
+- B2, B4, B7, B8, B9, dan B10 digabung bersama lewat `gabung/stres` ke `main`, commit `4c9ad60` (9 Desember 2026, tanpa PR, sesuai tugas `tugas/deploy-stres`):
+  - `perbaikan/lag-posisi-sumber` memperbaiki B2.
+  - `perbaikan/batalkan-cepat` memperbaiki B4.
+  - `perbaikan/slot-cdc` memperbaiki B7. Cabang `perbaikan/slot-cdc-ui` tidak ikut digabung.
+  - `perbaikan/editor-banyak-tabel` memperbaiki B8.
+  - `perbaikan/katalog-mysql` memperbaiki B9.
+  - `perbaikan/cdc-mongo-bulk` memperbaiki sebagian B10.
+  - Ditambah commit `38c4e3f` untuk tes B2.
+- `perbaikan/tes-banyak-tabel` (commit `29975c4`) membuat tes B8 menghapus `st_many_tables`. Sudah digabung ke `main` lewat PR #13 (commit `7809845`).
+
+**Deploy dan uji sesudah penggabungan (VM, 9–10 Desember 2026):**
+- Cadangan metadata DB sebelum deploy: `~/cadangan/universal_migrator-2026-12-09.sql` di VM (tidak di-commit). Migrasi 005 sudah terpasang sejak 6 Desember.
+- Tes penuh di `main` `4c9ad60`: typecheck lolos, 28 berkas dan 189 tes lolos, 0 gagal, termasuk `mysql-rowsize`. Hasil yang sama pada run ulang 10 Desember.
+- `rm-api` dan `rm-web` berjalan dari build `main` `4c9ad60` (`active active`, `/api/health` 200, log bersih). PR #13 hanya mengubah tes, jadi tidak perlu deploy ulang.
+- Uji cepat (`stress.ts t2 --rates=200 --stepMin=1 --seed=20000 --stopCdc`): `snapshot_cdc` 20 rb baris, lalu 1 menit insert/update/delete 200/dtk. Hasil: `t2-deploy-cepat.json` (9 Desember) dan `t2-deploy-cepat-ulang.json` (10 Desember).
+
+| Arah | Terapan rata-rata | Lag | Lag ~0 sesudah tulis berhenti | Validasi `full` | Hentikan CDC | Slot/publication tersisa |
+|---|---|---|---|---|---|---|
+| PG→PG (9 / 10 Des) | 190 / 183 per dtk | ±0,6–0,7 dtk, stabil | 6 dtk | lolos, 0 beda | `completed` dalam 1 dtk | tidak ada |
+| PG→MySQL (9 / 10 Des) | 186 / 182 per dtk | ±0,55–0,75 dtk, stabil | 6 dtk | lolos, 0 beda | `completed` dalam 1 dtk | tidak ada |
 
 ## 5. Tidak teruji dan alasannya
 
