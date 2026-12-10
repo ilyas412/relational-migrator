@@ -1,0 +1,7 @@
+information_schema_stats_expiry = 86400 | versi 8.0.46
+200 tabel dibuat dalam 166310 ms
+kueri pertama: tables_names=5ms(200)
+kueri kedua (hangat): tables_names=4ms(200)
+katalog pertama: 80 ms, 200 tabel, 141 KB
+katalog refresh: 77 ms, 200 tabel, 141 KB
+katalog cache: 14 ms, 200 tabel, 141 KB

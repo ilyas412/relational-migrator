@@ -1,0 +1,15 @@
+[213s] seed 2000 × 1 MB
+[227s] idle awal {"rssMB":115,"hwmMB":129,"brkHeapMB":4}
+[455s] snapshot selesai, RSS puncak 344 MB
+[557s] validasi passed, RSS puncak 448 MB
+[557s] job dihapus {"rssMB":309,"hwmMB":448,"brkHeapMB":38}
+[617s] 60 dtk setelah job dihapus {"rssMB":143,"hwmMB":448,"brkHeapMB":38}
+[617s] setelah snapshot (GC penuh) {"rssMB":143,"hwmMB":448,"brkHeapMB":38}
+=== glibc tuning
+[203s] seed 2000 × 1 MB
+[216s] idle awal {"rssMB":113,"hwmMB":127,"brkHeapMB":8}
+[433s] snapshot selesai, RSS puncak 281 MB
+[519s] validasi passed, RSS puncak 410 MB
+[519s] job dihapus {"rssMB":289,"hwmMB":425,"brkHeapMB":25}
+[579s] 60 dtk setelah job dihapus {"rssMB":121,"hwmMB":425,"brkHeapMB":25}
+[579s] setelah snapshot (GC penuh) {"rssMB":121,"hwmMB":425,"brkHeapMB":25}

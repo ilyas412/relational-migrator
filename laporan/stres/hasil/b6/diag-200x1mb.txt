@@ -1,0 +1,10 @@
+# npx tsx scripts/mem-diag.ts --rows=200 --mb=1 (PG→PG snapshot_cdc, heap snapshot sebelum/sesudah)
+[19s] seed 200 × 1 MB
+[30s] idle awal {"rssMB":104,"hwmMB":132}
+[33s] heap snapshot 1-awal: 27 MB file, proses {"rssMB":241,"hwmMB":241}
+[49s] snapshot selesai, RSS puncak 360 MB
+[90s] validasi passed, RSS puncak 372 MB
+[90s] job dihapus {"rssMB":273,"hwmMB":600}
+[151s] 60 dtk setelah job dihapus {"rssMB":286,"hwmMB":600}
+[154s] heap snapshot 2-setelah-job: 27 MB file, proses {"rssMB":269,"hwmMB":600}
+# heap-diff: total self size 68.6 MB → 69.2 MB; objek baru > 256 KB: 0 (yang bertambah hanya kode JIT)

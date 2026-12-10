@@ -1,0 +1,8517 @@
+{
+ "stage": "t3b",
+ "label": "b10-sesudah",
+ "startedAt": "2026-12-07T04:53:14.503Z",
+ "args": [
+  "--dirs=pg-mg",
+  "--label=b10-sesudah"
+ ],
+ "preflight": {
+  "diskFreePct": 73.30653280860888,
+  "diskFreeGB": 88.8956928,
+  "swapUsedPct": 10.26868218090609,
+  "memAvailMB": 4793.51171875,
+  "load1": 1.64,
+  "guard": null
+ },
+ "runs": [
+  {
+   "dir": "pg-mg",
+   "rate": 150,
+   "pauseMin": 10,
+   "writtenDuringPause": 90005,
+   "achievedRate": 150,
+   "atResume": {
+    "walRetainedMB": 30.2,
+    "binlogMB": 16416.2,
+    "diskUsedGB": 0
+   },
+   "catchUpS": 90.5,
+   "resumeToCaughtUpS": 92.5,
+   "catchUpRate": 973,
+   "res": {
+    "n": 138,
+    "rssMB": {
+     "start": 258,
+     "max": 259,
+     "end": 188
+    },
+    "cpuPct": {
+     "avg": 1,
+     "max": 18
+    },
+    "lagMs": {
+     "max": 590805,
+     "end": 0
+    },
+    "pgConnsMax": 9,
+    "myConnsMax": 2,
+    "mgConnsMax": 62,
+    "walRetainedMBMax": 30.3,
+    "binlogMB": {
+     "start": 16416.2,
+     "end": 16416.2
+    },
+    "diskFreeGBMin": 88.9,
+    "load1Max": 2.16
+   },
+   "validation": {
+    "status": "passed",
+    "seconds": 6,
+    "summary": {
+     "failed": 0,
+     "passed": 2,
+     "tables": 2,
+     "errored": 0,
+     "compared": 99148,
+     "mismatched": 0
+    },
+    "error": null,
+    "tables": [
+     {
+      "table": "public.st_customers",
+      "status": "passed",
+      "src": 5000,
+      "tgt": 5000,
+      "mismatched": 0,
+      "missing": 0,
+      "extra": 0
+     },
+     {
+      "table": "public.st_orders",
+      "status": "passed",
+      "src": 94148,
+      "tgt": 94148,
+      "mismatched": 0,
+      "missing": 0,
+      "extra": 0
+     }
+    ],
+    "diff": 0
+   },
+   "errorRecords": {
+    "total": 0,
+    "samples": []
+   },
+   "warnLogs": [],
+   "notes": []
+  }
+ ],
+ "finishedAt": "2026-12-07T05:05:21.661Z",
+ "durationS": 727.2,
+ "guard": null,
+ "apiPidChanges": [],
+ "samples": [
+  {
+   "t": 1796619194696,
+   "el": 0.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 118,
+    "cpuPct": 0
+   },
+   "load1": 1.64,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4765,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 2,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": null,
+   "slots": [],
+   "binlogMB": 16416.2,
+   "jobs": [],
+   "writers": []
+  },
+  {
+   "t": 1796619199717,
+   "el": 5.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 111,
+    "cpuPct": 7
+   },
+   "load1": 1.59,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4782,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 53,
+   "slots": [],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "queued",
+     "phase": null,
+     "lagMs": null,
+     "cdcState": null,
+     "rows": 0,
+     "rowsPerSec": null,
+     "applied": 0,
+     "appliedPerSec": null,
+     "read": null,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": []
+  },
+  {
+   "t": 1796619204717,
+   "el": 10.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 115,
+    "cpuPct": 5
+   },
+   "load1": 1.46,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4780,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 12,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 61,
+   "slots": [
+    {
+     "slot": "rm_tmp_4410ae2808b2",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 0
+    },
+    {
+     "slot": "rm_tmp_b09a5e692ee1",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 0
+    },
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 0
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "starting",
+     "lagMs": null,
+     "cdcState": "connecting",
+     "rows": 0,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": []
+  },
+  {
+   "t": 1796619209717,
+   "el": 15.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 195,
+    "cpuPct": 46
+   },
+   "load1": 1.58,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4627,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 7,
+    "universal_migrator": 6
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 63,
+   "slots": [
+    {
+     "slot": "rm_tmp_4410ae2808b2",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 0.1
+    },
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 0.1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "snapshot",
+     "lagMs": null,
+     "cdcState": "connecting",
+     "rows": 19064,
+     "rowsPerSec": 3813,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": []
+  },
+  {
+   "t": 1796619214718,
+   "el": 20.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 244,
+    "cpuPct": 30
+   },
+   "load1": 1.86,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4589,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 7,
+    "universal_migrator": 6
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 64,
+   "slots": [
+    {
+     "slot": "rm_tmp_4410ae2808b2",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 0.1
+    },
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 0.1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "snapshot",
+     "lagMs": null,
+     "cdcState": "connecting",
+     "rows": 44064,
+     "rowsPerSec": 4999,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": []
+  },
+  {
+   "t": 1796619219718,
+   "el": 25.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 258,
+    "cpuPct": 13
+   },
+   "load1": 1.71,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4605,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 6
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 0.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 2187,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 0,
+     "ops": 0,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619224718,
+   "el": 30.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 258,
+    "cpuPct": 0
+   },
+   "load1": 1.73,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4610,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 6
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 0.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 694,
+     "errors": 0
+    }
+   ],
+   "note": "jeda + tulis"
+  },
+  {
+   "t": 1796619229718,
+   "el": 35.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 258,
+    "cpuPct": 0
+   },
+   "load1": 1.59,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4612,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 6
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 0.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 1442,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619234718,
+   "el": 40.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 258,
+    "cpuPct": 0
+   },
+   "load1": 1.47,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4612,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 6
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 0.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 2190,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619239719,
+   "el": 45.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 258,
+    "cpuPct": 0
+   },
+   "load1": 1.35,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4612,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 0.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 2938,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619244719,
+   "el": 50.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 258,
+    "cpuPct": 0
+   },
+   "load1": 1.24,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4609,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 3691,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619249719,
+   "el": 55.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 259,
+    "cpuPct": 0
+   },
+   "load1": 1.3,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4607,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 1.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 4438,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619254718,
+   "el": 60.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 143,
+    "cpuPct": 2
+   },
+   "load1": 1.92,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4345,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 1.3
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 5194,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619259719,
+   "el": 65.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 139,
+    "cpuPct": 2
+   },
+   "load1": 2.16,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4640,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 1.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 5938,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619264719,
+   "el": 70.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 139,
+    "cpuPct": 0
+   },
+   "load1": 2.07,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4636,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 1.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 6689,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619269719,
+   "el": 75.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 1
+   },
+   "load1": 1.9,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4555,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 56,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 1.8
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 7438,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619274721,
+   "el": 80.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 1.83,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4577,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 56,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 8193,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619279721,
+   "el": 85.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 1.77,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4602,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 2.1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 8941,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619284721,
+   "el": 90.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 1.62,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4612,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 2.3
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 9688,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619289721,
+   "el": 95.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 1.49,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4615,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 2.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 10439,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619294721,
+   "el": 100.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 1.45,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4618,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 2.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 11191,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619299721,
+   "el": 105.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 1
+   },
+   "load1": 1.34,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4617,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 2.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 11940,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619304722,
+   "el": 110.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 1
+   },
+   "load1": 1.23,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4610,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 6
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 2.8
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 12690,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619309722,
+   "el": 115.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 1
+   },
+   "load1": 1.29,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4606,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 6
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 2.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 13444,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619314721,
+   "el": 120.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 1.27,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4602,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 6
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 3.1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 14188,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619319722,
+   "el": 125.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 1
+   },
+   "load1": 1.17,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4599,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 6
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 3.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 14943,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619324723,
+   "el": 130.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 1.07,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4597,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 6
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 3.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 15690,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619329723,
+   "el": 135.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.99,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4599,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 6
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 3.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 16445,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619334724,
+   "el": 140.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 1
+   },
+   "load1": 0.91,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4608,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 3.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 17191,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619339723,
+   "el": 145.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.83,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4609,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 3.8
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 17943,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619344724,
+   "el": 150.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.77,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4595,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 3.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 18690,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619349724,
+   "el": 155.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 1
+   },
+   "load1": 0.71,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4606,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 19444,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619354725,
+   "el": 160.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.65,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4601,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 4.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 20189,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619359725,
+   "el": 165.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.68,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4604,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 4.3
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 20943,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619364726,
+   "el": 170.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.62,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4604,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 4.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 21689,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619369726,
+   "el": 175.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 1
+   },
+   "load1": 0.57,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4599,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 60,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 4.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 22445,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619374726,
+   "el": 180.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.61,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4699,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 4.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 23189,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619379727,
+   "el": 185.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.56,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4693,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 4.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 23943,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619384726,
+   "el": 190.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.59,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4691,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 24695,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619389727,
+   "el": 195.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.55,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4704,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 5.1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 25441,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619394727,
+   "el": 200.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.82,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4407,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 5.3
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 26188,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619399727,
+   "el": 205.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.84,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4600,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 5.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 26939,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619404728,
+   "el": 210.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.77,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4571,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 56,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 5.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 27690,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619409728,
+   "el": 215.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 1
+   },
+   "load1": 0.87,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4570,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 56,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 5.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 28445,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619414729,
+   "el": 220.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.8,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4591,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 5.8
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 29192,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619419729,
+   "el": 225.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.81,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4610,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 5.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 29944,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619424730,
+   "el": 230.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.91,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4613,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 6.1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 30691,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619429730,
+   "el": 235.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 1.08,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4608,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 56,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 6.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 31439,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619434730,
+   "el": 240.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 1.07,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4608,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 56,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 6.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 32190,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619439731,
+   "el": 245.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.99,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4601,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 56,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 6.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 32943,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619444731,
+   "el": 250.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.91,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4604,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 56,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 6.8
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 33694,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619449730,
+   "el": 255.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.83,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4604,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 56,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 6.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 34445,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619454732,
+   "el": 260.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 140,
+    "cpuPct": 0
+   },
+   "load1": 0.77,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4605,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 56,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 35190,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619459732,
+   "el": 265.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.87,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4597,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 60,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 7.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 35945,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619464732,
+   "el": 270.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.8,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4597,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 60,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 7.3
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 36689,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619469732,
+   "el": 275.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 1
+   },
+   "load1": 1.37,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4703,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 7.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 37447,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619474732,
+   "el": 280.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.26,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4629,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 7.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 38194,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619479733,
+   "el": 285.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.24,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4574,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 7.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 38940,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619484734,
+   "el": 290.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.14,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4579,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 7.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 39695,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619489735,
+   "el": 295.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.05,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4591,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 58,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 8
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 40446,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619494736,
+   "el": 300.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.97,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4599,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 58,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 8.1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 41190,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619499737,
+   "el": 305.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.97,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4592,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 58,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 10
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 41946,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619504737,
+   "el": 310.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.97,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4590,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 58,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 11.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 42691,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619509738,
+   "el": 315.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.89,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4606,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 58,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 12.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 43441,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619514738,
+   "el": 320.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.9,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4609,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 58,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 13.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 44190,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619519738,
+   "el": 325.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.83,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4614,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 14
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 44940,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619524739,
+   "el": 330.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.84,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4613,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 14.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 45696,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619529738,
+   "el": 335.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.86,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4614,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 14.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 46441,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619534740,
+   "el": 340.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.87,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4614,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 15
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 47193,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619539741,
+   "el": 345.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.96,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4601,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 60,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 15.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 47946,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619544741,
+   "el": 350.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.88,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4616,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 60,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 15.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 48691,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619549743,
+   "el": 355.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 1
+   },
+   "load1": 0.97,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4720,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 15.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 49447,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619554744,
+   "el": 360.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.05,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4591,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 15.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 50194,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619559744,
+   "el": 365.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.37,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4584,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 15.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 50947,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619564745,
+   "el": 370.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.26,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4577,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 58,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 16.1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 51694,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619569745,
+   "el": 375.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.16,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4595,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 58,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 16.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 52441,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619574745,
+   "el": 380.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.15,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4714,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 16.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 53198,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619579747,
+   "el": 385.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 1
+   },
+   "load1": 1.05,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4696,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 16.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 53941,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619584747,
+   "el": 390.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.05,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4706,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 16.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 54692,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619589746,
+   "el": 395.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.05,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4697,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 16.8
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 55444,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619594747,
+   "el": 400.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.96,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4696,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 16.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 56195,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619599748,
+   "el": 405.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.04,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4712,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 17.1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 56946,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619604748,
+   "el": 410.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.96,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4712,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 17.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 57698,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619609749,
+   "el": 415.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.88,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4713,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 17.3
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 58446,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619614749,
+   "el": 420.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.81,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4712,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 17.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 59199,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619619750,
+   "el": 425.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.83,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4707,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 18.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 59942,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619624750,
+   "el": 430.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.76,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4710,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 19.1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 60693,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619629751,
+   "el": 435.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.86,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4712,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 19.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 61444,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619634751,
+   "el": 440.2,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.87,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4712,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 19.3
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 62195,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619639753,
+   "el": 445.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 0.96,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4712,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 19.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 62945,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619644753,
+   "el": 450.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.13,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4648,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 19.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 63698,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619649754,
+   "el": 455.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.12,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4680,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 19.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 64448,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619654753,
+   "el": 460.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.11,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4702,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 19.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 65199,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619659754,
+   "el": 465.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.1,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4710,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 20
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 65944,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619664754,
+   "el": 470.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 1
+   },
+   "load1": 1.17,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4714,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 20.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 66692,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619669754,
+   "el": 475.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.24,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4713,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 20.3
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 67445,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619674753,
+   "el": 480.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.22,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4710,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 20.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 68196,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619679754,
+   "el": 485.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.2,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4708,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 20.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 68947,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619684754,
+   "el": 490.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.26,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4710,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 20.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 69700,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619689754,
+   "el": 495.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.24,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4713,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 20.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 70442,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619694755,
+   "el": 500.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.22,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4711,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 21
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 71198,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619699755,
+   "el": 505.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.29,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4711,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 21.1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 71943,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619704756,
+   "el": 510.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.26,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4708,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 21.3
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 72698,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619709756,
+   "el": 515.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.24,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4708,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 57,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 21.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 73448,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619714756,
+   "el": 520.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.22,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4715,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 21.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 74198,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619719756,
+   "el": 525.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.2,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4713,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 21.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 74947,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619724756,
+   "el": 530.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.27,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4713,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 21.8
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 75697,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619729757,
+   "el": 535.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.25,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4716,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 21.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 76448,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619734757,
+   "el": 540.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.31,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4714,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 22.1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 77200,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619739758,
+   "el": 545.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.36,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4728,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 22.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 77944,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619744757,
+   "el": 550.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.33,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4728,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 22.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 78700,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619749758,
+   "el": 555.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.39,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4728,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 22.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 79446,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619754758,
+   "el": 560.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.36,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4728,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 22.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 80195,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619759759,
+   "el": 565.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.41,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4728,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 22.8
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 80944,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619764760,
+   "el": 570.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.37,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4728,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 22.9
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 81695,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619769761,
+   "el": 575.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.51,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4728,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 23.1
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 82446,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619774760,
+   "el": 580.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.46,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4732,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 23.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 83198,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619779761,
+   "el": 585.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.51,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4732,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 23.3
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 83950,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619784761,
+   "el": 590.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.55,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4731,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 23.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 84694,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619789761,
+   "el": 595.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.66,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4733,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 23.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 85448,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619794762,
+   "el": 600.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 1
+   },
+   "load1": 1.61,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4729,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 23.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 86200,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619799763,
+   "el": 605.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.48,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4724,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 25.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 86950,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619804762,
+   "el": 610.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.36,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4733,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 27.3
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 87694,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619809763,
+   "el": 615.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.25,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4731,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 28.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 88447,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619814763,
+   "el": 620.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.23,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4731,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 29.4
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 89198,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619819763,
+   "el": 625.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 141,
+    "cpuPct": 0
+   },
+   "load1": 1.13,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4730,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 54,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": false,
+     "retainedMB": 30.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "paused",
+     "phase": "paused",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 55000,
+     "rowsPerSec": 0,
+     "applied": 0,
+     "appliedPerSec": 0,
+     "read": 0,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 89950,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619824764,
+   "el": 630.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 164,
+    "cpuPct": 18
+   },
+   "load1": 1.12,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4696,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 60,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 30.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 590805,
+     "cdcState": "catching_up",
+     "rows": 57006,
+     "rowsPerSec": 401,
+     "applied": 2006,
+     "appliedPerSec": 401,
+     "read": 3010,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ],
+   "note": "lanjutkan"
+  },
+  {
+   "t": 1796619829764,
+   "el": 635.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 183,
+    "cpuPct": 16
+   },
+   "load1": 1.43,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4675,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 60,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 30.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 561318,
+     "cdcState": "catching_up",
+     "rows": 62022,
+     "rowsPerSec": 1003,
+     "applied": 7022,
+     "appliedPerSec": 1003,
+     "read": 8027,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619834764,
+   "el": 640.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 184,
+    "cpuPct": 13
+   },
+   "load1": 1.32,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4673,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 30.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 519537,
+     "cdcState": "catching_up",
+     "rows": 71052,
+     "rowsPerSec": 1806,
+     "applied": 16052,
+     "appliedPerSec": 1806,
+     "read": 17056,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619839763,
+   "el": 645.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 184,
+    "cpuPct": 6
+   },
+   "load1": 1.29,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4670,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 30.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 490088,
+     "cdcState": "catching_up",
+     "rows": 74067,
+     "rowsPerSec": 603,
+     "applied": 19067,
+     "appliedPerSec": 603,
+     "read": 20072,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619844764,
+   "el": 650.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 187,
+    "cpuPct": 11
+   },
+   "load1": 1.19,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4671,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 30.3
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 455948,
+     "cdcState": "catching_up",
+     "rows": 81101,
+     "rowsPerSec": 1407,
+     "applied": 26101,
+     "appliedPerSec": 1407,
+     "read": 27102,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619849764,
+   "el": 655.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 187,
+    "cpuPct": 10
+   },
+   "load1": 1.09,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4671,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 24.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 419791,
+     "cdcState": "catching_up",
+     "rows": 86116,
+     "rowsPerSec": 1003,
+     "applied": 31116,
+     "appliedPerSec": 1003,
+     "read": 32119,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619854764,
+   "el": 660.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 187,
+    "cpuPct": 12
+   },
+   "load1": 1.09,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4670,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 24.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 379023,
+     "cdcState": "catching_up",
+     "rows": 95138,
+     "rowsPerSec": 1804,
+     "applied": 40138,
+     "appliedPerSec": 1804,
+     "read": 41143,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619859765,
+   "el": 665.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 187,
+    "cpuPct": 13
+   },
+   "load1": 1.32,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4671,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 24.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 342945,
+     "cdcState": "catching_up",
+     "rows": 100154,
+     "rowsPerSec": 1003,
+     "applied": 45154,
+     "appliedPerSec": 1003,
+     "read": 46159,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619864765,
+   "el": 670.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 187,
+    "cpuPct": 10
+   },
+   "load1": 1.37,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4672,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 24.5
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 295414,
+     "cdcState": "catching_up",
+     "rows": 108182,
+     "rowsPerSec": 1606,
+     "applied": 52180,
+     "appliedPerSec": 1405,
+     "read": 53182,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619869765,
+   "el": 675.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 187,
+    "cpuPct": 8
+   },
+   "load1": 1.26,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4676,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 24.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 279402,
+     "cdcState": "catching_up",
+     "rows": 111187,
+     "rowsPerSec": 601,
+     "applied": 56187,
+     "appliedPerSec": 801,
+     "read": 57188,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619874765,
+   "el": 680.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 188,
+    "cpuPct": 7
+   },
+   "load1": 1.16,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4674,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 24.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 238678,
+     "cdcState": "catching_up",
+     "rows": 117194,
+     "rowsPerSec": 1201,
+     "applied": 62194,
+     "appliedPerSec": 1201,
+     "read": 63195,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619879766,
+   "el": 685.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 188,
+    "cpuPct": 7
+   },
+   "load1": 1.07,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4675,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 24.6
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 222596,
+     "cdcState": "catching_up",
+     "rows": 121200,
+     "rowsPerSec": 801,
+     "applied": 66200,
+     "appliedPerSec": 801,
+     "read": 67202,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619884767,
+   "el": 690.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 188,
+    "cpuPct": 9
+   },
+   "load1": 0.98,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4677,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 24.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 195204,
+     "cdcState": "catching_up",
+     "rows": 126213,
+     "rowsPerSec": 1002,
+     "applied": 71213,
+     "appliedPerSec": 1002,
+     "read": 72218,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619889769,
+   "el": 695.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 188,
+    "cpuPct": 6
+   },
+   "load1": 0.9,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4674,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 24.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 175473,
+     "cdcState": "catching_up",
+     "rows": 129768,
+     "rowsPerSec": 711,
+     "applied": 74768,
+     "appliedPerSec": 711,
+     "read": 75775,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619894770,
+   "el": 700.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 188,
+    "cpuPct": 8
+   },
+   "load1": 0.91,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4672,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 24.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 141395,
+     "cdcState": "catching_up",
+     "rows": 134788,
+     "rowsPerSec": 1004,
+     "applied": 79788,
+     "appliedPerSec": 1004,
+     "read": 80788,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619899771,
+   "el": 705.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 188,
+    "cpuPct": 5
+   },
+   "load1": 0.92,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4673,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 24.7
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 132017,
+     "cdcState": "catching_up",
+     "rows": 137790,
+     "rowsPerSec": 600,
+     "applied": 82790,
+     "appliedPerSec": 600,
+     "read": 83792,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619904771,
+   "el": 710.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 188,
+    "cpuPct": 9
+   },
+   "load1": 0.85,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4673,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 24.8
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 104601,
+     "cdcState": "catching_up",
+     "rows": 142806,
+     "rowsPerSec": 1003,
+     "applied": 87806,
+     "appliedPerSec": 1003,
+     "read": 88807,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619909770,
+   "el": 715.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 188,
+    "cpuPct": 2
+   },
+   "load1": 0.78,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4670,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 3,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 62,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 0.3
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 145005,
+     "rowsPerSec": 440,
+     "applied": 90005,
+     "appliedPerSec": 440,
+     "read": 90005,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619914771,
+   "el": 720.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 197,
+    "cpuPct": 47
+   },
+   "load1": 0.71,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4661,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "st_t3b_pg_mg_src": 5,
+    "universal_migrator": 5
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 64,
+   "slots": [
+    {
+     "slot": "rm_slot_725_ed06a7b5e7cc",
+     "db": "st_t3b_pg_mg_src",
+     "active": true,
+     "retainedMB": 2.2
+    }
+   ],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "running",
+     "phase": "cdc",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 145005,
+     "rowsPerSec": 0,
+     "applied": 90005,
+     "appliedPerSec": 0,
+     "read": 90005,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": [
+    {
+     "name": "pg-mg",
+     "rate": 150,
+     "ops": 90005,
+     "errors": 0
+    }
+   ]
+  },
+  {
+   "t": 1796619919772,
+   "el": 725.3,
+   "api": {
+    "pid": 1048347,
+    "rssMB": 258,
+    "cpuPct": 67
+   },
+   "load1": 0.74,
+   "swapUsedPct": 10.3,
+   "memAvailMB": 4611,
+   "diskFreePct": 73.3,
+   "diskFreeGB": 88.9,
+   "pgConns": {
+    "postgres": 1,
+    "universal_migrator": 4
+   },
+   "myConns": {
+    "-": 2
+   },
+   "mgConns": 55,
+   "slots": [],
+   "binlogMB": 16416.2,
+   "jobs": [
+    {
+     "dir": "pg-mg",
+     "tag": "t3b",
+     "status": "cancelled",
+     "phase": "cancelled",
+     "lagMs": 0,
+     "cdcState": "idle",
+     "rows": 145005,
+     "rowsPerSec": 0,
+     "applied": 90005,
+     "appliedPerSec": 0,
+     "read": 90005,
+     "rowsError": 0,
+     "openErrors": 0,
+     "retry": 0
+    }
+   ],
+   "writers": []
+  }
+ ]
+}

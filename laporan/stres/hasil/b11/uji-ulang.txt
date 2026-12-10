@@ -1,0 +1,19 @@
+# Uji ulang B11 dengan cabang perbaikan/notifikasi-job-dihapus (commit 553e614), 5 Desember 2026
+# rm-api: migrasi diterapkan 004_notification_events_job_set_null.sql
+# npx tsx scripts/mem-diag.ts --rows=50 --mb=1 --mode=snapshot --repeat=6 --no-heap
+# (build dist yang sama dengan rm-api; tiap job dihapus tepat setelah selesai dan divalidasi)
+[22s] validasi passed, RSS puncak 292 MB
+[82s] putaran 1: 60 dtk setelah job dihapus {"rssMB":141,"hwmMB":298,"brkHeapMB":37}
+[87s] validasi passed, RSS puncak 276 MB
+[147s] putaran 2: 60 dtk setelah job dihapus {"rssMB":140,"hwmMB":298,"brkHeapMB":37}
+[151s] validasi passed, RSS puncak 220 MB
+[211s] putaran 3: 60 dtk setelah job dihapus {"rssMB":142,"hwmMB":298,"brkHeapMB":37}
+[216s] validasi passed, RSS puncak 230 MB
+[277s] putaran 4: 60 dtk setelah job dihapus {"rssMB":152,"hwmMB":298,"brkHeapMB":46}
+[280s] validasi passed, RSS puncak 308 MB
+[340s] putaran 5: 60 dtk setelah job dihapus {"rssMB":142,"hwmMB":362,"brkHeapMB":37}
+[344s] validasi passed, RSS puncak 294 MB
+[405s] putaran 6: 60 dtk setelah job dihapus {"rssMB":143,"hwmMB":363,"brkHeapMB":37}
+[405s] notification_events: [{"kind":"job.completed","n":6,"tanpa_job":6}]
+# peringatan "gagal mencatat notifikasi" di log server: 0
+# journalctl rm-api sejak deploy: 0 baris error/gagal mencatat, NRestarts 0

@@ -1,0 +1,21 @@
+B9 - waktu kueri introspectAll di MySQL 8.0.46 (VM uji), kode main, information_schema_stats_expiry = 86400
+Diukur dengan server/scripts/mysql-katalog.ts dan mysql-katalog-probe.ts.
+
+200 tabel, tepat sesudah dibuat:
+  columns_join_tables (kueri introspectAll: COLUMNS JOIN TABLES, TABLE_ROWS)  15259 ms
+  columns_only 14 ms | tables_rows 4 ms | innodb_table_stats 26 ms | statistics_unique 32 ms | lainnya < 70 ms
+  hangat: columns_join_tables 26 ms
+  API (hangat): pertama 179 ms, refresh 75 ms, cache 19 ms
+
+2.000 tabel, tepat sesudah dibuat:
+  columns_join_tables 128478 ms; kueri lain <= 104 ms
+  hangat: columns_join_tables 266 ms
+  API (hangat): pertama 617 ms, refresh 541 ms, cache 92 ms, 1410 KB
+
+2.000 tabel, sesudah systemctl restart mysqld (statistik sudah tersimpan):
+  columns_only 147 ms | innodb_table_stats 7 ms | statistics_unique 80 ms | key_column_usage_fk 11 ms | tables_names 10 ms | tables_rows 18 ms
+
+100 tabel baru, pengaruh information_schema_stats_expiry pada TABLE_ROWS:
+  expiry=0 (dihitung, tidak disimpan): 21 ms
+  expiry=86400 (disimpan, satu commit per tabel): 7889 ms
+  expiry=86400 sekali lagi (tersimpan): 3 ms

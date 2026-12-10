@@ -1,0 +1,30 @@
+{
+ "stage": "cleanup",
+ "label": null,
+ "startedAt": "2026-12-09T09:16:03.519Z",
+ "args": [
+  "--no-mongo"
+ ],
+ "cleanup": {
+  "jobs": 0,
+  "pipelines": 0,
+  "connections": 0,
+  "dropped": {
+   "pg": [
+    "st_src",
+    "st_tgt",
+    "st_many_tables"
+   ],
+   "my": [
+    "st_my"
+   ],
+   "mg": []
+  },
+  "slotsLeft": []
+ },
+ "finishedAt": "2026-12-09T09:16:07.301Z",
+ "durationS": 3.8,
+ "guard": null,
+ "apiPidChanges": [],
+ "samples": []
+}
