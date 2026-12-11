@@ -52,7 +52,7 @@ export async function authRoutes(app: FastifyInstance) {
          RETURNING id, email, name, role`,
         [body.email, body.name, hash]
       )
-      return res.rows[0]
+      return { ...res.rows[0], scope: "all" as const }
     })
     const session = await createSession(user.id, req.ip, req.headers["user-agent"])
     setSessionCookie(reply, session.token, session.expires)
@@ -65,7 +65,7 @@ export async function authRoutes(app: FastifyInstance) {
     const key = `${req.ip}|${body.email}`
     if (loginBlocked(key)) throw new HttpError(429, "Terlalu banyak percobaan login. Coba lagi 15 menit lagi.")
     const { rows } = await pool.query(
-      "SELECT id, email, name, role, password_hash, active FROM users WHERE email = $1",
+      "SELECT id, email, name, role, access_scope, password_hash, active FROM users WHERE email = $1",
       [body.email]
     )
     const row = rows[0]
@@ -78,7 +78,7 @@ export async function authRoutes(app: FastifyInstance) {
     await pool.query("UPDATE users SET last_login_at = now() WHERE id = $1", [row.id])
     const session = await createSession(row.id, req.ip, req.headers["user-agent"])
     setSessionCookie(reply, session.token, session.expires)
-    const user = { id: row.id, email: row.email, name: row.name, role: row.role }
+    const user = { id: row.id, email: row.email, name: row.name, role: row.role, scope: row.role === "admin" ? "all" : row.access_scope }
     await audit(user, "login", "user", row.id)
     return { user }
   })

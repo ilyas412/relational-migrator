@@ -1,3 +1,4 @@
+import { allowedConnectionIds, assertJobAccess, assertPipelineAccess, scopeCondition } from "../auth/access.js"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import { pool, withTransaction } from "../db/pool.js"
@@ -121,10 +122,12 @@ async function summarize(jobs: JobRow[]) {
 
 export async function jobRoutes(app: FastifyInstance) {
   app.get("/api/jobs", async (req) => {
-    requireUser(req)
+    const user = requireUser(req)
     const q = parseBody(z.object({ status: z.string().optional(), pipelineId: z.string().uuid().optional() }), req.query)
     const where: string[] = []
     const values: unknown[] = []
+    const allowed = await allowedConnectionIds(user)
+    if (allowed) where.push(scopeCondition(allowed, ["source_connection_id", "target_connection_id"], values))
     if (q.status) {
       values.push(q.status.split(","))
       where.push(`status = ANY($${values.length})`)
@@ -150,6 +153,7 @@ export async function jobRoutes(app: FastifyInstance) {
       if (problem) throw badRequest(problem)
       if (body.mode !== "snapshot") throw badRequest("Jadwal hanya untuk job snapshot; job CDC berjalan terus-menerus")
     }
+    await assertPipelineAccess(user, body.pipelineId)
     const { rows: prow } = await pool.query("SELECT * FROM pipelines WHERE id = $1", [body.pipelineId])
     const pipeline = prow[0]
     if (!pipeline) throw notFound("Pipeline tidak ditemukan")
@@ -161,6 +165,7 @@ export async function jobRoutes(app: FastifyInstance) {
     if (body.dependsOn.length) {
       const { rows } = await pool.query("SELECT id FROM jobs WHERE id = ANY($1::uuid[])", [body.dependsOn])
       if (rows.length !== body.dependsOn.length) throw badRequest("Job dependensi tidak ditemukan")
+      for (const dep of body.dependsOn) await assertJobAccess(user, dep)
     }
     const settings = jobSettingsSchema.parse(body.settings)
     const { rows } = await pool.query<JobRow>(
@@ -278,6 +283,7 @@ export async function jobRoutes(app: FastifyInstance) {
     )
     const job = await getJob(id)
     if (body.dependsOn?.includes(id)) throw badRequest("Job tidak bisa bergantung pada dirinya sendiri")
+    for (const dep of body.dependsOn ?? []) await assertJobAccess(user, dep)
     if (body.scheduleCron) {
       await refreshAppSettings()
       const problem = cronProblem(body.scheduleCron)

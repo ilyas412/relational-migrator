@@ -33,11 +33,15 @@ export const CANONICAL_TYPES = [
 ] as const
 export type CanonicalType = (typeof CANONICAL_TYPES)[number]
 
+export type AccessScope = "all" | "limited"
+
 export interface User {
   id: string
   email: string
   name: string
   role: Role
+  /** "limited": only the granted connections and the pipelines/jobs between them (admins are always "all") */
+  scope?: AccessScope
 }
 
 export interface ConnectionOptions {
@@ -541,6 +545,8 @@ export interface AuditEntry {
 }
 
 export interface ManagedUser extends User {
+  scope: AccessScope
+  connectionIds: string[]
   active: boolean
   created_at: string
   last_login_at: string | null

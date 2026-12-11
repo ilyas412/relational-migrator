@@ -1,3 +1,4 @@
+import { guardRouteAccess } from "../auth/access.js"
 import Fastify, { type FastifyInstance } from "fastify"
 import cookie from "@fastify/cookie"
 import { ZodError, config as zodConfig, locales as zodLocales } from "zod"
@@ -32,6 +33,11 @@ export async function buildServer(): Promise<FastifyInstance> {
     req.user = null
     const token = req.cookies?.[SESSION_COOKIE]
     if (token) req.user = await findSessionUser(token)
+  })
+
+  // Per-user access: a limited user only reaches connections/pipelines/jobs in their scope (404 otherwise).
+  app.addHook("preHandler", async (req) => {
+    await guardRouteAccess(req.user, req.routeOptions?.url, req.params)
   })
 
   // Cross-site requests are refused for anything that changes data (CSRF protection on top of SameSite).

@@ -1,3 +1,4 @@
+import { allowedConnectionIds, assertConnectionAccess, isLimited, scopeCondition } from "../auth/access.js"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import { pool } from "../db/pool.js"
@@ -57,12 +58,16 @@ async function testConfig(cfg: ConnectionConfig) {
 
 export async function connectionRoutes(app: FastifyInstance) {
   app.get("/api/connections", async (req) => {
-    requireUser(req)
+    const user = requireUser(req)
+    const values: unknown[] = []
+    const scope = scopeCondition(await allowedConnectionIds(user), ["c.id"], values)
     const { rows } = await pool.query(
       `SELECT c.*, (SELECT count(*) FROM jobs j WHERE j.status = 'running' AND (j.source_connection_id = c.id OR j.target_connection_id = c.id))::int AS running_jobs,
               s.refreshed_at AS schema_refreshed_at, coalesce(jsonb_array_length(s.schema), 0) AS table_count
          FROM connections c LEFT JOIN schema_cache s ON s.connection_id = c.id
-        ORDER BY c.name`
+        WHERE ${scope}
+        ORDER BY c.name`,
+      values
     )
     return {
       connections: rows.map((r) => ({
@@ -82,8 +87,10 @@ export async function connectionRoutes(app: FastifyInstance) {
 
   // Test a connection that is not saved yet (or edited values of a saved one).
   app.post("/api/connections/test", async (req) => {
-    requireUser(req, "operator")
+    const user = requireUser(req, "operator")
     const body = parseBody(baseSchema.extend({ id: z.string().uuid().optional() }), req.body)
+    // the stored password of a saved connection is only used for someone allowed to use that connection
+    if (body.id) await assertConnectionAccess(user, body.id)
     let password = body.password ?? null
     if (body.id && (password === null || password === undefined)) {
       // keep the stored password when the form leaves it empty
@@ -124,6 +131,10 @@ export async function connectionRoutes(app: FastifyInstance) {
           user.id,
         ]
       )
+      // a limited user keeps access to what they create
+      if (isLimited(user)) {
+        await pool.query("INSERT INTO user_connection_access(user_id, connection_id, granted_by) VALUES ($1, $2, $1) ON CONFLICT DO NOTHING", [user.id, rows[0].id])
+      }
       await audit(user, "create_connection", "connection", rows[0].id, { name: body.name, type: body.type })
       return { connection: publicConnection(rows[0]) }
     } catch (err) {

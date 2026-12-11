@@ -17,7 +17,7 @@ import { api, errorMessage } from "@/lib/api"
 import { ROLE_HELP, ROLE_LABEL, useUser } from "@/lib/auth"
 import { passwordHint } from "@/lib/password"
 import { useMounted, useNow } from "@/lib/hooks"
-import type { AuditEntry, ManagedUser, Role, Worker } from "@/lib/types"
+import type { AccessScope, AuditEntry, ManagedUser, Role, Worker } from "@/lib/types"
 import { formatDateTime, formatRelative } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { PageHeader } from "@/components/app-shell"
@@ -34,6 +34,7 @@ import { Checkbox, Field, Input, Select } from "@/components/ui/form"
 import { Alert, DataTable, Skeleton, Spinner, Tabs } from "@/components/ui/misc"
 import { useToast } from "@/components/ui/toast"
 import { NotificationsTab } from "@/components/settings/notifications"
+import { UserAccessFields, accessLabel } from "@/components/settings/user-access"
 
 type Tab = "profile" | "users" | "notifications" | "audit" | "workers"
 
@@ -95,6 +96,14 @@ function ProfileTab() {
               <span className="ml-2 text-muted-foreground">
                 {ROLE_HELP[user.role]}
               </span>
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Cakupan akses</dt>
+            <dd className="text-sm">
+              {user.role !== "admin" && user.scope === "limited"
+                ? "Terbatas: hanya koneksi yang diberikan admin, beserta pipeline dan job di antaranya."
+                : "Semua koneksi, pipeline, dan job."}
             </dd>
           </div>
         </dl>
@@ -243,6 +252,8 @@ function UserDialogBody({
   const [email, setEmail] = React.useState(user?.email ?? "")
   const [role, setRole] = React.useState<Role>(user?.role ?? "operator")
   const [active, setActive] = React.useState(user?.active ?? true)
+  const [scope, setScope] = React.useState<AccessScope>(user?.scope ?? "all")
+  const [connectionIds, setConnectionIds] = React.useState<string[]>(user?.connectionIds ?? [])
   const [password, setPassword] = React.useState("")
   const [error, setError] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
@@ -262,6 +273,11 @@ function UserDialogBody({
         if (role !== user.role) body.role = role
         if (active !== user.active) body.active = active
         if (password) body.password = password
+        if (role !== "admin") {
+          if (scope !== user.scope) body.scope = scope
+          const before = [...user.connectionIds].sort().join(",")
+          if (scope === "limited" && [...connectionIds].sort().join(",") !== before) body.connectionIds = connectionIds
+        }
         if (!Object.keys(body).length) {
           onClose()
           return
@@ -277,7 +293,14 @@ function UserDialogBody({
         })
       } else {
         await api("/api/users", {
-          body: { name: name.trim(), email: email.trim(), role, password },
+          body: {
+            name: name.trim(),
+            email: email.trim(),
+            role,
+            password,
+            scope: role === "admin" ? "all" : scope,
+            connectionIds: role !== "admin" && scope === "limited" ? connectionIds : [],
+          },
         })
         toast({
           tone: "success",
@@ -336,6 +359,16 @@ function UserDialogBody({
               ))}
             </Select>
           </Field>
+          {role === "admin" ? (
+            <p className="text-xs text-muted-foreground">Admin selalu melihat dan mengelola semua koneksi, pipeline, dan job.</p>
+          ) : (
+            <UserAccessFields
+              scope={scope}
+              onScopeChange={setScope}
+              connectionIds={connectionIds}
+              onConnectionIdsChange={setConnectionIds}
+            />
+          )}
           <Field
             label={user ? "Reset password (opsional)" : "Password awal"}
             htmlFor="u-pass"
@@ -388,7 +421,7 @@ function UsersTab() {
         <div>
           <CardTitle>Pengguna</CardTitle>
           <CardDescription>
-            Admin mengelola akun. Peran menentukan apa yang boleh dilakukan.
+            Admin mengelola akun. Peran menentukan apa yang boleh dilakukan; cakupan akses menentukan koneksi, pipeline, dan job mana yang terlihat.
           </CardDescription>
         </div>
         <Button
@@ -410,6 +443,7 @@ function UsersTab() {
               <th>Nama</th>
               <th>Email</th>
               <th>Peran</th>
+              <th>Akses</th>
               <th>Status</th>
               <th>Terakhir masuk</th>
               <th className="w-10" aria-label="Aksi" />
@@ -432,6 +466,11 @@ function UsersTab() {
                   >
                     {ROLE_LABEL[u.role]}
                   </Badge>
+                </td>
+                <td className="text-sm">
+                  <span className={u.role !== "admin" && u.scope === "limited" ? "font-medium" : "text-muted-foreground"}>
+                    {accessLabel(u)}
+                  </span>
                 </td>
                 <td>
                   {u.active ? (
