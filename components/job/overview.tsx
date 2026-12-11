@@ -432,8 +432,13 @@ export function JobOverview({
             ],
             [
               "Menunggu job",
-              job.dependsOn.length
-                ? job.dependsOn.map((d) => d.name).join(", ")
+              job.dependsOn.length + job.hiddenDependencies
+                ? [
+                    ...job.dependsOn.map((d) => d.name),
+                    ...(job.hiddenDependencies
+                      ? [`${job.hiddenDependencies} job lain di luar akses Anda`]
+                      : []),
+                  ].join(", ")
                 : "—",
             ],
             ["Ukuran batch", formatNumber(job.settings.batchSize)],

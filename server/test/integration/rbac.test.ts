@@ -119,6 +119,41 @@ describe("limited operator (A, B)", () => {
     expect((await root.get("/api/users")).users.find((u: any) => u.id === ids.opLimited).connectionIds).toContain(d.id)
   })
 
+  it("never names a job outside the scope: dependencies, waiting reason, delete refusals", async () => {
+    // an admin makes a job inside the operator's scope wait for job C-B (outside it)
+    const waiting = (await root.post("/api/jobs", { name: "job A-B tunggu", pipelineId: ids.pAB, mode: "snapshot", start: true, dependsOn: [ids.jCB] })).job
+    // and a job outside the scope depend on job A-B
+    const outside = (await root.post("/api/jobs", { name: "job C-B tunggu", pipelineId: ids.pCB, mode: "snapshot", start: false, dependsOn: [ids.jAB] })).job
+    try {
+      const detail = await op.get(`/api/jobs/${waiting.id}`)
+      expect(detail.job).toMatchObject({ dependsOn: [], hiddenDependencies: 1 })
+      expect(detail.job.waitingReason).toBe("Menunggu job: 1 job lain di luar akses Anda")
+      const list = await op.get("/api/jobs")
+      for (const body of [detail, list]) {
+        expect(JSON.stringify(body)).not.toContain("job C-B")
+        expect(JSON.stringify(body)).not.toContain(ids.jCB)
+      }
+      // the admin still sees the name
+      expect((await root.get(`/api/jobs/${waiting.id}`)).job.dependsOn).toEqual([{ id: ids.jCB, name: "job C-B (Draft)" }])
+
+      // the settings form sends back the dependencies it shows: the hidden one stays
+      await op.patch(`/api/jobs/${waiting.id}`, { name: "job A-B tunggu", dependsOn: [] })
+      expect((await root.get(`/api/jobs/${waiting.id}`)).job.dependsOn.map((d: any) => d.id)).toEqual([ids.jCB])
+
+      // refusals to delete name only what the operator may see
+      const job = await del(op, `/api/jobs/${ids.jAB}`, 409)
+      expect(job.error).toBe("Job lain bergantung pada job ini: 1 job lain di luar akses Anda")
+      const conn = await del(op, `/api/connections/${ids.B}`, 409)
+      expect(conn.error).toContain("A ke B")
+      expect(conn.error).toContain("di luar akses Anda")
+      expect(conn.error).not.toMatch(/C ke B|job C-B/)
+    } finally {
+      await root.post(`/api/jobs/${waiting.id}/cancel`, {})
+      await del(root, `/api/jobs/${waiting.id}`)
+      await del(root, `/api/jobs/${outside.id}`)
+    }
+  })
+
   it("cannot manage users or notifications (admin only, unchanged)", async () => {
     await op.get("/api/users", 403)
     await op.post("/api/users", { name: "x", email: "x@test.id", role: "admin", password: PASSWORD }, 403)

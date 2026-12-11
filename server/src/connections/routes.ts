@@ -193,13 +193,18 @@ export async function connectionRoutes(app: FastifyInstance) {
   app.delete("/api/connections/:id", async (req) => {
     const user = requireUser(req, "operator")
     const { id } = parseBody(uuidParam, req.params)
-    const { rows } = await pool.query(
-      `SELECT name FROM pipelines WHERE source_connection_id = $1 OR target_connection_id = $1
-        UNION SELECT name FROM jobs WHERE source_connection_id = $1 OR target_connection_id = $1 LIMIT 5`,
+    const { rows } = await pool.query<{ name: string; src: string; tgt: string }>(
+      `SELECT name, source_connection_id AS src, target_connection_id AS tgt FROM pipelines WHERE source_connection_id = $1 OR target_connection_id = $1
+        UNION ALL SELECT name, source_connection_id, target_connection_id FROM jobs WHERE source_connection_id = $1 OR target_connection_id = $1`,
       [id]
     )
     if (rows.length) {
-      throw conflict(`Koneksi masih dipakai oleh: ${rows.map((r) => r.name).join(", ")}. Hapus pipeline/job tersebut dulu.`)
+      // names only of the pipelines/jobs this user may see; the others are counted
+      const allowed = await allowedConnectionIds(user)
+      const shown = [...new Set(rows.filter((r) => allowed === null || (allowed.includes(r.src) && allowed.includes(r.tgt))).map((r) => r.name))]
+      const hidden = rows.filter((r) => allowed !== null && !(allowed.includes(r.src) && allowed.includes(r.tgt))).length
+      const list = [...shown.slice(0, 5), ...(hidden ? [`${hidden} pipeline/job lain di luar akses Anda`] : [])]
+      throw conflict(`Koneksi masih dipakai oleh: ${list.join(", ")}. Hapus pipeline/job tersebut dulu.`)
     }
     const res = await pool.query("DELETE FROM connections WHERE id = $1 RETURNING name", [id])
     if (!res.rowCount) throw new HttpError(404, "Koneksi tidak ditemukan")

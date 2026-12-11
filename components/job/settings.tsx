@@ -161,6 +161,12 @@ export function JobSettingsPanel({
           )}
           <div>
             <p className="mb-2 text-sm font-medium">Tunggu job lain</p>
+            {job.hiddenDependencies > 0 && (
+              <p className="mb-2 text-xs text-muted-foreground">
+                Juga menunggu {job.hiddenDependencies} job lain di luar akses
+                Anda. Dependensi itu tetap dipertahankan saat Anda menyimpan.
+              </p>
+            )}
             {others.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 Tidak ada job lain.

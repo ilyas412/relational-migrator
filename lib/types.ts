@@ -276,6 +276,8 @@ export interface JobSummary {
   desiredState: "pause" | "cancel" | "stop" | null
   priority: number
   dependsOn: { id: string; name: string }[]
+  /** dependencies outside the user's access: counted, never named */
+  hiddenDependencies: number
   scheduleCron: string | null
   nextRunAt: string | null
   workerId: string | null

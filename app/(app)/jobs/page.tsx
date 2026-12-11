@@ -105,13 +105,18 @@ function JobRow({
               prioritas {job.priority > 0 ? `+${job.priority}` : job.priority}
             </span>
           )}
-          {job.dependsOn.length > 0 && (
+          {job.dependsOn.length + job.hiddenDependencies > 0 && (
             <span
               className="inline-flex items-center gap-1"
-              title={job.dependsOn.map((d) => d.name).join(", ")}
+              title={[
+                ...job.dependsOn.map((d) => d.name),
+                ...(job.hiddenDependencies
+                  ? [`${job.hiddenDependencies} job lain di luar akses Anda`]
+                  : []),
+              ].join(", ")}
             >
-              <GitForkIcon className="size-3" /> menunggu {job.dependsOn.length}{" "}
-              job
+              <GitForkIcon className="size-3" /> menunggu{" "}
+              {job.dependsOn.length + job.hiddenDependencies} job
             </span>
           )}
           {job.scheduleCron && (

@@ -62,6 +62,21 @@ export async function assertValidationAccess(user: SessionUser, validationId: st
   await check(user, rows[0] ? [rows[0].source_connection_id, rows[0].target_connection_id] : [null], "Validasi tidak ditemukan")
 }
 
+/**
+ * Of the given job ids, those the user may see (both ends of the job in scope), or null for every job. Jobs referenced
+ * by other jobs (dependencies) must not reveal their name or status to someone who cannot open them.
+ */
+export async function visibleJobIds(user: SessionUser, jobIds: string[]): Promise<Set<string> | null> {
+  const allowed = await allowedConnectionIds(user)
+  if (allowed === null) return null
+  if (!jobIds.length) return new Set()
+  const { rows } = await pool.query<{ id: string }>(
+    "SELECT id FROM jobs WHERE id = ANY($1::uuid[]) AND source_connection_id = ANY($2::uuid[]) AND target_connection_id = ANY($2::uuid[])",
+    [jobIds, allowed]
+  )
+  return new Set(rows.map((r) => r.id))
+}
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**

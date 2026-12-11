@@ -1,4 +1,4 @@
-import { allowedConnectionIds, assertConnectionAccess, scopeCondition } from "../auth/access.js"
+import { allowedConnectionIds, assertConnectionAccess, scopeCondition, visibleJobIds } from "../auth/access.js"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import { pool, withTransaction } from "../db/pool.js"
@@ -137,8 +137,15 @@ export async function pipelineRoutes(app: FastifyInstance) {
   app.delete("/api/pipelines/:id", async (req) => {
     const user = requireUser(req, "operator")
     const { id } = parseBody(uuidParam, req.params)
-    const { rows } = await pool.query("SELECT name FROM jobs WHERE pipeline_id = $1 LIMIT 5", [id])
-    if (rows.length) throw conflict(`Pipeline masih dipakai job: ${rows.map((r) => r.name).join(", ")}. Hapus job tersebut dulu.`)
+    const { rows } = await pool.query<{ id: string; name: string }>("SELECT id, name FROM jobs WHERE pipeline_id = $1", [id])
+    if (rows.length) {
+      // a job keeps the connections of the pipeline version it was made from: name only the jobs this user may open
+      const visible = await visibleJobIds(user, rows.map((r) => r.id))
+      const shown = rows.filter((r) => visible === null || visible.has(r.id)).map((r) => r.name)
+      const hidden = rows.length - shown.length
+      const list = [...shown.slice(0, 5), ...(hidden ? [`${hidden} job lain di luar akses Anda`] : [])]
+      throw conflict(`Pipeline masih dipakai job: ${list.join(", ")}. Hapus job tersebut dulu.`)
+    }
     const res = await pool.query("DELETE FROM pipelines WHERE id = $1 RETURNING name", [id])
     if (!res.rowCount) throw notFound("Pipeline tidak ditemukan")
     await audit(user, "delete_pipeline", "pipeline", id, { name: res.rows[0].name })
