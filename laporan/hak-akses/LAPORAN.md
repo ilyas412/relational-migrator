@@ -1,29 +1,44 @@
 # Laporan uji hak akses per pengguna (`fase2/hak-akses`)
 
-VM uji, 11 Desember 2026. Cabang `origin/fase2/hak-akses`, commit `ca3c1e0` ("Fase 2: hak akses per pengguna (cakupan koneksi)").
+VM uji, 11 Desember 2026. Cabang `origin/fase2/hak-akses`:
+- uji pertama pada commit `ca3c1e0` ("Fase 2: hak akses per pengguna (cakupan koneksi)");
+- uji ulang sesudah perbaikan K1 pada commit `d0d00e8` ("Hak akses: jangan sebut job di luar cakupan lewat dependensi dan pesan hapus").
 
 ## Ringkasan
 
 | | Hasil |
 |---|---|
 | Typecheck | lolos |
-| Tes penuh (`npm test`) | **29 berkas, 200 tes lolos, 0 gagal**, termasuk `rbac.test.ts` (11 tes) dan `mysql-rowsize` (7 tes) |
+| Tes penuh (`npm test`) | `ca3c1e0`: 29 berkas, 200 tes lolos, 0 gagal. `d0d00e8`: **29 berkas, 201 tes lolos, 0 gagal**, termasuk `rbac.test.ts` (12 tes) dan `mysql-rowsize` (7 tes). Lint dan typecheck lolos |
 | Migrasi 006 | terpasang tanpa galat. `users.access_scope` (text, bawaan `'all'`) dan tabel `user_connection_access` ada. Satu-satunya pengguna lama (admin) `access_scope = 'all'` |
-| Uji ujung ke ujung | **90 dari 92 pemeriksaan lolos**. 1 kebocoran akses (lihat K1), 1 masalah tampilan yang sudah ada di `main` (lihat T1) |
-| Status layanan | **dikembalikan ke `main` `ceda74a`** karena ada kebocoran akses (aturan tugas). Migrasi 006 tetap terpasang; kode lama berjalan normal tanpanya |
+| Uji ujung ke ujung | `ca3c1e0`: 90 dari 92 lolos, dengan 1 kebocoran akses (K1). `d0d00e8`: **93 dari 94 lolos, 0 kebocoran**. Satu-satunya yang gagal adalah T1, masalah tampilan yang sudah ada di `main` |
+| Status layanan | Sesudah K1 ditemukan, layanan sempat dikembalikan ke `main` `ceda74a`. Sesudah perbaikan, layanan **berjalan dari `fase2/hak-akses` `d0d00e8`** (`active active`, health 200, log tanpa error) |
 | Cadangan metadata DB | `~/cadangan/universal_migrator-2026-12-11-sebelum-006.sql` di VM (10,4 MB, tidak di-commit) |
 
-**Rekomendasi: jangan gabungkan `fase2/hak-akses` sebelum K1 diperbaiki.** Perbaikannya kecil (lihat di bawah). Semua pemeriksaan lain lolos, termasuk 32 rute di luar cakupan yang semuanya menjawab 404, dan 10 percobaan lewat id di body.
+**Rekomendasi: `fase2/hak-akses` (`d0d00e8`) siap digabungkan.** K1 sudah diperbaiki dan diuji ulang. T1 tidak berasal dari cabang ini dan bisa diperbaiki terpisah.
 
 ## Temuan
 
-**K1. Nama dan status job di luar cakupan terlihat lewat dependensi (kebocoran akses, ringan).**
+**K1. Nama dan status job di luar cakupan terlihat lewat dependensi (kebocoran akses, ringan) — diperbaiki di `d0d00e8`.**
 - Skenario: admin membuat job A→B bergantung pada job C→B (`PATCH /api/jobs/<A→B> { dependsOn: [<C→B>] }`). Operator terbatas {A, B} lalu membuka job A→B (`GET /api/jobs/<A→B>`) atau daftar job (`GET /api/jobs`).
 - Hasil: respons memuat `dependsOn: [{ id: "<id C→B>", name: "uji-akses C→B (Selesai)" }]`. Jadi id, nama, dan status job C→B terlihat, padahal job itu di luar cakupannya (rute langsung ke job itu menjawab 404).
 - Penyebab: di `server/src/jobs/routes.ts`, fungsi yang menyusun daftar dan detail job mengambil nama dependensi dengan `SELECT id, name, status FROM jobs WHERE id = ANY($1)` tanpa syarat cakupan (`depNames`, sekitar baris 68–72).
 - Batasan: hanya terjadi bila admin (atau pengguna berwenang lain) membuat dependensi lintas cakupan. Pengguna terbatas sendiri tidak bisa membuatnya; percobaannya ditolak 404 (lihat "id lewat body").
 - Saran perbaikan: saring dependensi dengan `allowedConnectionIds(user)` (sumber dan target job dependensi harus dalam cakupan), lalu tampilkan sisanya tanpa id dan nama, misalnya "1 job lain di luar akses Anda". Tambahkan kasus ini ke `rbac.test.ts`.
-- Sesuai aturan tugas (kebocoran akses: berhenti dan laporkan), K1 tidak diperbaiki di sini.
+- Sesuai aturan tugas (kebocoran akses: berhenti dan laporkan), uji pertama berhenti di sini dan layanan dikembalikan ke `main`. Perbaikan dikerjakan sesudah pengguna memintanya.
+- Saat memperbaiki, ditemukan jalur lain dengan masalah yang sama. Pada pesan hapus koneksi, ini juga terjadi tanpa dependensi: koneksi B yang dipakai C→B.
+  - alasan menunggu job antre: "Menunggu job: \<nama\>";
+  - pesan penolakan hapus job: "Job lain bergantung pada job ini: \<nama\>";
+  - pesan penolakan hapus koneksi: "Koneksi masih dipakai oleh: \<nama\>", termasuk pipeline/job C→B yang memakai koneksi B;
+  - pesan penolakan hapus pipeline (job lama yang masih memakai sambungan sebelum pipeline diubah).
+- **Perbaikan** (`d0d00e8`):
+  - `visibleJobIds(user, ids)` di `server/src/auth/access.ts`.
+  - Daftar dan detail job hanya memuat dependensi yang boleh dibuka pengguna. Sisanya hanya dihitung lewat `hiddenDependencies`.
+  - Alasan menunggu dan ketiga pesan penolakan menyebut "N job lain di luar akses Anda" (atau "N pipeline/job lain") alih-alih namanya.
+  - `PATCH /api/jobs/:id` mempertahankan dependensi yang tidak terlihat. Form pengaturan job hanya mengirim dependensi yang ia tampilkan, jadi tanpa ini operator terbatas yang menyimpan job akan diam-diam menghapus dependensi buatan admin.
+  - UI menghitung dependensi tersembunyi, dan form pengaturan menjelaskan bahwa dependensi itu dipertahankan.
+- Tes: kasus baru di `rbac.test.ts` mencakup dependensi, alasan menunggu, dependensi yang tetap ada sesudah disimpan, serta pesan hapus job dan koneksi. Gagal di kode lama, lolos di kode baru.
+- Uji ulang ujung ke ujung: ketiga pemeriksaan "tambahan" lolos. Pesan hapus koneksi B kini berbunyi "Koneksi masih dipakai oleh: uji-akses A→B, 2 pipeline/job lain di luar akses Anda".
 
 **T1. Halaman Koneksi dan Pipeline melebar di layar 390 px (tampilan, sudah ada di `main`).**
 - Bukti: `koneksi-operator-terbatas-390.png`, kartu koneksi selebar ±428 px di viewport 390 px. Sebagai admin dengan koneksi yang ada di VM: `/connections` selebar 465 px dan `/pipelines` 595 px. `/jobs` tidak melebar.
@@ -39,7 +54,11 @@ VM uji, 11 Desember 2026. Cabang `origin/fase2/hak-akses`, commit `ca3c1e0` ("Fa
 
 ## Hasil per pemeriksaan (langkah 5)
 
-Skrip: `server/scripts/uji-hak-akses.ts`. Hasil lengkap: `hasil.json` (92 pemeriksaan, 51 dtk).
+Skrip: `server/scripts/uji-hak-akses.ts`. Hasil:
+- `hasil.json`: uji ulang pada `d0d00e8`, 94 pemeriksaan.
+- `hasil-sebelum-k1.json`: uji pertama pada `ca3c1e0`, 92 pemeriksaan.
+
+Screenshot di bawah berasal dari uji ulang.
 
 Data uji:
 - Koneksi A (PG `st_akses_a`, `pelanggan_a` 5.000 baris), B (MySQL `st_akses_b`), dan C (PG `st_akses_c`, `pelanggan_c` 5.000 baris).
@@ -53,7 +72,7 @@ Data uji:
 | Operator terbatas | 13/13 | lihat rincian di bawah |
 | Operator terbatas: rute di luar cakupan | 32/32 | semua 404 |
 | Operator terbatas: id lewat body | 10/10 | semua 404, tidak ada pipeline atau job "curang" yang terbentuk |
-| Operator terbatas: tambahan | **0/1** | **K1**: nama job dependensi di luar cakupan terlihat |
+| Operator terbatas: tambahan | **3/3** (sebelum perbaikan 0/1) | Nama job dependensi di luar cakupan tidak terlihat (sebelumnya **K1**). Dependensi tersembunyi tetap ada sesudah operator menyimpan job. Pesan hapus koneksi B tidak menyebut C→B |
 | Viewer terbatas | 8/8 | lihat rincian di bawah |
 | Viewer terbatas: tidak bisa mengubah | 11/11 | semua 403/404 |
 | Operator semua | 2/2 | melihat semua koneksi dan job, dan bisa membuka validasi C→B |
@@ -117,11 +136,13 @@ Daftar koneksi di dialog memuat nama dan host koneksi yang sudah ada di VM. Tida
 4. Deploy: `active active`, `/api/health` 200, halaman login 200, log tanpa error. Migrasi `006_user_access.sql` diterapkan pukul 14.25.
 5. Uji ujung ke ujung (`uji-hak-akses.ts`) dan screenshot. Lihat di atas.
 6. Karena ada kebocoran (K1), layanan dikembalikan ke `ceda74a`: `git checkout ceda74a && npm run build:all && sudo systemctl restart rm-api rm-web`. Hasilnya `active active`, health 200, dan log bersih. Database tidak dipulihkan (tidak perlu).
+7. Perbaikan K1 di `fase2/hak-akses` (`d0d00e8`, di-push). Lint, typecheck, dan 201 tes lolos.
+8. Deploy ulang dari `d0d00e8` (`active active`, health 200, log tanpa error), lalu uji ujung ke ujung diulang: 93 dari 94 lolos, 0 kebocoran. Layanan dibiarkan berjalan dari cabang ini.
 
 ## Langkah berikutnya untuk pengguna
 
-1. Perbaiki K1 di `fase2/hak-akses`, beserta tesnya di `rbac.test.ts`.
-2. Jalankan ulang `npx tsx scripts/uji-hak-akses.ts` sesudah deploy. Untuk screenshot, salin `server/scripts/akses-shot.mjs` ke folder yang berisi `playwright-core`, lalu atur `PW_DIR` ke folder itu.
+1. Baca perubahan di `d0d00e8`.
+2. Untuk menguji lagi, jalankan ulang `npx tsx scripts/uji-hak-akses.ts` sesudah deploy. Untuk screenshot, salin `server/scripts/akses-shot.mjs` ke folder yang berisi `playwright-core`, lalu atur `PW_DIR` ke folder itu.
 3. Buat PR: https://github.com/ilyas412/relational-migrator/compare/main...fase2/hak-akses?expand=1
 
 T1 bisa diperbaiki terpisah dari cabang ini.

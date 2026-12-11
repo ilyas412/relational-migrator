@@ -1,0 +1,566 @@
+{
+  "startedAt": "2026-12-11T07:26:16.970Z",
+  "durationS": 51,
+  "error": null,
+  "summary": {
+    "total": 92,
+    "lolos": 90,
+    "gagal": 2,
+    "bocor": 1
+  },
+  "checks": [
+    {
+      "group": "migrasi",
+      "name": "semua pengguna lama access_scope = 'all'",
+      "ok": true,
+      "detail": "1 pengguna, cakupan: all"
+    },
+    {
+      "group": "pengguna",
+      "name": "akun uji tersimpan dengan cakupan yang diminta",
+      "ok": true,
+      "detail": "operator terbatas {A,B}, viewer terbatas {A}, operator semua"
+    },
+    {
+      "group": "operator terbatas",
+      "name": "daftar koneksi hanya A dan B",
+      "ok": true,
+      "detail": "2 koneksi"
+    },
+    {
+      "group": "operator terbatas",
+      "name": "daftar pipeline hanya A→B",
+      "ok": true,
+      "detail": "1 pipeline"
+    },
+    {
+      "group": "operator terbatas",
+      "name": "daftar job hanya A→B",
+      "ok": true,
+      "detail": "1 job"
+    },
+    {
+      "group": "operator terbatas",
+      "name": "beranda tanpa C, pipeline/job C→B",
+      "ok": true,
+      "detail": "tidak memuat C; job A→B tampil"
+    },
+    {
+      "group": "operator terbatas",
+      "name": "buka job A→B",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "group": "operator terbatas",
+      "name": "jeda job A→B",
+      "ok": true,
+      "detail": "status paused"
+    },
+    {
+      "group": "operator terbatas",
+      "name": "lanjutkan job A→B",
+      "ok": true,
+      "detail": "kembali running (CDC)"
+    },
+    {
+      "group": "operator terbatas",
+      "name": "lihat log job A→B",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "group": "operator terbatas",
+      "name": "lihat metrik (throughput) job A→B",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "group": "operator terbatas",
+      "name": "validasi full job A→B = 0 beda",
+      "ok": true,
+      "detail": "passed, beda 0, sumber 5050 target 5050"
+    },
+    {
+      "group": "operator terbatas",
+      "name": "buka hasil validasi A→B",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "GET /api/connections/<id>",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "PUT /api/connections/<id>",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "GET /api/connections/<id>/schema",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/connections/<id>/schema",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/connections/<id>/test",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/connections/<id>/prerequisites",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/connections/<id>/check-unique",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "GET /api/connections/<id>/tables/public.pelanggan_c/sample",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "GET /api/pipelines/<id>",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "GET /api/pipelines/<id>/versions",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "PUT /api/pipelines/<id>",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "GET /api/jobs/<id>",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "PATCH /api/jobs/<id>",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "GET /api/jobs/<id>/logs?limit=10",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "GET /api/jobs/<id>/errors?limit=10",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "GET /api/jobs/<id>/throughput?hours=1",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "GET /api/jobs/<id>/validations",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/jobs/<id>/validations",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/jobs/<id>/errors/retry",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/jobs/<id>/errors/ignore",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/jobs/<id>/start",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/jobs/<id>/pause",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/jobs/<id>/resume",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/jobs/<id>/stop",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/jobs/<id>/restart-snapshot",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/jobs/<id>/use-latest-pipeline",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "POST /api/jobs/<id>/cancel",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "GET /api/validations/<id>",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "DELETE /api/jobs/<id>",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "DELETE /api/pipelines/<id>",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "DELETE /api/connections/<id>",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: rute di luar cakupan",
+      "name": "objek C, C→B tetap utuh sesudah semua percobaan",
+      "ok": true,
+      "detail": "job C→B tidak berubah (nama sama)"
+    },
+    {
+      "group": "operator terbatas: id lewat body",
+      "name": "tes koneksi dengan id C (password tersimpan)",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: id lewat body",
+      "name": "draf pipeline dari C",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: id lewat body",
+      "name": "rencana pipeline dari C",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: id lewat body",
+      "name": "pratinjau pipeline dari C",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: id lewat body",
+      "name": "buat pipeline dari C",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: id lewat body",
+      "name": "ubah pipeline A→B agar bersumber C",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: id lewat body",
+      "name": "buat job dari pipeline C→B",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: id lewat body",
+      "name": "buat job yang bergantung pada job C→B",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: id lewat body",
+      "name": "ubah job A→B agar bergantung pada job C→B",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator terbatas: id lewat body",
+      "name": "tidak ada pipeline/job 'curang' yang terbentuk",
+      "ok": true,
+      "detail": "0 pipeline curang"
+    },
+    {
+      "group": "operator terbatas: tambahan",
+      "name": "nama job dependensi di luar cakupan tidak terlihat",
+      "ok": false,
+      "leak": true,
+      "detail": "detail/daftar job A→B memuat: 0e72d200-ea00-4d60-932b-76174dc5408d, uji-akses C→B"
+    },
+    {
+      "group": "operator terbatas",
+      "name": "koneksi baru buatannya otomatis masuk cakupan",
+      "ok": true,
+      "detail": "HTTP 200; tampil di daftarnya: true; tercatat di cakupan: true"
+    },
+    {
+      "group": "operator terbatas",
+      "name": "koneksi D tidak terlihat pengguna terbatas lain",
+      "ok": true,
+      "detail": "viewer terbatas: HTTP 404"
+    },
+    {
+      "group": "tampilan",
+      "name": "pengaturan-pengguna-1440.png",
+      "ok": true,
+      "detail": "console error 0, scroll horizontal tidak"
+    },
+    {
+      "group": "tampilan",
+      "name": "dialog-ubah-pengguna-terbatas-1440.png",
+      "ok": true,
+      "detail": "console error 0, scroll horizontal tidak; dialog: 3 dari 14 koneksi dipilih"
+    },
+    {
+      "group": "tampilan",
+      "name": "koneksi-operator-terbatas-1440.png",
+      "ok": true,
+      "detail": "console error 0, scroll horizontal tidak; koneksi C tampil: false"
+    },
+    {
+      "group": "tampilan",
+      "name": "job-operator-terbatas-1440.png",
+      "ok": true,
+      "detail": "console error 0, scroll horizontal tidak; job C→B tampil: false"
+    },
+    {
+      "group": "tampilan",
+      "name": "pengaturan-pengguna-390.png",
+      "ok": true,
+      "detail": "console error 0, scroll horizontal tidak"
+    },
+    {
+      "group": "tampilan",
+      "name": "dialog-ubah-pengguna-terbatas-390.png",
+      "ok": true,
+      "detail": "console error 0, scroll horizontal tidak; dialog: 3 dari 14 koneksi dipilih"
+    },
+    {
+      "group": "tampilan",
+      "name": "koneksi-operator-terbatas-390.png",
+      "ok": false,
+      "detail": "console error 0, scroll horizontal ADA; koneksi C tampil: false"
+    },
+    {
+      "group": "tampilan",
+      "name": "job-operator-terbatas-390.png",
+      "ok": true,
+      "detail": "console error 0, scroll horizontal tidak; job C→B tampil: false"
+    },
+    {
+      "group": "viewer terbatas",
+      "name": "daftar koneksi hanya A",
+      "ok": true,
+      "detail": "1 koneksi"
+    },
+    {
+      "group": "viewer terbatas",
+      "name": "tidak melihat pipeline A→B (B tidak diberikan)",
+      "ok": true,
+      "detail": "0 pipeline"
+    },
+    {
+      "group": "viewer terbatas",
+      "name": "tidak melihat job A→B",
+      "ok": true,
+      "detail": "0 job"
+    },
+    {
+      "group": "viewer terbatas",
+      "name": "beranda tanpa job/pipeline A→B dan C",
+      "ok": true,
+      "detail": "bersih"
+    },
+    {
+      "group": "viewer terbatas",
+      "name": "buka job A→B → 404",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "viewer terbatas",
+      "name": "buka pipeline A→B → 404",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "viewer terbatas: tidak bisa mengubah",
+      "name": "ubah koneksi A",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "group": "viewer terbatas: tidak bisa mengubah",
+      "name": "hapus koneksi A",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "group": "viewer terbatas: tidak bisa mengubah",
+      "name": "buat koneksi",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "group": "viewer terbatas: tidak bisa mengubah",
+      "name": "tes koneksi baru",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "group": "viewer terbatas: tidak bisa mengubah",
+      "name": "draf pipeline",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "group": "viewer terbatas: tidak bisa mengubah",
+      "name": "buat pipeline",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "group": "viewer terbatas: tidak bisa mengubah",
+      "name": "buat job",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "group": "viewer terbatas: tidak bisa mengubah",
+      "name": "jeda job A→B",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "viewer terbatas: tidak bisa mengubah",
+      "name": "daftar pengguna (khusus admin)",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "group": "viewer terbatas: tidak bisa mengubah",
+      "name": "audit log (khusus admin)",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "group": "viewer terbatas",
+      "name": "sesudah admin memberi B: langsung melihat job A→B (sesi yang sama)",
+      "ok": true,
+      "detail": "daftar 1 job, detail HTTP 200"
+    },
+    {
+      "group": "viewer terbatas: tidak bisa mengubah",
+      "name": "sesudah diberi B, tetap tidak bisa menjeda job A→B",
+      "ok": true,
+      "detail": "HTTP 403"
+    },
+    {
+      "group": "viewer terbatas",
+      "name": "sesudah diberi B, job C→B tetap tidak terlihat",
+      "ok": true,
+      "detail": "HTTP 404"
+    },
+    {
+      "group": "operator semua",
+      "name": "melihat semua koneksi dan job uji",
+      "ok": true,
+      "detail": "14 koneksi, 9 job"
+    },
+    {
+      "group": "operator semua",
+      "name": "buka validasi C→B",
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    {
+      "group": "perubahan cakupan",
+      "name": "operator terbatas diubah ke 'semua': langsung melihat semuanya (sesi yang sama)",
+      "ok": true,
+      "detail": "C terlihat true, job C→B di daftar true, detail HTTP 200; hak koneksi tersisa 0"
+    },
+    {
+      "group": "pembersihan",
+      "name": "hentikan CDC uji-akses A→B",
+      "ok": true,
+      "detail": "completed dalam 1 dtk"
+    },
+    {
+      "group": "pembersihan",
+      "name": "tanpa slot/publication sisa di st_akses_a",
+      "ok": true,
+      "detail": "slot 0, publication 0"
+    },
+    {
+      "group": "pembersihan",
+      "name": "tanpa slot/publication sisa di st_akses_c",
+      "ok": true,
+      "detail": "slot 0, publication 0"
+    },
+    {
+      "group": "pembersihan",
+      "name": "job/pipeline/koneksi uji terhapus, akun uji nonaktif, database st_akses_* terhapus",
+      "ok": true,
+      "detail": "akun aktif 0, koneksi 0, job 0, DB PG 0, DB MySQL 0"
+    }
+  ]
+}

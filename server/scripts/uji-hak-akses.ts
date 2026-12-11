@@ -400,7 +400,15 @@ async function scenario() {
     const lAB = await opL.ok("GET", "/api/jobs")
     const depLeak = [...leaksC(dAB), ...leaksC(lAB)]
     record(`${G}: tambahan`, "nama job dependensi di luar cakupan tidak terlihat", depLeak.length === 0, depLeak.length ? `detail/daftar job A→B memuat: ${[...new Set(depLeak)].join(", ")}` : "tidak memuat id atau nama job C→B", depLeak.length > 0)
+    // menyimpan pengaturan dari form (yang hanya mengirim dependensi yang terlihat) tidak menghapus dependensi tersembunyi
+    await opL.req("PATCH", `/api/jobs/${ids.jAB}`, { name: `${TAG} A→B`, dependsOn: [] })
+    const kept = (await admin.ok("GET", `/api/jobs/${ids.jAB}`)).job.dependsOn.map((d: any) => d.id)
+    record(`${G}: tambahan`, "dependensi tersembunyi tetap ada sesudah operator menyimpan job", sameSet(kept, [ids.jCB]), `dependensi menurut admin: ${kept.length}`)
     await admin.ok("PATCH", `/api/jobs/${ids.jAB}`, { dependsOn: [] })
+    // pesan penolakan hapus koneksi B (dipakai A→B dan C→B) tidak menyebut C→B
+    const delB = await opL.req("DELETE", `/api/connections/${ids.B}`)
+    const delLeak = leaksC(delB.body)
+    record(`${G}: tambahan`, "pesan penolakan hapus koneksi B tidak menyebut pipeline/job C→B", delB.status === 409 && delLeak.length === 0, `HTTP ${delB.status}: ${String(delB.body?.error ?? "").slice(0, 160)}`, delLeak.length > 0)
 
     // koneksi baru otomatis masuk cakupan
     const D = await opL.req("POST", "/api/connections", connBody(`${TAG} D (PG, dibuat operator)`, "pg", DB_A))

@@ -1,12 +1,12 @@
 {
-  "startedAt": "2026-12-11T07:26:16.970Z",
-  "durationS": 51,
+  "startedAt": "2026-12-11T11:05:26.362Z",
+  "durationS": 50,
   "error": null,
   "summary": {
-    "total": 92,
-    "lolos": 90,
-    "gagal": 2,
-    "bocor": 1
+    "total": 94,
+    "lolos": 93,
+    "gagal": 1,
+    "bocor": 0
   },
   "checks": [
     {
@@ -342,9 +342,20 @@
     {
       "group": "operator terbatas: tambahan",
       "name": "nama job dependensi di luar cakupan tidak terlihat",
-      "ok": false,
-      "leak": true,
-      "detail": "detail/daftar job A→B memuat: 0e72d200-ea00-4d60-932b-76174dc5408d, uji-akses C→B"
+      "ok": true,
+      "detail": "tidak memuat id atau nama job C→B"
+    },
+    {
+      "group": "operator terbatas: tambahan",
+      "name": "dependensi tersembunyi tetap ada sesudah operator menyimpan job",
+      "ok": true,
+      "detail": "dependensi menurut admin: 1"
+    },
+    {
+      "group": "operator terbatas: tambahan",
+      "name": "pesan penolakan hapus koneksi B tidak menyebut pipeline/job C→B",
+      "ok": true,
+      "detail": "HTTP 409: Koneksi masih dipakai oleh: uji-akses A→B, 2 pipeline/job lain di luar akses Anda. Hapus pipeline/job tersebut dulu."
     },
     {
       "group": "operator terbatas",
