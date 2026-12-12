@@ -15,7 +15,7 @@ VM uji, 11 Desember 2026. Cabang `origin/fase2/hak-akses`:
 | Status layanan | Sesudah K1 ditemukan, layanan sempat dikembalikan ke `main` `ceda74a`. Sesudah perbaikan, layanan **berjalan dari `fase2/hak-akses` `d0d00e8`** (`active active`, health 200, log tanpa error) |
 | Cadangan metadata DB | `~/cadangan/universal_migrator-2026-12-11-sebelum-006.sql` di VM (10,4 MB, tidak di-commit) |
 
-**Rekomendasi: `fase2/hak-akses` (`d0d00e8`) siap digabungkan.** K1 sudah diperbaiki dan diuji ulang. T1 tidak berasal dari cabang ini dan bisa diperbaiki terpisah.
+**Status: `fase2/hak-akses` (`d0d00e8`) sudah digabung ke `main` lewat PR #15 (merge commit `5df4591`, 12 Desember 2026).** Isi kode `main` sama dengan yang sedang berjalan di VM, jadi tidak perlu deploy ulang. K1 sudah diperbaiki dan diuji ulang. T1 tidak berasal dari cabang ini dan bisa diperbaiki terpisah.
 
 ## Temuan
 
@@ -141,8 +141,7 @@ Daftar koneksi di dialog memuat nama dan host koneksi yang sudah ada di VM. Tida
 
 ## Langkah berikutnya untuk pengguna
 
-1. Baca perubahan di `d0d00e8`.
+1. Fitur ini sudah di `main` (PR #15).
 2. Untuk menguji lagi, jalankan ulang `npx tsx scripts/uji-hak-akses.ts` sesudah deploy. Untuk screenshot, salin `server/scripts/akses-shot.mjs` ke folder yang berisi `playwright-core`, lalu atur `PW_DIR` ke folder itu.
-3. Buat PR: https://github.com/ilyas412/relational-migrator/compare/main...fase2/hak-akses?expand=1
 
 T1 bisa diperbaiki terpisah dari cabang ini.
