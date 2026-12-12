@@ -338,7 +338,7 @@ export function TargetSettings({
       {toMongo && sourceType !== "mongodb" && (
         <div>
           <p className="mb-2 text-sm font-medium">Bentuk di MongoDB</p>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             {[
               {
                 v: "collection" as const,
@@ -393,7 +393,7 @@ export function TargetSettings({
       )}
 
       {!embed && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field
             label={toMongo ? "Nama koleksi target" : "Nama tabel target"}
             htmlFor={`tn-${mapping.source}`}
@@ -444,7 +444,7 @@ export function TargetSettings({
 
       {embed && mapping.embed && (
         <div className="space-y-4 rounded-2xl border border-border/70 bg-muted/40 p-4">
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Field label="Tabel induk" htmlFor={`ep-${mapping.source}`}>
               <Select
                 id={`ep-${mapping.source}`}
@@ -693,7 +693,10 @@ export function ArrayTablesEditor({
               </Button>
             )}
           </div>
-          <fieldset disabled={disabled} className="grid gap-4 sm:grid-cols-3">
+          <fieldset
+            disabled={disabled}
+            className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+          >
             <Field label="Tabel anak" htmlFor={`at-${i}`}>
               <Input
                 id={`at-${i}`}

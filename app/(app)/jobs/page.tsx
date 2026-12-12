@@ -76,7 +76,7 @@ function JobRow({
     <Card
       padding="sm"
       interactive
-      className="grid items-center gap-4 p-4 focus-within:ring-2 focus-within:ring-ring/40 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+      className="grid grid-cols-1 items-center gap-4 p-4 focus-within:ring-2 focus-within:ring-ring/40 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
     >
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">

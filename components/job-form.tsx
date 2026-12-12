@@ -107,7 +107,7 @@ export function SettingsFields({
   return (
     <fieldset
       disabled={disabled}
-      className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+      className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
     >
       <Field
         label="Ukuran batch"
@@ -328,7 +328,7 @@ function JobCreateBody({
               {error}
             </Alert>
           )}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Pipeline" htmlFor="j-pipe" error={errors.pipeline}>
               <Select
                 id="j-pipe"
@@ -370,7 +370,7 @@ function JobCreateBody({
 
           <div>
             <p className="mb-2 text-sm font-medium">Mode</p>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {(Object.keys(MODE_LABEL) as JobMode[]).map((m) => (
                 <button
                   key={m}
@@ -395,7 +395,7 @@ function JobCreateBody({
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
             <Field
               label="Prioritas"
               htmlFor="j-prio"

@@ -170,7 +170,7 @@ function GeneralSettingsForm({ view, onSaved }: { view: AppSettingsView; onSaved
   return (
     <div className="space-y-4">
       {saveError && <Alert tone="danger">{saveError}</Alert>}
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <Field
           label="Alamat aplikasi"
           htmlFor="ns-url"
@@ -521,7 +521,7 @@ function ChannelForm({
       <DialogBody>
         <div className="space-y-5">
           {error && <Alert tone="danger">{error}</Alert>}
-          <div className="grid gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_auto] sm:items-end">
             <Field label="Nama kanal" htmlFor="ch-name">
               <Input
                 id="ch-name"
@@ -538,7 +538,7 @@ function ChannelForm({
 
           <fieldset>
             <legend className="mb-2 text-sm font-medium">Jenis</legend>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
               {(Object.keys(TYPE_META) as ChannelType[]).map((t) => (
                 <button
                   key={t}
@@ -566,7 +566,7 @@ function ChannelForm({
           </fieldset>
 
           {f.type === "telegram" && (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field
                 label="Token bot"
                 htmlFor="ch-token"
@@ -591,7 +591,7 @@ function ChannelForm({
           )}
 
           {f.type === "email" && (
-            <div className="grid gap-4 sm:grid-cols-6">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-6">
               <Field label="Server SMTP" htmlFor="ch-host" className="sm:col-span-3">
                 <Input id="ch-host" value={f.host} onChange={(e) => set("host", e.target.value)} placeholder="smtp.kantor.co.id" />
               </Field>
@@ -634,7 +634,7 @@ function ChannelForm({
           )}
 
           {f.type === "webhook" && (
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Field label="URL" htmlFor="ch-url" className="sm:col-span-2">
                 <Input id="ch-url" inputMode="url" value={f.url} onChange={(e) => set("url", e.target.value)} placeholder="https://hooks.slack.com/services/…" />
               </Field>
@@ -667,7 +667,7 @@ function ChannelForm({
 
           <fieldset>
             <legend className="mb-2 text-sm font-medium">Kabari saat</legend>
-            <div className="grid gap-2 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {EVENT_ORDER.map((e) => {
                 const checked = f.events.includes(e)
                 return (

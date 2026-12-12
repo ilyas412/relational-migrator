@@ -346,7 +346,7 @@ function ConnectionFormBody({
               />
             </Field>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-[1fr_8rem]">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_8rem]">
               <Field label="Host" htmlFor="c-host" error={errors.host}>
                 <Input
                   id="c-host"
@@ -380,7 +380,7 @@ function ConnectionFormBody({
             />
           </Field>
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Username" htmlFor="c-user">
               <Input
                 id="c-user"
@@ -419,7 +419,7 @@ function ConnectionFormBody({
             />
           )}
 
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="TLS / SSL" htmlFor="c-ssl">
               <Select
                 id="c-ssl"
@@ -470,7 +470,7 @@ function ConnectionFormBody({
           </div>
 
           {isMongo && !usingUri && (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="authSource" htmlFor="c-auth" hint="Biasanya admin">
                 <Input
                   id="c-auth"
@@ -505,7 +505,7 @@ function ConnectionFormBody({
               Melindungi database dari terlalu banyak job sekaligus. Job yang
               melebihi kuota menunggu di antrean.
             </p>
-            <div className="mt-3 grid gap-4 sm:grid-cols-3">
+            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
               <Field
                 label="Maks job bersamaan"
                 htmlFor="c-mcj"

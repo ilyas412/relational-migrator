@@ -85,7 +85,7 @@ export function SchedulePreview({
             <p className="mb-1 text-muted-foreground">
               Lima run berikutnya · zona waktu <span className="font-medium text-foreground">{state.preview.timezone}</span>
             </p>
-            <ul className="tabular grid gap-x-4 gap-y-0.5 sm:grid-cols-2">
+            <ul className="tabular grid grid-cols-1 gap-x-4 gap-y-0.5 sm:grid-cols-2">
               {state.preview.nextRuns.map((r) => (
                 <li key={r}>{formatInZone(r, state.preview.timezone)}</li>
               ))}
