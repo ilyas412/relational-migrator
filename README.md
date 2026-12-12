@@ -279,6 +279,15 @@ Job snapshot bisa dijadwalkan dengan ekspresi cron 5 bagian (menit jam tanggal b
 | Operator | Membuat/mengubah koneksi, pipeline, job, menjalankan validasi dan menangani error records |
 | Viewer | Hanya melihat |
 
+### Cakupan akses per pengguna
+
+Selain peran, setiap pengguna non-admin punya **cakupan akses** (Pengaturan → Pengguna):
+
+- **Semua koneksi** (bawaan): melihat dan memakai semua koneksi, pipeline, dan job sesuai perannya.
+- **Hanya koneksi tertentu**: hanya koneksi yang dicentang admin, serta pipeline dan job yang **sumber dan targetnya** termasuk koneksi itu. Yang lain tidak terlihat sama sekali (daftar, beranda, dan API menjawab 404 seolah tidak ada), termasuk lewat ID di body permintaan, misalnya "tes koneksi" dengan password tersimpan atau membuat pipeline/job dari koneksi lain.
+
+Peran menentukan *apa* yang boleh dilakukan, cakupan menentukan *pada apa*. Viewer terbatas hanya melihat; operator terbatas bisa membuat pipeline dan job di antara koneksinya, dan koneksi baru yang ia buat otomatis masuk cakupannya. Perubahan cakupan berlaku seketika tanpa login ulang. Admin selalu melihat semuanya; mengubah pengguna menjadi admin menghapus batasannya. Notifikasi, pengguna, pengaturan, dan audit log tetap khusus admin.
+
 ---
 
 ## Variabel lingkungan

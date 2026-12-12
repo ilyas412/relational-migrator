@@ -9,6 +9,8 @@ export interface SessionUser {
   email: string
   name: string
   role: Role
+  /** "limited": only granted connections and what uses them (see access.ts). Admins are always "all". */
+  scope: "all" | "limited"
 }
 
 export const SESSION_COOKIE = "rm_session"
@@ -27,15 +29,15 @@ export async function createSession(userId: string, ip: string | undefined, user
 
 export async function findSessionUser(token: string | undefined): Promise<SessionUser | null> {
   if (!token) return null
-  const { rows } = await pool.query<SessionUser & { active: boolean }>(
-    `SELECT u.id, u.email, u.name, u.role, u.active
+  const { rows } = await pool.query<SessionUser & { active: boolean; access_scope: "all" | "limited" }>(
+    `SELECT u.id, u.email, u.name, u.role, u.active, u.access_scope
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.id = $1 AND s.expires_at > now()`,
     [sha256(token)]
   )
   const row = rows[0]
   if (!row || !row.active) return null
-  return { id: row.id, email: row.email, name: row.name, role: row.role }
+  return { id: row.id, email: row.email, name: row.name, role: row.role, scope: row.role === "admin" ? "all" : row.access_scope }
 }
 
 export async function deleteSession(token: string | undefined) {

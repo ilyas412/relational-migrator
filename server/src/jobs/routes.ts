@@ -1,3 +1,5 @@
+import { allowedConnectionIds, assertJobAccess, assertPipelineAccess, scopeCondition, visibleJobIds } from "../auth/access.js"
+import type { SessionUser } from "../auth/sessions.js"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import { pool, withTransaction } from "../db/pool.js"
@@ -36,7 +38,7 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: "Dibatalkan",
 }
 
-async function summarize(jobs: JobRow[]) {
+async function summarize(jobs: JobRow[], user: SessionUser) {
   if (!jobs.length) return []
   const ids = jobs.map((j) => j.id)
   const [tables, metrics, errors, names] = await Promise.all([
@@ -66,6 +68,9 @@ async function summarize(jobs: JobRow[]) {
   const p = new Map(names.rows.map((r) => [r.id, r]))
   const depNames = new Map<string, string>()
   const allDeps = [...new Set(jobs.flatMap((j) => j.depends_on ?? []))]
+  // a limited user only gets the dependencies they could open themselves; the others are only counted
+  const visibleDeps = await visibleJobIds(user, allDeps)
+  const canSee = (id: string) => visibleDeps === null || visibleDeps.has(id)
   if (allDeps.length) {
     const { rows } = await pool.query("SELECT id, name, status FROM jobs WHERE id = ANY($1::uuid[])", [allDeps])
     for (const r of rows) depNames.set(r.id, `${r.name} (${STATUS_LABEL[r.status] ?? r.status})`)
@@ -90,7 +95,8 @@ async function summarize(jobs: JobRow[]) {
       statusLabel: STATUS_LABEL[j.status] ?? j.status,
       desiredState: j.desired_state,
       priority: j.priority,
-      dependsOn: (j.depends_on ?? []).map((id) => ({ id, name: depNames.get(id) ?? id })),
+      dependsOn: (j.depends_on ?? []).filter(canSee).map((id) => ({ id, name: depNames.get(id) ?? id })),
+      hiddenDependencies: (j.depends_on ?? []).filter((id) => !canSee(id)).length,
       scheduleCron: j.schedule_cron,
       nextRunAt: j.next_run_at,
       workerId: j.worker_id,
@@ -121,10 +127,12 @@ async function summarize(jobs: JobRow[]) {
 
 export async function jobRoutes(app: FastifyInstance) {
   app.get("/api/jobs", async (req) => {
-    requireUser(req)
+    const user = requireUser(req)
     const q = parseBody(z.object({ status: z.string().optional(), pipelineId: z.string().uuid().optional() }), req.query)
     const where: string[] = []
     const values: unknown[] = []
+    const allowed = await allowedConnectionIds(user)
+    if (allowed) where.push(scopeCondition(allowed, ["source_connection_id", "target_connection_id"], values))
     if (q.status) {
       values.push(q.status.split(","))
       where.push(`status = ANY($${values.length})`)
@@ -138,7 +146,7 @@ export async function jobRoutes(app: FastifyInstance) {
         ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'queued' THEN 1 WHEN 'paused' THEN 2 ELSE 3 END, updated_at DESC`,
       values
     )
-    return { jobs: await summarize(rows) }
+    return { jobs: await summarize(rows, user) }
   })
 
   app.post("/api/jobs", async (req) => {
@@ -150,6 +158,7 @@ export async function jobRoutes(app: FastifyInstance) {
       if (problem) throw badRequest(problem)
       if (body.mode !== "snapshot") throw badRequest("Jadwal hanya untuk job snapshot; job CDC berjalan terus-menerus")
     }
+    await assertPipelineAccess(user, body.pipelineId)
     const { rows: prow } = await pool.query("SELECT * FROM pipelines WHERE id = $1", [body.pipelineId])
     const pipeline = prow[0]
     if (!pipeline) throw notFound("Pipeline tidak ditemukan")
@@ -161,6 +170,7 @@ export async function jobRoutes(app: FastifyInstance) {
     if (body.dependsOn.length) {
       const { rows } = await pool.query("SELECT id FROM jobs WHERE id = ANY($1::uuid[])", [body.dependsOn])
       if (rows.length !== body.dependsOn.length) throw badRequest("Job dependensi tidak ditemukan")
+      for (const dep of body.dependsOn) await assertJobAccess(user, dep)
     }
     const settings = jobSettingsSchema.parse(body.settings)
     const { rows } = await pool.query<JobRow>(
@@ -186,14 +196,14 @@ export async function jobRoutes(app: FastifyInstance) {
       ]
     )
     await audit(user, "create_job", "job", rows[0].id, { name: body.name, mode: body.mode, start: body.start })
-    return { job: (await summarize(rows))[0] }
+    return { job: (await summarize(rows, user))[0] }
   })
 
   app.get("/api/jobs/:id", async (req) => {
-    requireUser(req)
+    const user = requireUser(req)
     const { id } = parseBody(uuidParam, req.params)
     const job = await getJob(id)
-    const [summary] = await summarize([job])
+    const [summary] = await summarize([job], user)
     const { rows: tables } = await pool.query(
       `SELECT table_key, phase, snapshot_attempt, estimated_rows::text, rows_read::text, rows_written::text, rows_error::text,
               chunks, last_refresh_at, error, updated_at
@@ -211,9 +221,13 @@ export async function jobRoutes(app: FastifyInstance) {
     if (job.status === "queued") {
       if (job.not_before && new Date(job.not_before) > new Date()) waitingReason = "Menunggu jeda sebelum dicoba lagi"
       else if (job.depends_on?.length) {
-        const { rows } = await pool.query("SELECT name, status, mode, snapshot_completed_at FROM jobs WHERE id = ANY($1::uuid[])", [job.depends_on])
+        const { rows } = await pool.query("SELECT id, name, status, mode, snapshot_completed_at FROM jobs WHERE id = ANY($1::uuid[])", [job.depends_on])
         const pending = rows.filter((d) => !(d.status === "completed" || (d.mode !== "snapshot" && d.snapshot_completed_at && d.status === "running")))
-        if (pending.length) waitingReason = `Menunggu job: ${pending.map((d) => d.name).join(", ")}`
+        // names only of jobs the user may open
+        const visible = await visibleJobIds(user, pending.map((d) => d.id))
+        const shown = pending.filter((d) => visible === null || visible.has(d.id)).map((d) => d.name)
+        const hidden = pending.length - shown.length
+        if (pending.length) waitingReason = `Menunggu job: ${[...shown, ...(hidden ? [`${hidden} job lain di luar akses Anda`] : [])].join(", ")}`
       }
       if (!waitingReason) {
         const { rows } = await pool.query(
@@ -278,6 +292,14 @@ export async function jobRoutes(app: FastifyInstance) {
     )
     const job = await getJob(id)
     if (body.dependsOn?.includes(id)) throw badRequest("Job tidak bisa bergantung pada dirinya sendiri")
+    for (const dep of body.dependsOn ?? []) await assertJobAccess(user, dep)
+    // dependencies outside the user's scope are not shown to them, so a form that sends back what it shows must not
+    // drop them: they stay as they are
+    let dependsOn = body.dependsOn
+    if (dependsOn !== undefined && job.depends_on?.length) {
+      const visible = await visibleJobIds(user, job.depends_on)
+      if (visible) dependsOn = [...new Set([...dependsOn, ...job.depends_on.filter((d) => !visible.has(d))])]
+    }
     if (body.scheduleCron) {
       await refreshAppSettings()
       const problem = cronProblem(body.scheduleCron)
@@ -296,7 +318,7 @@ export async function jobRoutes(app: FastifyInstance) {
         id,
         body.name ?? null,
         body.priority ?? null,
-        body.dependsOn ?? null,
+        dependsOn ?? null,
         body.scheduleCron !== undefined,
         body.scheduleCron || null,
         body.scheduleCron ? nextCronRun(body.scheduleCron).toISOString() : null,
@@ -304,7 +326,7 @@ export async function jobRoutes(app: FastifyInstance) {
       ]
     )
     await audit(user, "update_job", "job", id, body as Record<string, unknown>)
-    return { job: (await summarize(rows))[0] }
+    return { job: (await summarize(rows, user))[0] }
   })
 
   const transition = async (
@@ -369,7 +391,7 @@ export async function jobRoutes(app: FastifyInstance) {
       await pool.query("UPDATE job_checkpoints SET cdc_start = NULL WHERE job_id = $1", [id])
     }
     await audit(user, `job_${action}`, "job", id)
-    return { job: (await summarize([result]))[0] }
+    return { job: (await summarize([result], user))[0] }
   }
 
   app.post("/api/jobs/:id/start", (req) => transition(req, "start"))
@@ -385,8 +407,14 @@ export async function jobRoutes(app: FastifyInstance) {
     const { id } = parseBody(uuidParam, req.params)
     const job = await getJob(id)
     if (job.status === "running" || job.status === "queued") throw conflict("Batalkan job dulu sebelum menghapus")
-    const { rows } = await pool.query("SELECT name FROM jobs WHERE $1 = ANY(depends_on) AND status IN ('queued', 'running', 'paused', 'draft')", [id])
-    if (rows.length) throw conflict(`Job lain bergantung pada job ini: ${rows.map((r) => r.name).join(", ")}`)
+    const { rows } = await pool.query("SELECT id, name FROM jobs WHERE $1 = ANY(depends_on) AND status IN ('queued', 'running', 'paused', 'draft')", [id])
+    if (rows.length) {
+      // names only of the jobs this user may open
+      const visible = await visibleJobIds(user, rows.map((r) => r.id))
+      const shown = rows.filter((r) => visible === null || visible.has(r.id)).map((r) => r.name)
+      const hidden = rows.length - shown.length
+      throw conflict(`Job lain bergantung pada job ini: ${[...shown, ...(hidden ? [`${hidden} job lain di luar akses Anda`] : [])].join(", ")}`)
+    }
     await cleanupJobResources(id)
     await pool.query("DELETE FROM jobs WHERE id = $1", [id])
     await audit(user, "delete_job", "job", id, { name: job.name })

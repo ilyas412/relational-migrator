@@ -1,3 +1,4 @@
+import { allowedConnectionIds, assertConnectionAccess, scopeCondition, visibleJobIds } from "../auth/access.js"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import { pool, withTransaction } from "../db/pool.js"
@@ -33,14 +34,18 @@ function rowToPipeline(r: Record<string, unknown>) {
 
 export async function pipelineRoutes(app: FastifyInstance) {
   app.get("/api/pipelines", async (req) => {
-    requireUser(req)
+    const user = requireUser(req)
+    const values: unknown[] = []
+    const scope = scopeCondition(await allowedConnectionIds(user), ["p.source_connection_id", "p.target_connection_id"], values)
     const { rows } = await pool.query(
       `SELECT p.*, s.name AS source_name, s.type AS source_type, t.name AS target_name, t.type AS target_type,
               (SELECT count(*) FROM jobs j WHERE j.pipeline_id = p.id)::int AS job_count
          FROM pipelines p
          JOIN connections s ON s.id = p.source_connection_id
          JOIN connections t ON t.id = p.target_connection_id
-        ORDER BY p.updated_at DESC`
+        WHERE ${scope}
+        ORDER BY p.updated_at DESC`,
+      values
     )
     return {
       pipelines: rows.map((r) => ({
@@ -75,6 +80,7 @@ export async function pipelineRoutes(app: FastifyInstance) {
   app.post("/api/pipelines", async (req) => {
     const user = requireUser(req, "operator")
     const body = parseBody(upsertSchema, req.body)
+    await assertConnectionAccess(user, body.sourceConnectionId, body.targetConnectionId)
     try {
       const pipeline = await withTransaction(async (c) => {
         const { rows } = await c.query(
@@ -102,6 +108,7 @@ export async function pipelineRoutes(app: FastifyInstance) {
     const user = requireUser(req, "operator")
     const { id } = parseBody(uuidParam, req.params)
     const body = parseBody(upsertSchema, req.body)
+    await assertConnectionAccess(user, body.sourceConnectionId, body.targetConnectionId)
     try {
       const pipeline = await withTransaction(async (c) => {
         const { rows } = await c.query(
@@ -130,8 +137,15 @@ export async function pipelineRoutes(app: FastifyInstance) {
   app.delete("/api/pipelines/:id", async (req) => {
     const user = requireUser(req, "operator")
     const { id } = parseBody(uuidParam, req.params)
-    const { rows } = await pool.query("SELECT name FROM jobs WHERE pipeline_id = $1 LIMIT 5", [id])
-    if (rows.length) throw conflict(`Pipeline masih dipakai job: ${rows.map((r) => r.name).join(", ")}. Hapus job tersebut dulu.`)
+    const { rows } = await pool.query<{ id: string; name: string }>("SELECT id, name FROM jobs WHERE pipeline_id = $1", [id])
+    if (rows.length) {
+      // a job keeps the connections of the pipeline version it was made from: name only the jobs this user may open
+      const visible = await visibleJobIds(user, rows.map((r) => r.id))
+      const shown = rows.filter((r) => visible === null || visible.has(r.id)).map((r) => r.name)
+      const hidden = rows.length - shown.length
+      const list = [...shown.slice(0, 5), ...(hidden ? [`${hidden} job lain di luar akses Anda`] : [])]
+      throw conflict(`Pipeline masih dipakai job: ${list.join(", ")}. Hapus job tersebut dulu.`)
+    }
     const res = await pool.query("DELETE FROM pipelines WHERE id = $1 RETURNING name", [id])
     if (!res.rowCount) throw notFound("Pipeline tidak ditemukan")
     await audit(user, "delete_pipeline", "pipeline", id, { name: res.rows[0].name })
@@ -140,7 +154,7 @@ export async function pipelineRoutes(app: FastifyInstance) {
 
   // Default mapping for the selected tables.
   app.post("/api/pipelines/draft", async (req) => {
-    requireUser(req, "operator")
+    const user = requireUser(req, "operator")
     const body = parseBody(
       z.object({
         sourceConnectionId: z.string().uuid(),
@@ -150,6 +164,7 @@ export async function pipelineRoutes(app: FastifyInstance) {
       }),
       req.body
     )
+    await assertConnectionAccess(user, body.sourceConnectionId, body.targetConnectionId)
     const source = await getConnection(body.sourceConnectionId)
     const target = await getConnection(body.targetConnectionId)
     const schema = await getSchemaFor(body.sourceConnectionId, body.tables)
@@ -165,7 +180,7 @@ export async function pipelineRoutes(app: FastifyInstance) {
   })
 
   app.post("/api/pipelines/plan", async (req) => {
-    requireUser(req)
+    const user = requireUser(req)
     const body = parseBody(
       z.object({
         sourceConnectionId: z.string().uuid(),
@@ -175,11 +190,12 @@ export async function pipelineRoutes(app: FastifyInstance) {
       }),
       req.body
     )
+    await assertConnectionAccess(user, body.sourceConnectionId, body.targetConnectionId)
     return buildPlan(body.definition, body.sourceConnectionId, body.targetConnectionId, body.cdc)
   })
 
   app.post("/api/pipelines/preview", async (req) => {
-    requireUser(req)
+    const user = requireUser(req)
     const body = parseBody(
       z.object({
         sourceConnectionId: z.string().uuid(),
@@ -190,6 +206,7 @@ export async function pipelineRoutes(app: FastifyInstance) {
       }),
       req.body
     )
+    await assertConnectionAccess(user, body.sourceConnectionId, body.targetConnectionId)
     return previewTable(body.definition, body.sourceConnectionId, body.targetConnectionId, body.table, body.limit)
   })
 }

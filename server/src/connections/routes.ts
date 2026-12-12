@@ -1,3 +1,4 @@
+import { allowedConnectionIds, assertConnectionAccess, isLimited, scopeCondition } from "../auth/access.js"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import { pool } from "../db/pool.js"
@@ -57,12 +58,16 @@ async function testConfig(cfg: ConnectionConfig) {
 
 export async function connectionRoutes(app: FastifyInstance) {
   app.get("/api/connections", async (req) => {
-    requireUser(req)
+    const user = requireUser(req)
+    const values: unknown[] = []
+    const scope = scopeCondition(await allowedConnectionIds(user), ["c.id"], values)
     const { rows } = await pool.query(
       `SELECT c.*, (SELECT count(*) FROM jobs j WHERE j.status = 'running' AND (j.source_connection_id = c.id OR j.target_connection_id = c.id))::int AS running_jobs,
               s.refreshed_at AS schema_refreshed_at, coalesce(jsonb_array_length(s.schema), 0) AS table_count
          FROM connections c LEFT JOIN schema_cache s ON s.connection_id = c.id
-        ORDER BY c.name`
+        WHERE ${scope}
+        ORDER BY c.name`,
+      values
     )
     return {
       connections: rows.map((r) => ({
@@ -82,8 +87,10 @@ export async function connectionRoutes(app: FastifyInstance) {
 
   // Test a connection that is not saved yet (or edited values of a saved one).
   app.post("/api/connections/test", async (req) => {
-    requireUser(req, "operator")
+    const user = requireUser(req, "operator")
     const body = parseBody(baseSchema.extend({ id: z.string().uuid().optional() }), req.body)
+    // the stored password of a saved connection is only used for someone allowed to use that connection
+    if (body.id) await assertConnectionAccess(user, body.id)
     let password = body.password ?? null
     if (body.id && (password === null || password === undefined)) {
       // keep the stored password when the form leaves it empty
@@ -124,6 +131,10 @@ export async function connectionRoutes(app: FastifyInstance) {
           user.id,
         ]
       )
+      // a limited user keeps access to what they create
+      if (isLimited(user)) {
+        await pool.query("INSERT INTO user_connection_access(user_id, connection_id, granted_by) VALUES ($1, $2, $1) ON CONFLICT DO NOTHING", [user.id, rows[0].id])
+      }
       await audit(user, "create_connection", "connection", rows[0].id, { name: body.name, type: body.type })
       return { connection: publicConnection(rows[0]) }
     } catch (err) {
@@ -182,13 +193,18 @@ export async function connectionRoutes(app: FastifyInstance) {
   app.delete("/api/connections/:id", async (req) => {
     const user = requireUser(req, "operator")
     const { id } = parseBody(uuidParam, req.params)
-    const { rows } = await pool.query(
-      `SELECT name FROM pipelines WHERE source_connection_id = $1 OR target_connection_id = $1
-        UNION SELECT name FROM jobs WHERE source_connection_id = $1 OR target_connection_id = $1 LIMIT 5`,
+    const { rows } = await pool.query<{ name: string; src: string; tgt: string }>(
+      `SELECT name, source_connection_id AS src, target_connection_id AS tgt FROM pipelines WHERE source_connection_id = $1 OR target_connection_id = $1
+        UNION ALL SELECT name, source_connection_id, target_connection_id FROM jobs WHERE source_connection_id = $1 OR target_connection_id = $1`,
       [id]
     )
     if (rows.length) {
-      throw conflict(`Koneksi masih dipakai oleh: ${rows.map((r) => r.name).join(", ")}. Hapus pipeline/job tersebut dulu.`)
+      // names only of the pipelines/jobs this user may see; the others are counted
+      const allowed = await allowedConnectionIds(user)
+      const shown = [...new Set(rows.filter((r) => allowed === null || (allowed.includes(r.src) && allowed.includes(r.tgt))).map((r) => r.name))]
+      const hidden = rows.filter((r) => allowed !== null && !(allowed.includes(r.src) && allowed.includes(r.tgt))).length
+      const list = [...shown.slice(0, 5), ...(hidden ? [`${hidden} pipeline/job lain di luar akses Anda`] : [])]
+      throw conflict(`Koneksi masih dipakai oleh: ${list.join(", ")}. Hapus pipeline/job tersebut dulu.`)
     }
     const res = await pool.query("DELETE FROM connections WHERE id = $1 RETURNING name", [id])
     if (!res.rowCount) throw new HttpError(404, "Koneksi tidak ditemukan")
