@@ -92,7 +92,7 @@ export default function DashboardPage() {
     )
   if (isLoading || !data) {
     return (
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <Skeleton className="h-44 lg:col-span-8" />
         <Skeleton className="h-44 lg:col-span-4" />
         <Skeleton className="h-72 lg:col-span-8" />
@@ -111,7 +111,7 @@ export default function DashboardPage() {
     data.counts.jobs === 0
 
   return (
-    <div className="grid gap-4 lg:grid-cols-12">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
       {/* greeting */}
       <Card tone="cream" className="overflow-hidden lg:col-span-8">
         <div
@@ -199,7 +199,7 @@ export default function DashboardPage() {
               </CardDescription>
             </div>
           </CardHeader>
-          <ol className="grid gap-3 md:grid-cols-3">
+          <ol className="grid grid-cols-1 gap-3 md:grid-cols-3">
             {[
               {
                 done: data.counts.connections >= 2,
@@ -295,7 +295,7 @@ export default function DashboardPage() {
                       {j.phase ? ` · ${PHASE_LABEL[j.phase] ?? j.phase}` : ""}
                     </span>
                   </div>
-                  <div className="mt-3 grid items-center gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+                  <div className="mt-3 grid grid-cols-1 items-center gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
                     <FlowLine
                       source={j.source}
                       target={j.target}
@@ -525,7 +525,7 @@ export default function DashboardPage() {
       </Card>
 
       {/* resources */}
-      <div className="grid gap-4 sm:grid-cols-3 lg:col-span-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:col-span-6">
         {[
           {
             href: "/connections",

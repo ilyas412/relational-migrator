@@ -458,8 +458,8 @@ export function PipelineEditor({
     <div className="space-y-4">
       {/* header */}
       <Card>
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto]">
-          <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Nama pipeline" htmlFor="pl-name">
               <Input
                 id="pl-name"
@@ -576,7 +576,7 @@ export function PipelineEditor({
         </Alert>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
         {/* table list */}
         <Card padding="sm" className="lg:sticky lg:top-6 lg:self-start">
           <div className="flex items-center justify-between px-1 pb-3">

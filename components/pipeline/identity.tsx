@@ -164,7 +164,7 @@ export function IdentityEditor({
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
         {options.map((o) => {
           const Icon = ICONS[o.value]
           const active = id.strategy === o.value

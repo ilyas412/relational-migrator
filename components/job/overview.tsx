@@ -343,7 +343,7 @@ export function JobOverview({
       </Card>
 
       {/* health */}
-      <div className="grid gap-4 lg:col-span-4">
+      <div className="grid grid-cols-1 gap-4 lg:col-span-4">
         <button
           type="button"
           onClick={() => onGoTo("errors")}
@@ -406,7 +406,7 @@ export function JobOverview({
             <GaugeIcon />
           </IconBlob>
         </CardHeader>
-        <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
           {[
             ["Mode", MODE_LABEL[job.mode]],
             [

@@ -85,7 +85,7 @@ export function JobSettingsPanel({
     (j) => j.id !== job.id && j.status !== "cancelled"
   )
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
       <Card>
         <CardHeader>
           <div>
@@ -236,7 +236,7 @@ export function JobHistory({ detail }: { detail: JobDetail }) {
   const { runs, cdc } = detail
   const hasResources = cdc.resources && Object.keys(cdc.resources).length > 0
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
       <Card>
         <CardHeader>
           <div>

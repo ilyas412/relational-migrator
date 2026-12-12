@@ -133,7 +133,7 @@ function ConnectionsInner() {
         </Alert>
       )}
       {isLoading && (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-48" />
           ))}
@@ -155,7 +155,7 @@ function ConnectionsInner() {
         />
       )}
       {data && data.connections.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {data.connections.map((c) => (
             <Card key={c.id} className="flex flex-col">
               <div className="flex items-start justify-between gap-3">

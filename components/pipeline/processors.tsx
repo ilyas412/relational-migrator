@@ -296,7 +296,7 @@ function ProcessorForm({
       )}
 
       {p.kind === "mask" && (
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Cara masking" htmlFor={`${id}-mode`}>
             <Select
               id={`${id}-mode`}
@@ -364,7 +364,7 @@ function ProcessorForm({
 
       {p.kind === "replace" && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Cari" htmlFor={`${id}-find`}>
               <Input
                 id={`${id}-find`}
@@ -496,7 +496,7 @@ function ProcessorForm({
               <PlusIcon /> Tambah pasangan
             </Button>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label="Jika tidak ada di daftar" htmlFor={`${id}-fb`}>
               <Select
                 id={`${id}-fb`}
@@ -526,7 +526,7 @@ function ProcessorForm({
       )}
 
       {p.kind === "flatten" && (
-        <div className="grid items-end gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
           <Field label="Pemisah" htmlFor={`${id}-sep`}>
             <Input
               id={`${id}-sep`}
@@ -563,7 +563,7 @@ export function ProcessorAddMenu({
       description="Processor dijalankan berurutan untuk setiap baris, sebelum pemetaan kolom."
       size="lg"
     >
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {PROCESSOR_ORDER.map((k) => {
           const m = PROCESSOR_META[k]
           return (

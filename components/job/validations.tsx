@@ -98,7 +98,7 @@ export function JobValidations({
 
   const v = detail?.validation
   return (
-    <div className="grid gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[22rem_minmax(0,1fr)]">
       <div className="space-y-4">
         {canOperate && (
           <Card padding="sm" className="p-4">

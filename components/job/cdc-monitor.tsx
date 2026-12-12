@@ -326,7 +326,7 @@ export function CdcProcesses({ detail }: { detail: JobDetail }) {
           <DatabaseIcon />
         </IconBlob>
       </CardHeader>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ProcessCard
           title="Pembaca (Extract)"
           subtitle={`${job.source?.name ?? "sumber"} · ${job.source ? DB_LABEL[job.source.type] : ""}`}
@@ -375,7 +375,7 @@ export function CdcProcesses({ detail }: { detail: JobDetail }) {
         />
       </div>
       <div className="mt-3 rounded-2xl border border-dashed border-border px-4 py-3">
-        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <Field label="Ujung log sumber" value={backlog?.head ?? "–"} mono hint={backlog?.checkedAt ? `dicek ${since(now, backlog.checkedAt)} lalu` : undefined} />
           <Field
             label="Belum diterapkan"

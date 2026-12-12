@@ -67,7 +67,7 @@ export default function PipelinesPage() {
         </Alert>
       )}
       {isLoading && (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-44" />
           ))}
@@ -90,7 +90,7 @@ export default function PipelinesPage() {
         />
       )}
       {data && data.pipelines.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {data.pipelines.map((p) => (
             <Card key={p.id} className="flex flex-col">
               <Link href={`/pipelines/${p.id}`} className="group block min-w-0">

@@ -6,7 +6,7 @@ export default function AuthLayout({
   children: React.ReactNode
 }) {
   return (
-    <div className="relative z-10 grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
+    <div className="relative z-10 grid min-h-dvh grid-cols-1 lg:grid-cols-[1.05fr_1fr]">
       <section className="relative hidden overflow-hidden p-10 lg:flex lg:flex-col">
         <Logo />
         <div className="relative mt-auto mb-auto max-w-lg">
