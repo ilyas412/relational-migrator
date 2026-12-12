@@ -1,11 +1,11 @@
 {
-  "startedAt": "2026-12-11T11:05:26.362Z",
-  "durationS": 50,
+  "startedAt": "2026-12-12T06:30:45.101Z",
+  "durationS": 47,
   "error": null,
   "summary": {
     "total": 94,
-    "lolos": 93,
-    "gagal": 1,
+    "lolos": 94,
+    "gagal": 0,
     "bocor": 0
   },
   "checks": [
@@ -408,8 +408,8 @@
     {
       "group": "tampilan",
       "name": "koneksi-operator-terbatas-390.png",
-      "ok": false,
-      "detail": "console error 0, scroll horizontal ADA; koneksi C tampil: false"
+      "ok": true,
+      "detail": "console error 0, scroll horizontal tidak; koneksi C tampil: false"
     },
     {
       "group": "tampilan",

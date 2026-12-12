@@ -11,11 +11,11 @@ VM uji, 11 Desember 2026. Cabang `origin/fase2/hak-akses`:
 | Typecheck | lolos |
 | Tes penuh (`npm test`) | `ca3c1e0`: 29 berkas, 200 tes lolos, 0 gagal. `d0d00e8`: **29 berkas, 201 tes lolos, 0 gagal**, termasuk `rbac.test.ts` (12 tes) dan `mysql-rowsize` (7 tes). Lint dan typecheck lolos |
 | Migrasi 006 | terpasang tanpa galat. `users.access_scope` (text, bawaan `'all'`) dan tabel `user_connection_access` ada. Satu-satunya pengguna lama (admin) `access_scope = 'all'` |
-| Uji ujung ke ujung | `ca3c1e0`: 90 dari 92 lolos, dengan 1 kebocoran akses (K1). `d0d00e8`: **93 dari 94 lolos, 0 kebocoran**. Satu-satunya yang gagal adalah T1, masalah tampilan yang sudah ada di `main` |
+| Uji ujung ke ujung | `ca3c1e0`: 90 dari 92 lolos, dengan 1 kebocoran akses (K1). `d0d00e8`: 93 dari 94 lolos, 0 kebocoran; yang gagal hanya T1, masalah tampilan yang sudah ada di `main`. `main` `a2c86ac` (sesudah PR #17): **94 dari 94 lolos, 0 kebocoran** |
 | Status layanan | Sesudah K1 ditemukan, layanan sempat dikembalikan ke `main` `ceda74a`. Sesudah perbaikan, layanan **berjalan dari `fase2/hak-akses` `d0d00e8`** (`active active`, health 200, log tanpa error) |
 | Cadangan metadata DB | `~/cadangan/universal_migrator-2026-12-11-sebelum-006.sql` di VM (10,4 MB, tidak di-commit) |
 
-**Status: `fase2/hak-akses` (`d0d00e8`) sudah digabung ke `main` lewat PR #15 (merge commit `5df4591`, 12 Desember 2026).** Isi kode `main` sama dengan yang sedang berjalan di VM, jadi tidak perlu deploy ulang. K1 sudah diperbaiki dan diuji ulang. T1 tidak berasal dari cabang ini dan bisa diperbaiki terpisah.
+**Status: `fase2/hak-akses` (`d0d00e8`) sudah digabung ke `main` lewat PR #15 (merge commit `5df4591`, 12 Desember 2026).** Isi kode `main` sama dengan yang sedang berjalan di VM, jadi tidak perlu deploy ulang. K1 sudah diperbaiki dan diuji ulang. T1 (tidak berasal dari cabang ini) diperbaiki terpisah lewat PR #17 (merge commit `a2c86ac`). Sesudah itu, uji ujung ke ujung di `main` lolos 94 dari 94.
 
 ## Temuan
 
@@ -40,11 +40,22 @@ VM uji, 11 Desember 2026. Cabang `origin/fase2/hak-akses`:
 - Tes: kasus baru di `rbac.test.ts` mencakup dependensi, alasan menunggu, dependensi yang tetap ada sesudah disimpan, serta pesan hapus job dan koneksi. Gagal di kode lama, lolos di kode baru.
 - Uji ulang ujung ke ujung: ketiga pemeriksaan "tambahan" lolos. Pesan hapus koneksi B kini berbunyi "Koneksi masih dipakai oleh: uji-akses A→B, 2 pipeline/job lain di luar akses Anda".
 
-**T1. Halaman Koneksi dan Pipeline melebar di layar 390 px (tampilan, sudah ada di `main`).**
+**T1. Halaman Koneksi dan Pipeline melebar di layar 390 px (tampilan, sudah ada di `main`) — diperbaiki di PR #17 (`8ff18f0`, merge commit `a2c86ac`).**
 - Bukti: `koneksi-operator-terbatas-390.png`, kartu koneksi selebar ±428 px di viewport 390 px. Sebagai admin dengan koneksi yang ada di VM: `/connections` selebar 465 px dan `/pipelines` 595 px. `/jobs` tidak melebar.
 - Penyebab: grid kartu (`grid gap-4 md:grid-cols-2 xl:grid-cols-3`) tidak punya kolom eksplisit di layar kecil. Kolom implisit `auto` ikut melebar sampai teks terpanjang yang tidak bisa dipotong (alamat host atau URI), sehingga `gridTemplateColumns` menjadi `449px` di wadah 358 px.
 - Bukan dari cabang ini: `app/(app)/connections` dan halaman pipeline tidak diubah oleh `ca3c1e0`.
-- Saran: `grid-cols-1` (= `minmax(0, 1fr)`) untuk layar kecil, dan `break-all`/`truncate` pada alamat. Karena tugas berhenti di K1, ini belum diperbaiki.
+- Saran waktu itu: `grid-cols-1` (= `minmax(0, 1fr)`) untuk layar kecil. Karena uji pertama berhenti di K1, ini tidak diperbaiki saat itu.
+- Saat memperbaiki, pengukuran `scrollWidth` di semua halaman utama menemukan pola yang sama di halaman detail:
+  - `/connections/:id`: 378 px di layar 360 px;
+  - `/pipelines/:id`: 574 px di layar 390 px;
+  - `/jobs/:id`: 515 px di layar 390 px.
+- **Perbaikan** (PR #17): `grid-cols-1` sebagai kolom dasar di 50 grid responsif dalam `app/` dan `components/`. Ia hanya berlaku di bawah breakpoint masing-masing. `truncate` yang sudah ada pada alamat dan nama kini bekerja.
+- Hasil:
+  - Di 390 dan 360 px, lebar halaman sama dengan layar untuk beranda, daftar dan detail koneksi/pipeline/job, pengaturan, pipeline baru, serta dialog Job baru dan Koneksi baru.
+  - Tabel lebar tetap bisa digeser di dalam wadahnya sendiri.
+  - Di 1440 dan 768 px, jumlah dan lebar kolom setiap grid sama persis dengan sebelum perbaikan.
+- Tes: `server/test/unit/ui-grid.test.ts` gagal bila ada grid dengan kolom breakpoint tanpa kolom dasar. Di kode lama, tes ini menyebut 50 grid.
+- Uji ulang ujung ke ujung di `main` `a2c86ac`: kedelapan pemeriksaan tampilan lolos, termasuk `koneksi-operator-terbatas-390.png`.
 
 **Catatan lain (bukan kebocoran):**
 - `POST /api/jobs` dengan `dependsOn` lebih dulu memeriksa apakah job itu ada (400 "Job dependensi tidak ditemukan"), baru kemudian cakupannya (404). Secara teori ini memberi tahu apakah sebuah id job ada. Karena id berupa UUID acak, dampaknya praktis nol, tapi urutan pemeriksaan bisa dibalik agar konsisten.
@@ -55,10 +66,11 @@ VM uji, 11 Desember 2026. Cabang `origin/fase2/hak-akses`:
 ## Hasil per pemeriksaan (langkah 5)
 
 Skrip: `server/scripts/uji-hak-akses.ts`. Hasil:
-- `hasil.json`: uji ulang pada `d0d00e8`, 94 pemeriksaan.
+- `hasil.json`: uji terakhir pada `main` `a2c86ac` (sesudah K1 dan T1 diperbaiki), 94 dari 94 lolos.
+- `hasil-sebelum-t1.json`: uji ulang pada `d0d00e8`, 93 dari 94 lolos.
 - `hasil-sebelum-k1.json`: uji pertama pada `ca3c1e0`, 92 pemeriksaan.
 
-Screenshot di bawah berasal dari uji ulang.
+Screenshot di bawah berasal dari uji terakhir.
 
 Data uji:
 - Koneksi A (PG `st_akses_a`, `pelanggan_a` 5.000 baris), B (MySQL `st_akses_b`), dan C (PG `st_akses_c`, `pelanggan_c` 5.000 baris).
@@ -77,7 +89,7 @@ Data uji:
 | Viewer terbatas: tidak bisa mengubah | 11/11 | semua 403/404 |
 | Operator semua | 2/2 | melihat semua koneksi dan job, dan bisa membuka validasi C→B |
 | Perubahan cakupan | 1/1 | operator terbatas diubah ke "semua": langsung melihat semuanya di sesi yang sama |
-| Tampilan (screenshot) | **7/8** | **T1**: scroll horizontal di Koneksi 390 px. Tidak ada error console |
+| Tampilan (screenshot) | **8/8** (sebelum PR #17: 7/8) | Tanpa scroll horizontal di 390 px (sebelumnya **T1** di Koneksi). Tidak ada error console |
 | Pembersihan | 4/4 | lihat rincian di bawah |
 
 Rincian **operator terbatas {A, B}**:
@@ -123,7 +135,7 @@ Diambil dengan Playwright (Chromium headless). Pengguna yang login: admin untuk 
 |---|---|---|
 | Pengaturan → Pengguna | `pengaturan-pengguna-1440.png` | `pengaturan-pengguna-390.png` |
 | Dialog ubah pengguna terbatas ("3 dari 14 koneksi dipilih") | `dialog-ubah-pengguna-terbatas-1440.png` | `dialog-ubah-pengguna-terbatas-390.png` |
-| Koneksi (operator terbatas: A, B, D; tanpa C) | `koneksi-operator-terbatas-1440.png` | `koneksi-operator-terbatas-390.png` (**scroll horizontal, T1**) |
+| Koneksi (operator terbatas: A, B, D; tanpa C) | `koneksi-operator-terbatas-1440.png` | `koneksi-operator-terbatas-390.png` (tanpa scroll horizontal sesudah PR #17) |
 | Job (operator terbatas: hanya A→B) | `job-operator-terbatas-1440.png` | `job-operator-terbatas-390.png` |
 
 Daftar koneksi di dialog memuat nama dan host koneksi yang sudah ada di VM. Tidak ada password di sana.
@@ -138,10 +150,11 @@ Daftar koneksi di dialog memuat nama dan host koneksi yang sudah ada di VM. Tida
 6. Karena ada kebocoran (K1), layanan dikembalikan ke `ceda74a`: `git checkout ceda74a && npm run build:all && sudo systemctl restart rm-api rm-web`. Hasilnya `active active`, health 200, dan log bersih. Database tidak dipulihkan (tidak perlu).
 7. Perbaikan K1 di `fase2/hak-akses` (`d0d00e8`, di-push). Lint, typecheck, dan 201 tes lolos.
 8. Deploy ulang dari `d0d00e8` (`active active`, health 200, log tanpa error), lalu uji ujung ke ujung diulang: 93 dari 94 lolos, 0 kebocoran. Layanan dibiarkan berjalan dari cabang ini.
+9. PR #15 (hak akses), #16 (laporan ini), dan #17 (T1) digabung ke `main`. Layanan berjalan dari kode yang sama dengan `main` `a2c86ac`. Uji ujung ke ujung terakhir: 94 dari 94 lolos, 0 kebocoran, pembersihan lengkap.
 
 ## Langkah berikutnya untuk pengguna
 
 1. Fitur ini sudah di `main` (PR #15).
 2. Untuk menguji lagi, jalankan ulang `npx tsx scripts/uji-hak-akses.ts` sesudah deploy. Untuk screenshot, salin `server/scripts/akses-shot.mjs` ke folder yang berisi `playwright-core`, lalu atur `PW_DIR` ke folder itu.
 
-T1 bisa diperbaiki terpisah dari cabang ini.
+K1 dan T1 sudah diperbaiki dan ada di `main`. Yang tersisa hanya "Catatan lain" di atas, yang semuanya bukan kebocoran.
