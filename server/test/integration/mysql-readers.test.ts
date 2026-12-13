@@ -72,4 +72,34 @@ describe("MySQL table readers share the source pool", () => {
       await conn.close()
     }
   })
+
+  it("a table whose readers are open can still run queries (row count) while another table waits for connections", async () => {
+    // pool of 4: table a holds 2 readers + control; table b gets the 4th connection and waits for more. Counting the
+    // rows of a (done when the statistics say 0 rows, e.g. a table just filled) needed a 5th connection: both waited
+    // for each other forever.
+    const conn = new MysqlConnector({ type: "mysql", host: MY.host, port: MY.port, database: DB, username: MY.user, password: MY.password, options: {}, maxParallelReaders: 2 })
+    try {
+      const tables = await conn.introspect({ tables: [`${DB}.a`, `${DB}.b`] })
+      const a = tables.find((t) => t.key === `${DB}.a`)!
+      const b = tables.find((t) => t.key === `${DB}.b`)!
+      const readerA = await conn.openTableReader(a, ["id"], { consistent: true, readers: 2 })
+      const pendingB = conn.openTableReader(b, ["id"], { consistent: true, readers: 2 })
+      await new Promise((r) => setTimeout(r, 300))
+      let timer: NodeJS.Timeout | undefined
+      const hang = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("countRows menunggu koneksi pool selamanya (deadlock)")), slow(15_000))
+      })
+      try {
+        expect(await Promise.race([conn.countRows(a), hang])).toBe(8000)
+      } finally {
+        clearTimeout(timer)
+      }
+      await readerA.close()
+      const readerB = await pendingB
+      await readerB.close()
+    } finally {
+      await conn.close()
+    }
+  })
 })
+

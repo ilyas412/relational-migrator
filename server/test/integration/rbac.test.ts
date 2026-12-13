@@ -1,7 +1,7 @@
 // Fase 2, hak akses per pengguna: a "limited" user sees and uses only the connections granted to them, and the
 // pipelines/jobs whose source AND target are among them. Anything else answers 404, as if it did not exist.
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { Api, pgAdmin, recreatePgDb, slow, startServer, type Server } from "./helpers.js"
+import { Api, pgAdmin, recreatePgDb, slow, startServer, waitFor, type Server } from "./helpers.js"
 
 let server: Server
 const admin = () => new Api(server.base)
@@ -108,6 +108,15 @@ describe("limited operator (A, B)", () => {
     await op.patch(`/api/jobs/${ids.jAB}`, { dependsOn: [ids.jCB] }, 404)
   })
 
+  it("a job that does not exist and a job outside the scope get the same answer as a dependency", async () => {
+    const missing = "00000000-0000-4000-8000-0000000000aa"
+    const create = (dep: string) => op.post("/api/jobs", { name: "x", pipelineId: ids.pAB, mode: "snapshot", start: false, dependsOn: [dep] }, 404)
+    expect(await create(missing)).toEqual(await create(ids.jCB))
+    const patch = (dep: string) => op.patch(`/api/jobs/${ids.jAB}`, { dependsOn: [dep] }, 404)
+    expect(await patch(missing)).toEqual(await patch(ids.jCB))
+    expect(await patch(missing)).toMatchObject({ error: "Job tidak ditemukan" })
+  })
+
   it("works normally inside the scope, and keeps access to a connection it creates", async () => {
     expect((await op.get(`/api/connections/${ids.A}`)).connection.name).toBe("A")
     const def = (await op.post("/api/pipelines/draft", { sourceConnectionId: ids.A, targetConnectionId: ids.B, tables: ["public.t"], targetNamespace: "op" })).definition
@@ -205,5 +214,48 @@ describe("operator with full scope, and admin changes", () => {
     const u = (await root.post("/api/users", { name: "e", email: "e@test.id", role: "viewer", password: PASSWORD, scope: "limited", connectionIds: [e.id] })).user
     await del(root, `/api/connections/${e.id}`)
     expect((await root.get("/api/users")).users.find((x: any) => x.id === u.id).connectionIds).toEqual([])
+  })
+})
+
+describe("job dependencies that do not exist (any user)", () => {
+  const META = "rm_meta_rbac"
+  const job = async (name: string, extra: Record<string, unknown> = {}) =>
+    (await root.post("/api/jobs", { name, pipelineId: ids.pAB, mode: "snapshot", start: false, ...extra })).job.id as string
+
+  it("an admin cannot set a dependency on a job that does not exist, also not by PATCH", async () => {
+    const missing = "00000000-0000-4000-8000-0000000000bb"
+    await root.post("/api/jobs", { name: "y", pipelineId: ids.pAB, mode: "snapshot", start: false, dependsOn: [missing] }, 400)
+    const x = await job("dep x")
+    await root.patch(`/api/jobs/${x}`, { dependsOn: [missing] }, 400)
+    // a dependency given twice is stored once
+    const y = await job("dep y", { dependsOn: [ids.jAB, ids.jAB] })
+    expect((await root.get(`/api/jobs/${y}`)).job.dependsOn.map((d: any) => d.id)).toEqual([ids.jAB])
+    await del(root, `/api/jobs/${y}`)
+    await del(root, `/api/jobs/${x}`)
+  })
+
+  it("deleting a job removes it from the dependencies of finished jobs that waited for it", async () => {
+    const dep = await job("dep selesai")
+    const waiter = await job("penunggu", { dependsOn: [dep] })
+    // the waiter ran earlier and finished: deleting its dependency is allowed
+    await pgAdmin((c) => c.query("UPDATE jobs SET status = 'completed' WHERE id = $1", [waiter]), META)
+    await del(root, `/api/jobs/${dep}`)
+    expect((await root.get(`/api/jobs/${waiter}`)).job.dependsOn).toEqual([])
+    await del(root, `/api/jobs/${waiter}`)
+  })
+
+  it("a queued job whose dependency is gone stops with a clear error instead of waiting forever", async () => {
+    const waiter = await job("yatim")
+    // data from before the cleanup above: the dependency id points nowhere
+    await pgAdmin(
+      (c) => c.query("UPDATE jobs SET status = 'queued', queued_at = now(), depends_on = ARRAY['00000000-0000-4000-8000-0000000000cc']::uuid[] WHERE id = $1", [waiter]),
+      META
+    )
+    const d = await waitFor(async () => {
+      const d = await root.get(`/api/jobs/${waiter}`)
+      return d.job.status === "failed" ? d : null
+    }, 30_000, "job gagal karena dependensi hilang")
+    expect(d.job.error).toContain("job dependensi sudah dihapus")
+    await del(root, `/api/jobs/${waiter}`)
   })
 })

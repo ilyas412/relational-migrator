@@ -71,6 +71,8 @@ export class JobRunner {
   private target!: Connector
   private sourceConnId: string
   private sourceRps = 0
+  /** the source connection's "Maks pembaca paralel" (per table): a load limit set on the connection */
+  private sourceMaxReaders = 0
   private compiled!: CompiledPipeline
   private readonly settings: JobSettings
   private readonly tableRows = new Map<string, JobTableRow>()
@@ -250,6 +252,7 @@ export class JobRunner {
     const sourceRow = await getConnection(this.job.source_connection_id)
     const targetRow = await getConnection(this.job.target_connection_id)
     this.sourceRps = sourceRow.rows_per_second
+    this.sourceMaxReaders = sourceRow.max_parallel_readers
     this.source = createConnector(toConfig(sourceRow))
     this.target = createConnector(toConfig(targetRow))
     this.metrics.phase = "introspecting"
@@ -470,7 +473,13 @@ export class JobRunner {
       (row.phase === "snapshotting" || row.phase === "failed") &&
       Array.isArray(row.chunks) &&
       row.chunks.length > 0
-    const readersWanted = Math.max(1, this.settings.readersPerTable)
+    const readersWanted = Math.max(1, Math.min(this.settings.readersPerTable, this.sourceMaxReaders || Infinity))
+    if (!resumable && readersWanted < this.settings.readersPerTable) {
+      await this.log(
+        "info",
+        `Snapshot ${t.key} memakai ${readersWanted} pembaca (job meminta ${this.settings.readersPerTable}, dibatasi koneksi sumber: maks ${this.sourceMaxReaders} pembaca paralel per tabel)`
+      )
+    }
     let chunks: ChunkState[]
     let attempt = row.snapshot_attempt
 
