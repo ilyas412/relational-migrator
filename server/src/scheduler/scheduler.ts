@@ -251,8 +251,12 @@ export class Scheduler {
             [job.depends_on]
           )
           const broken = deps.find((d) => d.status === "failed" || d.status === "cancelled")
-          if (broken) {
-            const error = `Job dependensi "${broken.name}" ${broken.status === "failed" ? "gagal" : "dibatalkan"}`
+          // a dependency deleted meanwhile can never complete: waiting for it would keep the job queued forever
+          const missing = new Set(job.depends_on).size - deps.length
+          if (broken || missing > 0) {
+            const error = broken
+              ? `Job dependensi "${broken.name}" ${broken.status === "failed" ? "gagal" : "dibatalkan"}`
+              : `${missing} job dependensi sudah dihapus. Ubah dependensi job ini di Pengaturan, lalu jalankan lagi.`
             await c.query(
               `UPDATE jobs SET status = 'failed', error = $2, finished_at = now(), updated_at = now() WHERE id = $1`,
               [job.id, error]
@@ -261,7 +265,6 @@ export class Scheduler {
             continue
           }
           const ready =
-            deps.length === job.depends_on.length &&
             deps.every((d) => d.status === "completed" || (d.mode !== "snapshot" && d.snapshot_completed_at && d.status === "running"))
           if (!ready) continue
         }
