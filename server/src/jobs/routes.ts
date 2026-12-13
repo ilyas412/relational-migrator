@@ -22,7 +22,7 @@ const createSchema = z.object({
   pipelineId: z.string().uuid(),
   mode: z.enum(["snapshot", "snapshot_cdc", "cdc"]),
   priority: z.number().int().min(-100).max(100).default(0),
-  dependsOn: z.array(z.string().uuid()).default([]),
+  dependsOn: z.array(z.string().uuid()).default([]).transform((ids) => [...new Set(ids)]),
   scheduleCron: z.string().trim().max(100).nullable().optional(),
   settings: jobSettingsSchema.partial().default({}),
   start: z.boolean().default(false),
@@ -36,6 +36,18 @@ const STATUS_LABEL: Record<string, string> = {
   completed: "Selesai",
   failed: "Gagal",
   cancelled: "Dibatalkan",
+}
+
+/**
+ * Dependencies must exist and be jobs the user may open. Scope is checked first: for a limited user a job
+ * outside their scope and a job that does not exist both answer 404 "Job tidak ditemukan", so the answer does
+ * not tell whether some job id exists.
+ */
+async function checkDependencies(user: SessionUser, ids: string[]) {
+  if (!ids.length) return
+  for (const dep of ids) await assertJobAccess(user, dep)
+  const { rows } = await pool.query("SELECT id FROM jobs WHERE id = ANY($1::uuid[])", [ids])
+  if (rows.length !== ids.length) throw badRequest("Job dependensi tidak ditemukan")
 }
 
 async function summarize(jobs: JobRow[], user: SessionUser) {
@@ -167,11 +179,7 @@ export async function jobRoutes(app: FastifyInstance) {
     if (compiled.errors.length) {
       throw badRequest(`Pipeline belum valid: ${compiled.errors.slice(0, 5).map((e) => `${e.table ?? ""} ${e.message}`).join("; ")}`, compiled.errors)
     }
-    if (body.dependsOn.length) {
-      const { rows } = await pool.query("SELECT id FROM jobs WHERE id = ANY($1::uuid[])", [body.dependsOn])
-      if (rows.length !== body.dependsOn.length) throw badRequest("Job dependensi tidak ditemukan")
-      for (const dep of body.dependsOn) await assertJobAccess(user, dep)
-    }
+    await checkDependencies(user, body.dependsOn)
     const settings = jobSettingsSchema.parse(body.settings)
     const { rows } = await pool.query<JobRow>(
       `INSERT INTO jobs(name, pipeline_id, pipeline_version, source_connection_id, target_connection_id, definition, mode,
@@ -227,7 +235,9 @@ export async function jobRoutes(app: FastifyInstance) {
         const visible = await visibleJobIds(user, pending.map((d) => d.id))
         const shown = pending.filter((d) => visible === null || visible.has(d.id)).map((d) => d.name)
         const hidden = pending.length - shown.length
-        if (pending.length) waitingReason = `Menunggu job: ${[...shown, ...(hidden ? [`${hidden} job lain di luar akses Anda`] : [])].join(", ")}`
+        const missing = new Set(job.depends_on).size - rows.length
+        if (missing > 0) waitingReason = `${missing} job dependensi sudah dihapus: job ini akan dihentikan. Ubah dependensinya di Pengaturan.`
+        else if (pending.length) waitingReason = `Menunggu job: ${[...shown, ...(hidden ? [`${hidden} job lain di luar akses Anda`] : [])].join(", ")}`
       }
       if (!waitingReason) {
         const { rows } = await pool.query(
@@ -284,7 +294,7 @@ export async function jobRoutes(app: FastifyInstance) {
       z.object({
         name: z.string().trim().min(1).max(120).optional(),
         priority: z.number().int().min(-100).max(100).optional(),
-        dependsOn: z.array(z.string().uuid()).optional(),
+        dependsOn: z.array(z.string().uuid()).optional().transform((ids) => (ids ? [...new Set(ids)] : ids)),
         scheduleCron: z.string().trim().max(100).nullable().optional(),
         settings: jobSettingsSchema.partial().optional(),
       }),
@@ -292,7 +302,7 @@ export async function jobRoutes(app: FastifyInstance) {
     )
     const job = await getJob(id)
     if (body.dependsOn?.includes(id)) throw badRequest("Job tidak bisa bergantung pada dirinya sendiri")
-    for (const dep of body.dependsOn ?? []) await assertJobAccess(user, dep)
+    await checkDependencies(user, body.dependsOn ?? [])
     // dependencies outside the user's scope are not shown to them, so a form that sends back what it shows must not
     // drop them: they stay as they are
     let dependsOn = body.dependsOn
@@ -416,6 +426,8 @@ export async function jobRoutes(app: FastifyInstance) {
       throw conflict(`Job lain bergantung pada job ini: ${[...shown, ...(hidden ? [`${hidden} job lain di luar akses Anda`] : [])].join(", ")}`)
     }
     await cleanupJobResources(id)
+    // jobs that waited for this one earlier (now finished) must not wait for a job that no longer exists when run again
+    await pool.query("UPDATE jobs SET depends_on = array_remove(depends_on, $1::uuid), updated_at = now() WHERE $1::uuid = ANY(depends_on)", [id])
     await pool.query("DELETE FROM jobs WHERE id = $1", [id])
     await audit(user, "delete_job", "job", id, { name: job.name })
     return { ok: true }
