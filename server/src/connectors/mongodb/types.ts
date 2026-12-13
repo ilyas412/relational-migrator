@@ -71,6 +71,9 @@ export function mergeTypes(types: Set<string>): CanonicalType {
 interface FieldStats {
   count: number
   types: Set<string>
+  /** Decimal128 values: most digits before / after the decimal point seen */
+  decInt?: number
+  decScale?: number
   children?: Map<string, FieldStats>
   elementTypes?: Set<string>
   elementChildren?: Map<string, FieldStats>
@@ -87,6 +90,13 @@ function observe(stats: Map<string, FieldStats>, doc: Record<string, unknown>, d
     s.count++
     const tn = bsonTypeName(v)
     s.types.add(tn)
+    if (tn === "Decimal128") {
+      const d = decimal128Digits(String(v))
+      if (d) {
+        s.decInt = Math.max(s.decInt ?? 0, d.integer)
+        s.decScale = Math.max(s.decScale ?? 0, d.scale)
+      }
+    }
     if (tn === "object" && depth < 6) {
       s.children ??= new Map()
       observe(s.children, v as Record<string, unknown>, depth + 1)
@@ -105,6 +115,19 @@ function observe(stats: Map<string, FieldStats>, doc: Record<string, unknown>, d
   }
 }
 
+/** Digits of a Decimal128 text as MongoDB keeps it ("-4208.10" → 4 and 2, "1.5E+3" → 4 and 0). */
+function decimal128Digits(text: string): { integer: number; scale: number } | null {
+  const m = /^[+-]?(\d+)(?:\.(\d*))?(?:E([+-]?\d+))?$/i.exec(text.trim())
+  if (!m) return null
+  const intDigits = m[1].replace(/^0+(?=\d)/, "")
+  const frac = m[2] ?? ""
+  const exp = m[3] ? parseInt(m[3], 10) : 0
+  const scale = Math.max(0, frac.length - exp)
+  const all = intDigits + frac
+  const integer = Math.max(1, all.replace(/^0+/, "").length - scale)
+  return { integer, scale }
+}
+
 function toColumns(stats: Map<string, FieldStats>, total: number): ColumnDef[] {
   const cols: ColumnDef[] = []
   for (const [name, s] of stats) {
@@ -120,6 +143,10 @@ function toColumns(stats: Map<string, FieldStats>, total: number): ColumnDef[] {
       presence: total ? s.count / total : 0,
     }
     if (types.filter((x) => x !== "null").length > 1) col.mixedTypes = types.filter((x) => x !== "null")
+    if (type === "decimal" && s.decScale !== undefined) {
+      col.sampleIntegerDigits = s.decInt
+      col.sampleScale = s.decScale
+    }
     if (type === "document" && s.children) col.children = toColumns(s.children, s.count)
     if (type === "array") {
       col.elementType = s.elementTypes ? mergeTypes(s.elementTypes) : "text"
