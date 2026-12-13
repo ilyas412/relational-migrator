@@ -37,7 +37,7 @@ export const webhookConfig = z.object({
     .url("URL tidak valid")
     .max(2_000)
     .refine((u) => /^https?:\/\//i.test(u), "URL harus diawali http:// atau https://"),
-  format: z.enum(["json", "slack", "discord"]),
+  format: z.enum(["json", "slack", "teams", "discord"]),
 })
 export const webhookSecret = z.object({ signingKey: z.string().max(500).optional() })
 
@@ -169,6 +169,34 @@ export function webhookPayload(m: OutgoingMessage) {
   }
 }
 
+/**
+ * Microsoft Teams: webhooks made with Workflows ("Post to a channel when a webhook request is received") accept only
+ * an Adaptive Card message, and refuse the plain {text} of the Slack format. Older incoming-webhook connectors
+ * accept the same card.
+ */
+export function teamsPayload(m: OutgoingMessage) {
+  return {
+    type: "message",
+    attachments: [
+      {
+        contentType: "application/vnd.microsoft.card.adaptive",
+        contentUrl: null,
+        content: {
+          $schema: "http://adaptivecards.io/schemas/adaptive-card.json",
+          type: "AdaptiveCard",
+          version: "1.4",
+          msteams: { width: "Full" },
+          body: [
+            { type: "TextBlock", text: `${severityIcon(m.severity)} ${m.title}`, weight: "Bolder", size: "Medium", wrap: true },
+            ...m.body.split("\n").filter(Boolean).map((line) => ({ type: "TextBlock", text: line, wrap: true, spacing: "Small" })),
+          ],
+          actions: m.link ? [{ type: "Action.OpenUrl", title: "Buka job", url: m.link }] : [],
+        },
+      },
+    ],
+  }
+}
+
 /** Signature over `<timestamp>.<body>` so a receiver can verify the sender and reject replays. */
 export function signWebhook(key: string, timestamp: string, body: string): string {
   return `sha256=${crypto.createHmac("sha256", key).update(`${timestamp}.${body}`).digest("hex")}`
@@ -177,7 +205,13 @@ export function signWebhook(key: string, timestamp: string, body: string): strin
 async function sendWebhook(config: z.infer<typeof webhookConfig>, secret: z.infer<typeof webhookSecret>, m: OutgoingMessage) {
   const text = renderText(m)
   const payload =
-    config.format === "slack" ? { text } : config.format === "discord" ? { content: text.slice(0, 2_000) } : webhookPayload(m)
+    config.format === "slack"
+      ? { text }
+      : config.format === "teams"
+        ? teamsPayload(m)
+        : config.format === "discord"
+          ? { content: text.slice(0, 2_000) }
+          : webhookPayload(m)
   const body = JSON.stringify(payload)
   const headers: Record<string, string> = { "content-type": "application/json", "user-agent": "relational-migrator" }
   if (secret.signingKey) {

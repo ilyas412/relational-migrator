@@ -406,7 +406,7 @@ interface FormState {
   from: string
   to: string
   url: string
-  format: "json" | "slack" | "discord"
+  format: "json" | "slack" | "teams" | "discord"
   signingKey: string
 }
 
@@ -641,7 +641,8 @@ function ChannelForm({
               <Field label="Format" htmlFor="ch-format">
                 <Select id="ch-format" value={f.format} onChange={(e) => set("format", e.target.value as FormState["format"])}>
                   <option value="json">JSON lengkap</option>
-                  <option value="slack">Slack / Teams / Mattermost</option>
+                  <option value="slack">Slack / Mattermost</option>
+                  <option value="teams">Microsoft Teams (Workflows)</option>
                   <option value="discord">Discord</option>
                 </Select>
               </Field>

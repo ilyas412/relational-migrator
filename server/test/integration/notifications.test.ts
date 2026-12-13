@@ -210,6 +210,29 @@ describe("notifications", () => {
     }
   })
 
+  it("a scheduled job starts by itself when its time comes, and each run computes the next one", async () => {
+    const id = await makeJob("jadwal jalan", "tgt", "snapshot", { scheduleCron: "0 2 * * *", start: false })
+    const first = (await api.get(`/api/jobs/${id}`)).job
+    expect(first).toMatchObject({ status: "draft", runCount: 0 })
+    expect(new Date(first.nextRunAt).getUTCHours()).toBe(19) // 02:00 Asia/Jakarta
+    for (const run of [1, 2]) {
+      // the time has come: nobody presses Start
+      await meta(`UPDATE jobs SET next_run_at = now() - interval '1 second' WHERE id = $1`, [id])
+      const job = await waitFor(async () => {
+        const { job } = await api.get(`/api/jobs/${id}`)
+        if (job.status === "failed") throw new Error(`job gagal: ${job.error}`)
+        return job.status === "completed" && job.runCount === run ? job : null
+      }, 60_000, `run terjadwal ke-${run} selesai`)
+      // the next run is again 02:00 Asia/Jakarta, in the future
+      expect(new Date(job.nextRunAt).getTime()).toBeGreaterThan(Date.now())
+      expect(new Date(job.nextRunAt).getUTCHours()).toBe(19)
+      expect(new Date(job.nextRunAt).getUTCMinutes()).toBe(0)
+      await waitFor(async () => eventsOf("job.completed", id).length >= run, 30_000, `notifikasi selesai run ke-${run}`)
+    }
+    const [{ n }] = await pgAdmin(async (c) => (await c.query("SELECT count(*)::int AS n FROM items")).rows, "notif_tgt")
+    expect(n).toBe(500)
+  })
+
   it("a receiver that is down: the delivery waits and is retried; history shows it; manual retry sends it", async () => {
     failing.add("/down")
     const { channel } = await api.post("/api/notifications/channels", {

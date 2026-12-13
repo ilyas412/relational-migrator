@@ -256,6 +256,25 @@ describe("sending", () => {
     expect(hits[0].headers["x-rm-signature"]).toBeUndefined()
   })
 
+  it("webhook teams: an Adaptive Card message (Teams Workflows refuse plain text)", async () => {
+    hits.length = 0
+    await sendToChannel({ type: "webhook", config: { url: `${base}/t`, format: "teams" }, secret: {} }, msg())
+    const body = JSON.parse(hits[0].body)
+    expect(body.type).toBe("message")
+    expect(body.attachments).toHaveLength(1)
+    const card = body.attachments[0]
+    expect(card.contentType).toBe("application/vnd.microsoft.card.adaptive")
+    expect(card.content).toMatchObject({ type: "AdaptiveCard", version: "1.4" })
+    expect(card.content.body[0]).toMatchObject({ type: "TextBlock", weight: "Bolder", wrap: true })
+    expect(card.content.body[0].text).toContain('🔴 Job "nyata" gagal')
+    expect(card.content.body.length).toBeGreaterThan(1)
+    expect(card.content.actions).toEqual([{ type: "Action.OpenUrl", title: "Buka job", url: "http://192.168.0.62:3000/jobs/abc" }])
+    // no link (no Alamat aplikasi): no button
+    hits.length = 0
+    await sendToChannel({ type: "webhook", config: { url: `${base}/t`, format: "teams" }, secret: {} }, { ...msg(), link: null })
+    expect(JSON.parse(hits[0].body).attachments[0].content.actions).toEqual([])
+  })
+
   it("email over SMTP: subject with icon, text and HTML parts", async () => {
     mails.length = 0
     await sendToChannel(
