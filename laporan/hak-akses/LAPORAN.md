@@ -59,6 +59,8 @@ VM uji, 11 Desember 2026. Cabang `origin/fase2/hak-akses`:
 
 **Catatan lain (bukan kebocoran):**
 - `POST /api/jobs` dengan `dependsOn` lebih dulu memeriksa apakah job itu ada (400 "Job dependensi tidak ditemukan"), baru kemudian cakupannya (404). Secara teori ini memberi tahu apakah sebuah id job ada. Karena id berupa UUID acak, dampaknya praktis nol, tapi urutan pemeriksaan bisa dibalik agar konsisten.
+  - **Status:** diperbaiki di PR #24 (Desember 2026). Untuk pengguna terbatas, id yang tidak ada dan id di luar cakupan sama-sama dijawab 404, baik di POST maupun PATCH.
+  - PR yang sama menambahkan pemeriksaan keberadaan dependensi di PATCH. Job yang dependensinya sudah dihapus kini berhenti dengan pesan jelas, bukan menunggu selamanya.
 - `/api/workers` (tab Worker) menampilkan jumlah job berjalan per worker untuk semua job, tanpa nama atau id. Ini hanya kapasitas, jadi dianggap wajar.
 - Viewer terbatas yang mencoba menjeda job di luar cakupannya mendapat 404 (cakupan diperiksa sebelum peran). Di dalam cakupan, ia mendapat 403. Keduanya menolak.
 - Sesudah kembali ke `main`, `server/dist/auth/access.js` masih tertinggal karena `tsc` tidak menghapus berkas lama. Berkas itu tidak diimpor oleh kode lama.
