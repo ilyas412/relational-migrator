@@ -1,0 +1,132 @@
+{
+  "startedAt": "2026-12-13T07:15:41.271Z",
+  "durationS": 155,
+  "error": null,
+  "summary": {
+    "total": 20,
+    "lolos": 20,
+    "gagal": 0
+  },
+  "checks": [
+    {
+      "group": "kirim uji",
+      "name": "kanal json",
+      "ok": true,
+      "detail": "HTTP 200, pesan uji diterima dengan nama kanal"
+    },
+    {
+      "group": "kirim uji",
+      "name": "kanal slack",
+      "ok": true,
+      "detail": "HTTP 200, pesan uji diterima dengan nama kanal"
+    },
+    {
+      "group": "kirim uji",
+      "name": "kanal teams",
+      "ok": true,
+      "detail": "HTTP 200, pesan uji diterima dengan nama kanal"
+    },
+    {
+      "group": "kirim uji",
+      "name": "kanal discord",
+      "ok": true,
+      "detail": "HTTP 200, pesan uji diterima dengan nama kanal"
+    },
+    {
+      "group": "kirim uji",
+      "name": "kanal email",
+      "ok": true,
+      "detail": "HTTP 200, pesan uji diterima dengan nama kanal"
+    },
+    {
+      "group": "jadwal",
+      "name": "jadwal berikutnya dihitung saat job dibuat",
+      "ok": true,
+      "detail": "status draft, berikutnya 2026-12-13T07:16:00.000Z"
+    },
+    {
+      "group": "jadwal",
+      "name": "run terjadwal ke-1 mulai sendiri dan selesai",
+      "ok": true,
+      "detail": "mulai 2026-12-13T07:16:01.186Z (1.2 dtk setelah pergantian menit), run ke-1, jadwal berikutnya 2026-12-13T07:17:00.000Z"
+    },
+    {
+      "group": "jadwal",
+      "name": "run terjadwal ke-2 mulai sendiri dan selesai",
+      "ok": true,
+      "detail": "mulai 2026-12-13T07:17:01.177Z (1.2 dtk setelah pergantian menit), run ke-2, jadwal berikutnya 2026-12-13T07:18:00.000Z"
+    },
+    {
+      "group": "jadwal",
+      "name": "data tersalin oleh run terjadwal",
+      "ok": true,
+      "detail": "300 dari 300 baris"
+    },
+    {
+      "group": "jadwal",
+      "name": "run terjadwal saat run sebelumnya masih berjalan dilewati dan dikabarkan",
+      "ok": true,
+      "detail": "pesan: Job: uji-jadwal lambat (Snapshot); run tetap 1"
+    },
+    {
+      "group": "jadwal",
+      "name": "jadwal dihapus: tidak ada run lagi",
+      "ok": true,
+      "detail": "run sebelum 2, sesudah satu menit 2"
+    },
+    {
+      "group": "notifikasi",
+      "name": "validasi count yang gagal dikabarkan dengan jumlah baris",
+      "ok": true,
+      "detail": "Job: uji-jadwal tiap menit (Snapshot) | Mode validasi: count. | 1 dari 1 tabel berbeda, 1 tabel jumlah barisnya tidak sama. | Detailnya ada di tab Validasi."
+    },
+    {
+      "group": "notifikasi",
+      "name": "json: job.completed untuk tiap run terjadwal",
+      "ok": true,
+      "detail": "2 pesan"
+    },
+    {
+      "group": "notifikasi",
+      "name": "tautan buka job memakai Alamat aplikasi",
+      "ok": true,
+      "detail": "link: http://192.168.0.62:3000/jobs/d285d86e-8c79-4501-93b8-abf94b9c852f"
+    },
+    {
+      "group": "notifikasi",
+      "name": "slack: bentuk pesan benar, memuat job selesai, validasi gagal, jadwal dilewati",
+      "ok": true,
+      "detail": "4 pesan, bentuk benar"
+    },
+    {
+      "group": "notifikasi",
+      "name": "teams: bentuk pesan benar, memuat job selesai, validasi gagal, jadwal dilewati",
+      "ok": true,
+      "detail": "4 pesan, bentuk benar"
+    },
+    {
+      "group": "notifikasi",
+      "name": "discord: bentuk pesan benar, memuat job selesai, validasi gagal, jadwal dilewati",
+      "ok": true,
+      "detail": "4 pesan, bentuk benar"
+    },
+    {
+      "group": "notifikasi",
+      "name": "email: kejadian nyata sampai lewat SMTP, dengan subjek",
+      "ok": true,
+      "detail": "4 email; subjek contoh: =?UTF-8?Q?=F0=9F=9F=A2_Job_=22uji-jadwal_tiap_meni?="
+    },
+    {
+      "group": "notifikasi",
+      "name": "riwayat: tiap kejadian dikirim ke kelima kanal dan semuanya terkirim",
+      "ok": true,
+      "detail": "4 kejadian (validation.failed, job.completed, schedule.skipped), 20 pengiriman, belum terkirim 0"
+    },
+    {
+      "group": "pembersihan",
+      "name": "kanal, job, pipeline, koneksi, dan database uji terhapus",
+      "ok": true,
+      "detail": "DB 0, job 0, kanal 0"
+    }
+  ]
+}

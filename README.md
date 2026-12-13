@@ -8,7 +8,13 @@ Tools migrasi data antar database — **PostgreSQL, MySQL, dan MongoDB**, ke ara
 - **snapshot + CDC** dengan checkpoint: bisa dijeda, dilanjutkan, dan pulih sendiri setelah crash tanpa kehilangan atau menggandakan data;
 - validasi hasil (jumlah baris, sampel, penuh), error records yang bisa dicoba ulang, log, metrik per tahap, multi-user dengan peran.
 
-Ini **Fase 1 (MVP)**. Oracle, SQL Server, dan konektor lain direncanakan di fase berikutnya (lihat dokumen rancangan).
+Status: **Fase 2 selesai**. Di atas Fase 1 (MVP), Fase 2 menambahkan:
+- notifikasi (Telegram, email, webhook);
+- jadwal cron;
+- cakupan akses per pengguna;
+- perbaikan dari uji matriks 9 arah, uji ketahanan, uji stres, dan uji hak akses di VM.
+
+Laporan uji ada di folder `laporan/` (lihat [Laporan uji](#laporan-uji)). Oracle, SQL Server, dan konektor lain direncanakan di fase berikutnya (lihat dokumen rancangan).
 
 ---
 
@@ -229,10 +235,20 @@ Halaman **Koneksi → Skema → Prasyarat CDC** dan tombol **Cek rencana** di pi
    - *Identitas baris*: primary key, unique index, kunci kustom (+ cek keunikan), hash baris, append-only, atau full refresh.
    - *Processor*: rangkaian langkah sebelum pemetaan — filter, kolom turunan, nilai default, ganti nama, hapus field, masking, cari & ganti, konversi tipe, lookup, flatten, parse JSON. Ekspresi memakai bahasa sederhana yang aman (bantuan tersedia di editor).
    - *Pratinjau*: 10 baris contoh dijalankan melewati setiap tahap tanpa menulis ke target.
+   - Tipe bawaan pipeline baru:
+     - Kolom `BOOLEAN`/`TINYINT(1)` MySQL dipetakan ke boolean. Nilai selain 0 dan 1 masuk error records; pilih `int16` di pemetaan bila kolom itu berisi angka.
+     - Desimal MongoDB tidak punya skala per field, jadi kolom targetnya dibuat tanpa skala tetap. Nilai disalin persis, tetapi `0.10` tampil `0.1` di PostgreSQL. *Cek rencana* menyarankan tipe asli dari sampel (mis. `numeric(18,2)`) yang bisa diisi di pemetaan.
    - **Cek rencana**: masalah yang harus diperbaiki, peringatan, tipe kolom final, perintah DDL, dan prasyarat sumber.
    Setiap simpan membuat **versi** baru; job menyimpan salinan versinya sendiri.
 3. **Job** — pilih pipeline dan mode (*Snapshot sekali*, *Snapshot + CDC*, *CDC saja*), prioritas, job yang harus ditunggu, jadwal cron (untuk snapshot), dan pengaturan performa. Di detail job ada ringkasan & throughput, status per tabel, metrik per tahap, log, error records (coba ulang/abaikan), validasi, pengaturan, riwayat run, dan checkpoint CDC. Aksi: jeda, lanjutkan, selesaikan CDC, ulangi snapshot, pakai versi pipeline terbaru, batalkan, hapus.
 4. **Pengaturan** — ganti password, kelola pengguna (admin), audit log, status worker. Tema terang/gelap (tombol **D**).
+
+**Kuota per koneksi** (form koneksi, *Kuota & batas beban*):
+- **Maks job bersamaan**: job yang melebihinya menunggu di antrean.
+- **Maks pembaca paralel**: batas bacaan paralel per tabel saat snapshot. Pengaturan *pembaca per tabel* di job tidak bisa melewatinya, dan log job menyebut bila batas itu berlaku.
+- **Batas baris/detik**: membatasi laju baca dari sumber (0 = tanpa batas).
+
+**Dependensi antar-job:** job menunggu sampai job yang menjadi dependensinya selesai (atau, untuk job CDC, sampai snapshot-nya selesai). Bila dependensi gagal, dibatalkan, atau sudah dihapus, job berhenti dengan pesan yang jelas, bukan menunggu selamanya. Menghapus job juga menghapusnya dari dependensi job lain yang sudah selesai.
 
 ### Memantau job dan melanjutkan setelah putus
 
@@ -259,7 +275,7 @@ Saat CDC idle, posisi checkpoint tetap maju (keepalive PostgreSQL, resume token 
 
 **Pengaturan → Notifikasi & jadwal** (khusus admin):
 
-- **Kanal**: Telegram (token bot dari @BotFather + chat ID grup/kanal), email lewat SMTP (STARTTLS/TLS/tanpa enkripsi), atau webhook (JSON lengkap, format Slack/Teams/Mattermost, atau Discord). Tombol **Kirim uji** mengirim pesan percobaan sebelum disimpan. Token, password SMTP, dan kunci webhook disimpan terenkripsi dengan `RM_SECRET_KEY` dan tidak pernah dikirim balik ke browser.
+- **Kanal**: Telegram (token bot dari @BotFather + chat ID grup/kanal), email lewat SMTP (STARTTLS/TLS/tanpa enkripsi), atau webhook (JSON lengkap, format Slack/Mattermost, Microsoft Teams, atau Discord). Format Teams mengirim Adaptive Card, yang diterima webhook Teams buatan Workflows (*Post to a channel when a webhook request is received*) maupun konektor lama. Tombol **Kirim uji** mengirim pesan percobaan sebelum disimpan. Token, password SMTP, dan kunci webhook disimpan terenkripsi dengan `RM_SECRET_KEY` dan tidak pernah dikirim balik ke browser.
 - **Kejadian** yang bisa dipilih per kanal: *Job gagal* (setelah percobaan ulang habis), *Koneksi terputus* (sekali per rangkaian gangguan), *Lag CDC tinggi* (plus pesan saat pulih), *Validasi gagal*, *Job selesai*, *Jadwal dilewati*. Kanal bisa untuk semua job atau job tertentu saja.
 - **Lag CDC**: dikabarkan bila lag ≥ *batas* (default 300 detik) dan bertahan ≥ *lama bertahan* (default 5 menit), sekali saat mulai dan sekali saat pulih.
 - **Alamat aplikasi**: dipakai untuk tautan “buka job” di setiap pesan.
@@ -332,6 +348,15 @@ Tes integrasi butuh PostgreSQL di `127.0.0.1:5432` (user `postgres` tanpa passwo
 
 **Mesin lambat.** Semua timeout tes integrasi (per tes, menunggu job/validasi, start server) dikalikan `TEST_SLOW_FACTOR` (default 1), lewat environment atau `server/.env`. Asersi tidak berubah. Contoh: `TEST_SLOW_FACTOR=4 npm test --prefix server`.
 
+### Hasil uji akhir Fase 2 di VM RHEL 9.5 (2 vCPU, 7,8 GB RAM, disk lambat), Desember 2026
+
+- `main` @ `fea9d45`: `npm run typecheck` dan `npm run lint` bersih. `npm test --prefix server` dengan `TEST_SLOW_FACTOR=4` lolos 225/225 (34 file, ±22 menit).
+- Uji ujung ke ujung terhadap aplikasi yang berjalan:
+  - jadwal dan notifikasi: 20/20 lolos;
+  - cakupan akses: 94/94 lolos;
+  - `npm run mongo:smoke` terhadap replica set MongoDB 3 anggota: 12/12;
+  - matriks 9 arah dan ketahanan: lihat [Laporan uji](#laporan-uji).
+
 ### Hasil uji di VM RHEL 9.5 (2 vCPU, 7,8 GB RAM, disk ~2,6 fsync/detik), November 2026
 
 - `npm run typecheck`, `npm run lint`: bersih. `npm test --prefix server` dengan `TEST_SLOW_FACTOR=4`: **65/65 lolos** (7 file, ±30 menit). Dengan faktor 1, tes recovery dan stress kehabisan waktu di VM ini (bukan karena hasilnya salah).
@@ -343,14 +368,32 @@ Tes integrasi butuh PostgreSQL di `127.0.0.1:5432` (user `postgres` tanpa passwo
 
 ---
 
-## Catatan & batasan Fase 1
+## Laporan uji
+
+Semua uji dijalankan di VM uji (RHEL 9.5, 2 vCPU, 7,8 GB RAM, disk lambat) terhadap aplikasi yang berjalan.
+
+| Laporan | Isi |
+| --- | --- |
+| `laporan/fase2/` | Fase 2: notifikasi dan jadwal. Termasuk `hasil-jadwal-notifikasi.json` dari `server/scripts/uji-jadwal-notifikasi.ts`: run cron sungguhan, run yang dilewati, semua format kanal lewat penerima lokal |
+| `laporan/matriks-db/` | 9 arah PostgreSQL/MySQL/MongoDB: snapshot, CDC, jeda/lanjut, validasi (`server/scripts/matrix.ts`) |
+| `laporan/ketahanan/` | 33 skenario gangguan × 9 arah: DDL, target/sumber mati, kill -9, nilai ekstrem (`server/scripts/ketahanan.ts`) |
+| `laporan/stres/` | Beban, batas, dan soak 60 menit (`server/scripts/stress.ts`) |
+| `laporan/hak-akses/` | Cakupan akses per pengguna: 94 pemeriksaan termasuk 32 rute di luar cakupan (`server/scripts/uji-hak-akses.ts`) |
+
+## Catatan & batasan
 
 - **MongoDB** sudah diimplementasikan (snapshot, change streams, embed, array → tabel anak) dan **lolos uji asap 12/12 serta uji end-to-end lewat UI (keempat arah) melawan replica set MongoDB 8.0.13 sungguhan**. Untuk menguji server Anda sendiri: `MONGO_URI='mongodb://user:pass@host1:27017,host2:27017/?replicaSet=rs0' npm run mongo:smoke --prefix server`. Skrip hanya memakai database sementara `rm_smoke_…` yang dihapus di akhir.
 - Di disk yang sangat lambat, PostgreSQL/MySQL uji dijalankan dengan `synchronous_commit=off` dan `innodb_flush_log_at_trx_commit=2`, `sync_binlog=0`; stop/start yang rapi tetap aman, tetapi crash OS bisa kehilangan transaksi terakhir di database itu.
 - Checkpoint CDC disimpan di database metadata. Jika database metadata mati, job yang sedang berjalan berhenti dan baru dilanjutkan (dari checkpoint) setelah database itu hidup lagi; hasil run dicoba disimpan ulang selama ±1 menit, setelah itu job diambil ulang lewat masa sewa (lease).
 - Percobaan ulang otomatis (default 5) dihitung ulang dari nol hanya setelah job berjalan lancar 10 menit; beberapa gangguan berdekatan bisa menghabiskan jatah dan membuat job berstatus *Gagal* (klik **Lanjutkan**).
 - MongoDB → relasional: kolom target dibuat `NULL`-able kecuali kunci, karena skema MongoDB disimpulkan dari sampel dokumen (dokumen berikutnya bisa tidak punya field tersebut).
-- Perubahan struktur tabel sumber (DDL) saat CDC berjalan tidak diikuti otomatis: jeda job, baca ulang skema, ubah pipeline, lalu pakai versi pipeline terbaru di job.
+- Perubahan struktur tabel sumber (DDL) saat CDC dari PostgreSQL/MySQL:
+  - Diikuti otomatis: kolom baru dan kolom yang diganti nama, `TRUNCATE`, serta tipe yang diperlebar (mis. `int` → `bigint`). Kolom target ditambah atau diperbesar, dan pemetaan job diperbarui.
+  - Tidak diterapkan ke target: penyempitan tipe (dicatat di log job) dan kolom yang dihapus.
+  - Bila tabel target di-drop di luar aplikasi, job berhenti dan menyarankan *Ulangi snapshot*.
+  - Lihat `laporan/ketahanan/`.
 - **Regex** di ekspresi dan processor memakai mesin RE2 (waktu linear, aman dari pola yang membuat server macet). Konsekuensinya *backreference* (`\1`) dan *lookaround* (`(?<=…)`) tidak didukung. Jika modul `re2` gagal terpasang di komputer Anda, aplikasi tetap jalan dengan regex biasa yang dibatasi (pola berbahaya ditolak, teks maks 2.000 karakter).
 - MySQL tidak bisa menyimpan `NaN`/`Infinity`; baris seperti itu masuk ke *error records* dengan pesan yang jelas, bukan hilang diam-diam.
+- Penerapan CDC ke MongoDB dibatasi oleh write concern cluster target. Dengan `majority` di cluster bersama yang diuji, lajunya 1,2–3,7 ribu operasi/detik. `w=1` di URI koneksi target (bila pemilik data menerimanya) jauh lebih cepat; lihat `laporan/stres/` (B10, N1).
+- Tanggal di MongoDB presisinya milidetik, jadi timestamp mikrodetik dari PostgreSQL/MySQL dibulatkan ke milidetik.
 - Jumlah baris di layar memakai perkiraan statistik database, jadi persentase progres bisa sedikit meleset; validasi memakai hitungan sebenarnya.

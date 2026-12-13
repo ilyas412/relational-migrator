@@ -134,9 +134,12 @@ npx vitest run test/integration/mysql-readers.test.ts   # pada main: gagal "pool
 - Jumlah pembaca dibatasi agar pembaca + koneksi kontrol muat di pool.
 - Tes baru `test/integration/mysql-readers.test.ts` (2 tabel × 4 pembaca paralel, `consistent`): gagal pada `main`, lolos dengan perbaikan. Hasil regresi di bagian "Cabang perbaikan".
 
-**Saran lanjutan** (belum dikerjakan):
+**Saran lanjutan** (keduanya sudah ditindaklanjuti, Desember 2026):
 - Beri `getConnection` batas waktu, atau buat ia memperhatikan sinyal abort, agar job yang menunggu koneksi bisa dijeda/dibatalkan dan gagal dengan pesan jelas, bukan macet tanpa kabar.
+  - **Status:** tes `mysql-pause-wait.test.ts` (PR #22) membuktikan Jeda dan Batalkan selesai dalam hitungan detik walau satu tabel masih menunggu koneksi.
+  - Tes itu juga mengungkap kebuntuan lain: tabel yang pembacanya terbuka butuh koneksi tambahan untuk menghitung baris, sementara tabel berikutnya memegang koneksi terakhir. Diperbaiki di PR #23: pembaca snapshot MySQL memakai pool sendiri.
 - Batasi `readersPerTable` dengan `maxParallelReaders` seperti yang dijanjikan README.
+  - **Status:** diperbaiki di PR #22. Snapshot memakai min(pembaca per tabel job, maks pembaca paralel koneksi sumber).
 
 ### T1. MySQL `BOOLEAN` (`tinyint(1)`) dibaca sebagai bilangan, bukan boolean
 
@@ -148,13 +151,24 @@ Validator menganggap sama karena nilainya memang 0/1. Arah sebaliknya benar: boo
 
 Saran: petakan `tinyint(1)` ke `boolean` secara default (atau beri opsi di koneksi), dan tampilkan peringatan di *Cek rencana*. Tidak saya perbaiki karena mengubah tipe hasil untuk pipeline yang sudah ada, jadi butuh keputusan desain.
 
+**Status (Desember 2026):** diperbaiki untuk pipeline baru (PR "TINYINT(1) MySQL menjadi boolean").
+- Draft memberi kolom `tinyint(1)` tipe boolean, dan nilai selain 0/1 masuk error records.
+- *Cek rencana* menjelaskannya.
+- Pipeline lama tidak berubah, karena tabel targetnya sudah ada sebagai smallint.
+- Tes integrasi `mysql-boolean.test.ts`: MySQL → PostgreSQL (snapshot, CDC, validasi full) dan MySQL → MySQL.
+
 ### T2. Decimal dari MongoDB kehilangan atau berubah skala di target relasional (validator: sama)
 
 MongoDB tidak punya presisi/skala per field, jadi target dibuat tanpa skala yang tetap:
 - **MongoDB → PostgreSQL**: kolom `numeric` tanpa presisi. Decimal128 `-4208.10` tersimpan `-4208.1`, dan `0.10` menjadi `0.1`. Terjadi di 2.002 baris (semua nilai dengan nol di belakang).
 - **MongoDB → MySQL**: `DECIMAL(65,30)`. `-4920.81` tersimpan `-4920.810000000000000000000000000000` (20.000 baris), dan bagian bulat hanya muat 35 digit, padahal Decimal128 bisa jauh lebih besar. *Cek rencana* memang memperingatkan pembulatan di belakang koma, tetapi tidak menyebut batas 35 digit di depan koma.
 
-Nilainya sama dan validator lolos, tetapi teks/skala yang dilihat pengguna berbeda (persis kasus "0.10 vs 0.1" di tugas). Saran: simpulkan presisi/skala dari sampel dokumen (mis. `numeric(12,2)` bila semua sampel 2 desimal), atau biarkan pengguna mengisinya di pemetaan dengan bawaan yang lebih masuk akal. Validator juga sebaiknya bisa melaporkan perbedaan skala sebagai peringatan.
+Nilainya sama dan validator lolos, tetapi teks/skala yang dilihat pengguna berbeda (persis kasus "0.10 vs 0.1" di tugas).
+
+**Status (Desember 2026):** skala tidak ditetapkan otomatis dari sampel, karena dokumen berikutnya dengan lebih banyak digit akan dibulatkan diam-diam.
+- Inferensi skema kini mencatat digit terbanyak di depan dan di belakang koma di sampel.
+- *Cek rencana* menjelaskan perilakunya dan menyarankan tipe asli (mis. `numeric(18,2)` / `DECIMAL(18,2)`) yang bisa diisi di pemetaan.
+- Peringatan `DECIMAL(65,30)` kini menyebut batas 35 digit di depan koma. Saran: simpulkan presisi/skala dari sampel dokumen (mis. `numeric(12,2)` bila semua sampel 2 desimal), atau biarkan pengguna mengisinya di pemetaan dengan bawaan yang lebih masuk akal. Validator juga sebaiknya bisa melaporkan perbedaan skala sebagai peringatan.
 
 ### T3. Perubahan tipe yang wajar (bukan bug, dicatat)
 
@@ -172,6 +186,7 @@ Nilainya sama dan validator lolos, tetapi teks/skala yang dilihat pengguna berbe
 - Transaksi 2.000 perubahan diterapkan utuh dalam ±4 dtk di semua arah.
 - Lag puncak terbesar 4,0 dtk (sumber MySQL). Lag selalu kembali ke 0 dalam ≤ 7 dtk setelah perubahan terakhir.
 - Grafik lag per menit menggabungkan menit akhir snapshot dengan awal CDC, jadi puncaknya (5,7 dan 9,7 dtk pada sumber MongoDB) lebih besar daripada lag CDC sebenarnya (≤ 0,7 dtk). Bisa membingungkan saat dibaca.
+  - **Status (Desember 2026):** angkanya benar, bukan salah gabung. Perubahan selama snapshot baru diterapkan setelah snapshot selesai, jadi data itu memang menunggu selama itu. Sejak PR #27, keterangan grafik "Riwayat lag" pada job Snapshot + CDC menjelaskan asal puncak itu.
 
 ### Catatan metode
 

@@ -73,6 +73,37 @@ Saran perbaikan (cabang terpisah): saat membuka stream, bila slot masih aktif tu
 
 Untuk validasi `count` dengan 1.000 vs 993 baris, pesannya: "1 dari 1 tabel berbeda, 0 baris tidak cocok." Mode `count` memang tidak membandingkan baris, tetapi kalimat itu bisa menyesatkan; lebih jelas bila menyebut jumlah sumber vs target.
 
+## Status temuan (Desember 2026)
+
+Ketiga temuan di atas diperbaiki di PR #5 (`85d87d8`), dan pengujian ulang lolos:
+1. Lanjut setelah jeda tidak lagi gagal karena replication slot masih aktif.
+2. Pesan uji memakai nama kanal.
+3. Pesan `validation.failed` mode `count` tidak lagi menyebut "0 baris tidak cocok". Pesannya kini menyebut jumlah tabel yang jumlah barisnya tidak sama.
+
+## Uji ujung ke ujung jadwal dan notifikasi (Desember 2026)
+
+Uji di atas memeriksa pratinjau jadwal dan pesan, tetapi tidak membuktikan bahwa job terjadwal benar-benar mulai sendiri. Karena itu ditambahkan:
+- **Tes integrasi** di `notifications.test.ts`: job terjadwal mulai sendiri dua kali berturut-turut, menghitung jadwal berikutnya, dan mengirim `job.completed`. Tes ini masuk `npm test`.
+- **Format webhook Microsoft Teams** (Adaptive Card). Webhook Teams buatan Workflows menolak pesan `{text}` dari format Slack yang dulu juga berlabel Teams.
+- **`server/scripts/uji-jadwal-notifikasi.ts`**: uji terhadap aplikasi yang berjalan (systemd, `main` @ `4890b3c`), dengan penerima webhook lokal (127.0.0.1:4998) dan server SMTP lokal (127.0.0.1:2526). Hasil lengkap ada di `hasil-jadwal-notifikasi.json`.
+
+**Hasil: 20/20 lolos** dalam 155 detik.
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| Kirim uji ke kanal json, slack, teams, discord, email | Lolos: HTTP 200, pesan memuat nama kanal |
+| Jadwal berikutnya dihitung saat job dibuat (cron `* * * * *`, zona Asia/Jakarta) | Lolos |
+| Run terjadwal ke-1 dan ke-2 mulai sendiri dan selesai | Lolos: masing-masing mulai 1,2 dtk setelah pergantian menit; jadwal berikutnya maju satu menit |
+| Data tersalin oleh run terjadwal | Lolos: 300 dari 300 baris |
+| Run yang tiba saat run sebelumnya masih berjalan dilewati dan dikabarkan | Lolos: run tetap 1, pesan `schedule.skipped` |
+| Jadwal dihapus: tidak ada run lagi | Lolos: run tetap 2 sesudah satu menit |
+| Validasi `count` yang gagal dikabarkan | Lolos: "1 dari 1 tabel berbeda, 1 tabel jumlah barisnya tidak sama" |
+| Tautan "Buka job" memakai Alamat aplikasi | Lolos |
+| Bentuk pesan slack, teams, discord untuk job selesai, validasi gagal, dan jadwal dilewati | Lolos: 4 pesan per kanal |
+| Email kejadian nyata lewat SMTP | Lolos: 4 email, subjek UTF-8 |
+| Riwayat pengiriman | Lolos: 4 kejadian × 5 kanal = 20 pengiriman, semua terkirim |
+| Pembersihan | Lolos: database uji, job, pipeline, koneksi, dan kanal terhapus |
+
 ## Catatan proses
 
 - Saat mematikan penerima di langkah 3.6, `pkill -f "<pola>"` ikut mengenai shell yang menjalankannya (exit 144, sesuai peringatan di README bagian deploy). Penerima tetap mati; perintah berikutnya dijalankan ulang dan penerima dimatikan lewat PID di langkah 3.8.
