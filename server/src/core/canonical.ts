@@ -57,6 +57,13 @@ export interface ColumnDef {
   presence?: number
   /** MongoDB inference: BSON types seen when more than one. */
   mixedTypes?: string[]
+  /**
+   * MongoDB inference, Decimal128 fields: the most digits seen before and after the decimal point in the sample
+   * (trailing zeros count: "0.10" has 2). Only a hint for the plan: MongoDB has no scale per field, so it is never
+   * used to round values.
+   */
+  sampleIntegerDigits?: number
+  sampleScale?: number
 }
 
 export interface UniqueKey {

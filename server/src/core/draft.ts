@@ -22,6 +22,9 @@ function flattenColumns(cols: ColumnDef[], prefix: string, depth: number, out: C
   }
 }
 
+/** MySQL reports BOOLEAN columns as tinyint(1). */
+export const isMysqlBoolean = (sourceType: string | undefined) => /^tinyint\(1\)(?!\s*unsigned)/i.test(sourceType ?? "")
+
 /** Default mapping for one table, depending on source and target database types. */
 export function draftMapping(t: TableSchema, sourceType: DbType, targetType: DbType, targetNamespace?: string): TableMapping {
   const identity = suggestIdentity(t, sourceType)
@@ -31,7 +34,14 @@ export function draftMapping(t: TableSchema, sourceType: DbType, targetType: DbT
     columns = []
     flattenColumns(t.columns, "", 0, columns)
   } else {
-    columns = t.columns.map((c) => ({ source: c.name, target: c.name, include: true }))
+    columns = t.columns.map((c) => ({
+      source: c.name,
+      target: c.name,
+      include: true,
+      // MySQL BOOLEAN is TINYINT(1): read as a number it would become smallint / Int32 0-1 in the target. New
+      // pipelines map it to boolean (the usual convention); values other than 0 and 1 go to the error records.
+      ...(sourceType === "mysql" && isMysqlBoolean(c.sourceType) ? { type: "boolean" as const } : {}),
+    }))
   }
   return {
     source: t.key,

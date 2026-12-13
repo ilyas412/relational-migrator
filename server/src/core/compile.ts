@@ -2,6 +2,7 @@ import type { CanonicalType, ColumnDef, TableSchema } from "./canonical.js"
 import type { ArrayTableConfig, ColumnMapping, EmbedConfig, IdentityStrategy, PipelineDefinition, TableMapping } from "./definition.js"
 import { compileProcessors, type CompiledProcessor } from "./processors.js"
 import { splitPath } from "./paths.js"
+import { isMysqlBoolean } from "./draft.js"
 import type { DbType, TargetColumn, TargetTablePlan } from "../connectors/types.js"
 
 export interface PlanIssue {
@@ -114,6 +115,25 @@ function findElementColumn(arrayCol: ColumnDef | undefined, path: string): Colum
 
 const RELATIONAL_NAME_LIMIT: Record<string, number> = { postgresql: 63, mysql: 64 }
 
+/**
+ * MongoDB has no precision/scale per field, so a Decimal128 field becomes a decimal column without a fixed scale:
+ * values are copied exactly, but trailing zeros are not kept ("0.10" reads 0.1 in PostgreSQL). The sample tells
+ * which type would show them; the user sets it, because a fixed scale makes the database round longer values.
+ */
+function mongoDecimalAdvice(col: ColumnDef, target: DbType): string {
+  const head =
+    target === "mysql"
+      ? "Desimal MongoDB tidak punya skala per field: di MySQL tampil dengan 30 digit di belakang koma."
+      : "Desimal MongoDB tidak punya skala per field: nilainya disalin persis, tetapi nol di belakang koma tidak dipertahankan (0.10 menjadi 0.1)."
+  if (col.sampleScale === undefined || col.sampleIntegerDigits === undefined) {
+    return `${head} Untuk skala tetap, isi tipe asli di pemetaan (mis. ${target === "mysql" ? "DECIMAL(18,2)" : "numeric(18,2)"}).`
+  }
+  const scale = col.sampleScale
+  const precision = Math.max(18, col.sampleIntegerDigits + scale + 4)
+  const native = target === "mysql" ? `DECIMAL(${Math.min(65, precision)},${Math.min(30, scale)})` : `numeric(${Math.min(1000, precision)},${scale})`
+  return `${head} Di sampel paling banyak ${col.sampleIntegerDigits} digit di depan dan ${scale} digit di belakang koma. Untuk skala tetap, isi tipe asli di pemetaan, mis. ${native}; nilai dengan lebih banyak digit di belakang koma akan dibulatkan oleh database.`
+}
+
 export function compilePipeline(
   def: PipelineDefinition,
   schemas: TableSchema[],
@@ -143,8 +163,14 @@ export function compilePipeline(
       warnings.push({
         table: tableKey,
         column: m.source,
-        message: `Tipe diubah ${srcCol.type} → ${m.type}. Nilai yang tidak bisa dikonversi masuk ke error records.`,
+        message:
+          sourceType === "mysql" && m.type === "boolean" && isMysqlBoolean(srcCol.sourceType)
+            ? "TINYINT(1) MySQL (BOOLEAN) disalin sebagai boolean. Nilai selain 0 dan 1 masuk ke error records; pilih tipe int16 di pemetaan bila kolom ini berisi angka."
+            : `Tipe diubah ${srcCol.type} → ${m.type}. Nilai yang tidak bisa dikonversi masuk ke error records.`,
       })
+    }
+    if (sourceIsMongo && !targetIsMongo && type === "decimal" && srcCol?.type === "decimal" && !m.nativeType) {
+      warnings.push({ table: tableKey, column: m.source, message: mongoDecimalAdvice(srcCol, target.type) })
     }
     if (srcCol?.mixedTypes && !targetIsMongo && !m.type) {
       warnings.push({
