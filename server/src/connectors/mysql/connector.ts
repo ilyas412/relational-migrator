@@ -99,6 +99,13 @@ function keysetCondition(keyCols: string[], last: unknown[], values: unknown[], 
 export class MysqlConnector implements SourceConnector, TargetConnector {
   readonly type = "mysql" as const
   private pool: Pool | null = null
+  /**
+   * Snapshot table readers have a pool of their own. Readers of tables copied in parallel wait for each other's
+   * connections (see readerAcquisition); with one shared pool, a table whose readers were open could not get a
+   * connection for anything else (counting its rows when the statistics say 0) while the next table held the
+   * last free one waiting for more: both waited forever, and the job stayed "running" without copying a row.
+   */
+  private readerPool: Pool | null = null
   /** Server thread ids of the pool's connections, for cancelRunning. */
   private readonly threads = new Set<number>()
   private readonly targetPlans = new Map<string, TargetTablePlan>()
@@ -116,34 +123,43 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return Math.max(4, (this.cfg.maxParallelReaders ?? 4) + 2)
   }
 
-  getPool(): Pool {
-    if (!this.pool) {
-      this.pool = mysql.createPool({
-        ...mysqlOptions(this.cfg),
-        connectionLimit: this.poolLimit,
-        waitForConnections: true,
-      })
-      // Every session works in UTC so TIMESTAMP values are unambiguous.
-      ;(this.pool as unknown as { pool: { on(ev: string, fn: (c: { query(sql: string): void; threadId: number | null; once(ev: string, fn: () => void): void }) => void): void } }).pool.on(
-        "connection",
-        (conn) => {
-          conn.query("SET time_zone = '+00:00'")
-          const id = conn.threadId
-          if (id) {
-            this.threads.add(id)
-            conn.once("end", () => this.threads.delete(id))
-          }
+  private createPool(): Pool {
+    const pool = mysql.createPool({
+      ...mysqlOptions(this.cfg),
+      connectionLimit: this.poolLimit,
+      waitForConnections: true,
+    })
+    // Every session works in UTC so TIMESTAMP values are unambiguous.
+    ;(pool as unknown as { pool: { on(ev: string, fn: (c: { query(sql: string): void; threadId: number | null; once(ev: string, fn: () => void): void }) => void): void } }).pool.on(
+      "connection",
+      (conn) => {
+        conn.query("SET time_zone = '+00:00'")
+        const id = conn.threadId
+        if (id) {
+          this.threads.add(id)
+          conn.once("end", () => this.threads.delete(id))
         }
-      )
-    }
+      }
+    )
+    return pool
+  }
+
+  getPool(): Pool {
+    this.pool ??= this.createPool()
     return this.pool
   }
 
+  private getReaderPool(): Pool {
+    this.readerPool ??= this.createPool()
+    return this.readerPool
+  }
+
   async close(): Promise<void> {
-    const p = this.pool
+    const pools = [this.pool, this.readerPool]
     this.pool = null
+    this.readerPool = null
     this.threads.clear()
-    if (p) await p.end()
+    await Promise.all(pools.map((p) => p?.end()))
   }
 
   async cancelRunning(): Promise<void> {
@@ -502,7 +518,7 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     keyColumns: string[],
     opts: { consistent: boolean; readers: number }
   ): Promise<TableReader> {
-    const pool = this.getPool()
+    const pool = this.getReaderPool()
     const readers: PoolConnection[] = []
     let point: SnapshotPoint | null = null
     let control: PoolConnection | null = null
