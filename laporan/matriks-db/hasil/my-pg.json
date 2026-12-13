@@ -1,0 +1,816 @@
+{
+  "arah": "my-pg",
+  "sumber": "MySQL",
+  "target": "PostgreSQL",
+  "databases": {
+    "source": "mx_my_pg_src",
+    "target": "mx_my_pg_tgt"
+  },
+  "startedAt": "2026-11-30T15:15:50.969Z",
+  "steps": {
+    "snapshot": {
+      "ok": true,
+      "note": "20000 baris, 1.2 dtk, 16779 baris/dtk"
+    },
+    "validasiSnapshot": {
+      "ok": true,
+      "note": "validator passed (0 beda, 20000 dibanding); independen identik; kosmetik decimal 0"
+    },
+    "cdc": {
+      "ok": true,
+      "note": "identik 3.7 dtk setelah perubahan terakhir; lag ≤1 dtk setelah 5.7 dtk; lag puncak 2655 ms (sampel 1 dtk), 3656 ms (per menit)"
+    },
+    "validasiCdc": {
+      "ok": true,
+      "note": "validator passed (0 beda); independen identik; jumlah 5025/5025, 15725/15725"
+    },
+    "jedaLanjut": {
+      "ok": true,
+      "note": "jeda 6 dtk; identik 3.5 dtk setelah lanjut; validator passed; ganda 0"
+    },
+    "bersih": {
+      "ok": true,
+      "note": "CDC selesai, tanpa sisa slot/publication/pembaca; DB, job, pipeline, koneksi uji dihapus"
+    }
+  },
+  "details": {
+    "seed": {
+      "customers": 5000,
+      "orders": 15000,
+      "seconds": 8.656
+    },
+    "prerequisites": [
+      {
+        "key": "version",
+        "ok": true
+      },
+      {
+        "key": "log_bin",
+        "ok": true
+      },
+      {
+        "key": "binlog_format",
+        "ok": true
+      },
+      {
+        "key": "binlog_row_image",
+        "ok": true
+      },
+      {
+        "key": "binlog_compression",
+        "ok": true
+      },
+      {
+        "key": "partial_json",
+        "ok": true
+      },
+      {
+        "key": "binlog_row_metadata",
+        "ok": false
+      },
+      {
+        "key": "replication_grants",
+        "ok": true
+      },
+      {
+        "key": "lock_tables",
+        "ok": true
+      },
+      {
+        "key": "binlog_retention",
+        "ok": true
+      },
+      {
+        "key": "server_id",
+        "ok": true
+      }
+    ],
+    "plan": {
+      "errors": [],
+      "warnings": [],
+      "statements": [
+        "CREATE SCHEMA IF NOT EXISTS \"public\"",
+        "CREATE TABLE IF NOT EXISTS \"public\".\"mx_customers\" (\n  \"id\" integer NOT NULL,\n  \"name\" text NOT NULL,\n  \"email\" varchar(255),\n  \"balance\" numeric(12,2),\n  \"active\" smallint,\n  \"score\" double precision,\n  \"born\" date,\n  \"created_at\" timestamp(6),\n  \"notes\" text,\n  PRIMARY KEY (\"id\")\n)",
+        "CREATE SCHEMA IF NOT EXISTS \"public\"",
+        "CREATE TABLE IF NOT EXISTS \"public\".\"mx_orders\" (\n  \"id\" integer NOT NULL,\n  \"customer_id\" integer,\n  \"total\" numeric(12,2),\n  \"status\" varchar(40),\n  \"placed_at\" timestamp(6),\n  PRIMARY KEY (\"id\")\n)"
+      ],
+      "columns": [
+        {
+          "source": "mx_my_pg_src.mx_customers",
+          "target": "mx_customers",
+          "mode": "table",
+          "strategy": "primaryKey",
+          "estimatedRows": 4842,
+          "columns": [
+            {
+              "name": "id",
+              "type": "int32",
+              "nativeType": "integer",
+              "nullable": false
+            },
+            {
+              "name": "name",
+              "type": "text",
+              "nativeType": "text",
+              "nullable": false
+            },
+            {
+              "name": "email",
+              "type": "string",
+              "nativeType": "varchar(255)",
+              "nullable": true
+            },
+            {
+              "name": "balance",
+              "type": "decimal",
+              "nativeType": "numeric(12,2)",
+              "nullable": true
+            },
+            {
+              "name": "active",
+              "type": "int16",
+              "nativeType": "smallint",
+              "nullable": true
+            },
+            {
+              "name": "score",
+              "type": "float64",
+              "nativeType": "double precision",
+              "nullable": true
+            },
+            {
+              "name": "born",
+              "type": "date",
+              "nativeType": "date",
+              "nullable": true
+            },
+            {
+              "name": "created_at",
+              "type": "timestamp",
+              "nativeType": "timestamp(6)",
+              "nullable": true
+            },
+            {
+              "name": "notes",
+              "type": "text",
+              "nativeType": "text",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "source": "mx_my_pg_src.mx_orders",
+          "target": "mx_orders",
+          "mode": "table",
+          "strategy": "primaryKey",
+          "estimatedRows": 14448,
+          "columns": [
+            {
+              "name": "id",
+              "type": "int32",
+              "nativeType": "integer",
+              "nullable": false
+            },
+            {
+              "name": "customer_id",
+              "type": "int32",
+              "nativeType": "integer",
+              "nullable": true
+            },
+            {
+              "name": "total",
+              "type": "decimal",
+              "nativeType": "numeric(12,2)",
+              "nullable": true
+            },
+            {
+              "name": "status",
+              "type": "string",
+              "nativeType": "varchar(40)",
+              "nullable": true
+            },
+            {
+              "name": "placed_at",
+              "type": "timestamp",
+              "nativeType": "timestamp(6)",
+              "nullable": true
+            }
+          ]
+        }
+      ]
+    },
+    "mapping": [
+      {
+        "source": "mx_my_pg_src.mx_customers",
+        "target": {
+          "name": "mx_customers",
+          "namespace": "public"
+        },
+        "identity": {
+          "strategy": "primaryKey",
+          "columns": [
+            "id"
+          ]
+        },
+        "columns": [
+          "id→id",
+          "name→name",
+          "email→email",
+          "balance→balance",
+          "active→active",
+          "score→score",
+          "born→born",
+          "created_at→created_at",
+          "notes→notes"
+        ]
+      },
+      {
+        "source": "mx_my_pg_src.mx_orders",
+        "target": {
+          "name": "mx_orders",
+          "namespace": "public"
+        },
+        "identity": {
+          "strategy": "primaryKey",
+          "columns": [
+            "id"
+          ]
+        },
+        "columns": [
+          "id→id",
+          "customer_id→customer_id",
+          "total→total",
+          "status→status",
+          "placed_at→placed_at"
+        ]
+      }
+    ],
+    "jobSettings": {
+      "autoValidate": "none"
+    },
+    "snapshot": {
+      "seconds": 1.192,
+      "secondsFromCreate": 1.666,
+      "rowsWritten": 20000,
+      "rowsPerSecond": 16779,
+      "tables": [
+        {
+          "table": "mx_my_pg_src.mx_customers",
+          "rowsWritten": 5000,
+          "rowsError": 0,
+          "phase": "streaming"
+        },
+        {
+          "table": "mx_my_pg_src.mx_orders",
+          "rowsWritten": 15000,
+          "rowsError": 0,
+          "phase": "streaming"
+        }
+      ]
+    },
+    "validasiSnapshot": {
+      "validator": {
+        "status": "passed",
+        "summary": {
+          "failed": 0,
+          "passed": 2,
+          "tables": 2,
+          "errored": 0,
+          "compared": 20000,
+          "mismatched": 0
+        },
+        "error": null,
+        "tables": [
+          {
+            "table": "mx_my_pg_src.mx_customers",
+            "status": "passed",
+            "sourceCount": 5000,
+            "targetCount": 5000,
+            "compared": 5000,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          },
+          {
+            "table": "mx_my_pg_src.mx_orders",
+            "status": "passed",
+            "sourceCount": 15000,
+            "targetCount": 15000,
+            "compared": 15000,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          }
+        ]
+      },
+      "independen": {
+        "ok": true,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5000,
+            "targetCount": 5000,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15000,
+            "targetCount": 15000,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          }
+        ]
+      }
+    },
+    "targetTypesAfterSnapshot": [
+      {
+        "t": "public.mx_customers",
+        "c": "id",
+        "type": "integer(32,0)",
+        "is_nullable": "NO"
+      },
+      {
+        "t": "public.mx_customers",
+        "c": "name",
+        "type": "text",
+        "is_nullable": "NO"
+      },
+      {
+        "t": "public.mx_customers",
+        "c": "email",
+        "type": "character varying",
+        "is_nullable": "YES"
+      },
+      {
+        "t": "public.mx_customers",
+        "c": "balance",
+        "type": "numeric(12,2)",
+        "is_nullable": "YES"
+      },
+      {
+        "t": "public.mx_customers",
+        "c": "active",
+        "type": "smallint(16,0)",
+        "is_nullable": "YES"
+      },
+      {
+        "t": "public.mx_customers",
+        "c": "score",
+        "type": "double precision",
+        "is_nullable": "YES"
+      },
+      {
+        "t": "public.mx_customers",
+        "c": "born",
+        "type": "date",
+        "is_nullable": "YES"
+      },
+      {
+        "t": "public.mx_customers",
+        "c": "created_at",
+        "type": "timestamp without time zone",
+        "is_nullable": "YES"
+      },
+      {
+        "t": "public.mx_customers",
+        "c": "notes",
+        "type": "text",
+        "is_nullable": "YES"
+      },
+      {
+        "t": "public.mx_orders",
+        "c": "id",
+        "type": "integer(32,0)",
+        "is_nullable": "NO"
+      },
+      {
+        "t": "public.mx_orders",
+        "c": "customer_id",
+        "type": "integer(32,0)",
+        "is_nullable": "YES"
+      },
+      {
+        "t": "public.mx_orders",
+        "c": "total",
+        "type": "numeric(12,2)",
+        "is_nullable": "YES"
+      },
+      {
+        "t": "public.mx_orders",
+        "c": "status",
+        "type": "character varying",
+        "is_nullable": "YES"
+      },
+      {
+        "t": "public.mx_orders",
+        "c": "placed_at",
+        "type": "timestamp without time zone",
+        "is_nullable": "YES"
+      }
+    ],
+    "cdc": {
+      "ops": {
+        "insert": 100,
+        "update": 100,
+        "delete": 50,
+        "batch": 2000,
+        "pkChange": "mx_customers id 3000 → 300000"
+      },
+      "mutationSeconds": 2.065,
+      "ok": true,
+      "lastCompare": {
+        "ok": true,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5025,
+            "targetCount": 5025,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          }
+        ]
+      },
+      "secondsToConverge": 3.66,
+      "secondsToLagZero": 5.704,
+      "peakLagMs": 2655,
+      "perMinute": {
+        "peakLagMs": 3656,
+        "cdcEvents": 2251
+      }
+    },
+    "validasiCdc": {
+      "validator": {
+        "status": "passed",
+        "summary": {
+          "failed": 0,
+          "passed": 2,
+          "tables": 2,
+          "errored": 0,
+          "compared": 20750,
+          "mismatched": 0
+        },
+        "error": null,
+        "tables": [
+          {
+            "table": "mx_my_pg_src.mx_customers",
+            "status": "passed",
+            "sourceCount": 5025,
+            "targetCount": 5025,
+            "compared": 5025,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          },
+          {
+            "table": "mx_my_pg_src.mx_orders",
+            "status": "passed",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "compared": 15725,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          }
+        ]
+      },
+      "independen": {
+        "ok": true,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5025,
+            "targetCount": 5025,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          }
+        ]
+      }
+    },
+    "jedaLanjut": {
+      "secondsToPause": 1.037,
+      "pausedSeconds": 6.379,
+      "sourceStateWhilePaused": {
+        "binlogDumpOrSourceConnections": []
+      },
+      "targetChangedWhilePaused": false,
+      "ok": true,
+      "lastCompare": {
+        "ok": true,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5030,
+            "targetCount": 5030,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          }
+        ]
+      },
+      "secondsToConverge": 3.505,
+      "secondsToLagZero": 8.555,
+      "peakLagMs": 11518,
+      "validator": {
+        "status": "passed",
+        "summary": {
+          "failed": 0,
+          "passed": 2,
+          "tables": 2,
+          "errored": 0,
+          "compared": 20755,
+          "mismatched": 0
+        },
+        "error": null,
+        "tables": [
+          {
+            "table": "mx_my_pg_src.mx_customers",
+            "status": "passed",
+            "sourceCount": 5030,
+            "targetCount": 5030,
+            "compared": 5030,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          },
+          {
+            "table": "mx_my_pg_src.mx_orders",
+            "status": "passed",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "compared": 15725,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          }
+        ]
+      },
+      "independen": {
+        "ok": true,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5030,
+            "targetCount": 5030,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          }
+        ]
+      },
+      "duplicates": 0
+    },
+    "final": {
+      "status": "completed",
+      "error": null,
+      "rowsError": 0,
+      "cdcResources": {},
+      "runs": [
+        {
+          "run_number": 2,
+          "worker_id": "rm-api-1",
+          "status": "completed",
+          "started_at": "2026-11-30T15:16:23.451Z",
+          "finished_at": "2026-11-30T15:16:35.528Z",
+          "error": null
+        },
+        {
+          "run_number": 1,
+          "worker_id": "rm-api-1",
+          "status": "paused",
+          "started_at": "2026-11-30T15:16:01.444Z",
+          "finished_at": "2026-11-30T15:16:16.670Z",
+          "error": null
+        }
+      ]
+    },
+    "leftoversAfterStop": {
+      "binlogDumpOrSourceConnections": []
+    },
+    "errorRecords": {
+      "open": 0,
+      "resolved": 0,
+      "ignored": 0,
+      "examples": []
+    },
+    "jobLogs": {
+      "total": 16,
+      "warnOrError": [],
+      "last": [
+        "2026-11-30T15:16:35.524Z info CDC dihentikan dan job diselesaikan",
+        "2026-11-30T15:16:35.523Z info Sumber daya CDC di sumber dihapus",
+        "2026-11-30T15:16:29.518Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-11-30T15:16:23.510Z info CDC dilanjutkan dari checkpoint mysql-bin.000004:807000275",
+        "2026-11-30T15:16:23.508Z info Job dimulai di worker rm-api-1 (run ke-2)",
+        "2026-11-30T15:16:16.659Z info Job dijeda",
+        "2026-11-30T15:16:12.657Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-11-30T15:16:06.654Z info CDC mengalir · lag 654 ms",
+        "2026-11-30T15:16:03.653Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-11-30T15:16:02.640Z info CDC dimulai dari mysql-bin.000004:806603059",
+        "2026-11-30T15:16:02.637Z info Snapshot selesai untuk semua tabel",
+        "2026-11-30T15:16:02.634Z info Snapshot mx_my_pg_src.mx_orders selesai: 15.000 baris ditulis dalam 444 ms",
+        "2026-11-30T15:16:02.183Z info Snapshot mx_my_pg_src.mx_customers selesai: 5.000 baris ditulis dalam 485 ms",
+        "2026-11-30T15:16:01.644Z info Snapshot 2 tabel (paralel 2)",
+        "2026-11-30T15:16:01.643Z info CDC disiapkan",
+        "2026-11-30T15:16:01.637Z info Job dimulai di worker rm-api-1 (run ke-1)"
+      ]
+    },
+    "journal": {
+      "totalLines": 0,
+      "warnOrError": [],
+      "warnOrErrorCount": 0
+    },
+    "throughput": [
+      {
+        "minute": "2026-11-30T15:16:00.000Z",
+        "written": 22276,
+        "errors": 0,
+        "cdcEvents": 2276,
+        "lagMs": 11518,
+        "backlogBytes": 10585
+      }
+    ],
+    "lagSamples": [
+      [
+        "15:16:01",
+        null,
+        "connecting",
+        "running"
+      ],
+      [
+        "15:16:06",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "15:16:12",
+        2655,
+        "streaming",
+        "running"
+      ],
+      [
+        "15:16:12",
+        2655,
+        "streaming",
+        "running"
+      ],
+      [
+        "15:16:16",
+        0,
+        "idle",
+        "paused"
+      ],
+      [
+        "15:16:21",
+        0,
+        "idle",
+        "paused"
+      ],
+      [
+        "15:16:26",
+        7516,
+        "streaming",
+        "running"
+      ],
+      [
+        "15:16:27",
+        7516,
+        "streaming",
+        "running"
+      ],
+      [
+        "15:16:28",
+        9517,
+        "streaming",
+        "running"
+      ],
+      [
+        "15:16:29",
+        9517,
+        "streaming",
+        "running"
+      ],
+      [
+        "15:16:30",
+        11518,
+        "streaming",
+        "running"
+      ],
+      [
+        "15:16:31",
+        11518,
+        "streaming",
+        "running"
+      ],
+      [
+        "15:16:32",
+        0,
+        "idle",
+        "running"
+      ]
+    ]
+  },
+  "errors": [],
+  "finishedAt": "2026-11-30T15:16:40.866Z"
+}
