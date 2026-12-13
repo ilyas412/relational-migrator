@@ -273,7 +273,11 @@ export function JobOverview({
               {shownMetric === "rows"
                 ? `Baris yang ditulis ke target ${bucket.label}.`
                 : shownMetric === "lag"
-                  ? `Lag CDC tertinggi ${bucket.label}; celah berarti CDC tidak berjalan.`
+                  ? `Lag CDC tertinggi ${bucket.label}; celah berarti CDC tidak berjalan.${
+                      job.mode === "snapshot_cdc"
+                        ? " Puncak di awal CDC berasal dari perubahan selama snapshot, yang baru diterapkan setelah snapshot selesai."
+                        : ""
+                    }`
                   : `Log sumber yang belum diterapkan (tertinggi ${bucket.label}).`}
             </CardDescription>
           </div>
