@@ -19,12 +19,13 @@ const optionsSchema = z
     directConnection: z.boolean().optional(),
     uri: z.string().trim().optional(),
     sampleSize: z.number().int().min(10).max(50000).optional(),
+    cdbService: z.string().trim().max(128).optional(),
   })
   .default({})
 
 const baseSchema = z.object({
   name: z.string().trim().min(1, "Nama koneksi wajib diisi").max(100),
-  type: z.enum(["postgresql", "mysql", "mongodb"]),
+  type: z.enum(["postgresql", "mysql", "mongodb", "oracle"]),
   host: z.string().trim().min(1, "Host wajib diisi").max(255),
   port: z.number().int().min(1).max(65535).optional(),
   database: z.string().trim().min(1, "Nama database wajib diisi").max(128),
@@ -45,6 +46,9 @@ function friendlyDbError(err: unknown): string {
     return `Username atau password salah. Detail: ${msg}`
   }
   if (e?.code === "3D000" || e?.code === "ER_BAD_DB_ERROR") return `Database tidak ada. Detail: ${msg}`
+  if (/ORA-01017/.test(msg)) return `Username atau password salah. Detail: ${msg}`
+  if (/ORA-12514|NJS-518/.test(msg)) return `Service name tidak dikenal oleh listener Oracle. Isi nama service PDB (mis. FREEPDB1, ORCLPDB1) di kolom Service name. Detail: ${msg}`
+  if (/ORA-28000/.test(msg)) return `Akun Oracle terkunci. Detail: ${msg}`
   return msg
 }
 

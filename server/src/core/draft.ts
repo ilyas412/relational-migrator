@@ -25,6 +25,18 @@ function flattenColumns(cols: ColumnDef[], prefix: string, depth: number, out: C
 /** MySQL reports BOOLEAN columns as tinyint(1). */
 export const isMysqlBoolean = (sourceType: string | undefined) => /^tinyint\(1\)(?!\s*unsigned)/i.test(sourceType ?? "")
 
+/**
+ * Target name in the convention of the target database: Oracle stores unquoted names in upper case (a lower-case
+ * name would have to be quoted in every query there), the other databases usually use lower case. Names from an
+ * Oracle source are written in lower case elsewhere; between databases of the same kind names are kept.
+ */
+export function targetName(name: string, sourceType: DbType, targetType: DbType): string {
+  if (sourceType === targetType) return name
+  if (targetType === "oracle") return /^[a-z_][a-z0-9_$#]*$/.test(name) ? name.toUpperCase() : name
+  if (sourceType === "oracle") return /^[A-Z_][A-Z0-9_$#]*$/.test(name) ? name.toLowerCase() : name
+  return name
+}
+
 /** Default mapping for one table, depending on source and target database types. */
 export function draftMapping(t: TableSchema, sourceType: DbType, targetType: DbType, targetNamespace?: string): TableMapping {
   const identity = suggestIdentity(t, sourceType)
@@ -33,10 +45,11 @@ export function draftMapping(t: TableSchema, sourceType: DbType, targetType: DbT
   if (sourceType === "mongodb" && !toMongo) {
     columns = []
     flattenColumns(t.columns, "", 0, columns)
+    if (targetType === "oracle") columns = columns.map((c) => ({ ...c, target: targetName(c.target, sourceType, targetType) }))
   } else {
     columns = t.columns.map((c) => ({
       source: c.name,
-      target: c.name,
+      target: targetName(c.name, sourceType, targetType),
       include: true,
       // MySQL BOOLEAN is TINYINT(1): read as a number it would become smallint / Int32 0-1 in the target. New
       // pipelines map it to boolean (the usual convention); values other than 0 and 1 go to the error records.
@@ -46,7 +59,7 @@ export function draftMapping(t: TableSchema, sourceType: DbType, targetType: DbT
   return {
     source: t.key,
     enabled: true,
-    target: { name: t.name, namespace: targetNamespace },
+    target: { name: targetName(t.name, sourceType, targetType), namespace: targetNamespace },
     mode: toMongo ? "collection" : "table",
     identity,
     columns,

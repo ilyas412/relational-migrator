@@ -1,6 +1,6 @@
 import type { CanonicalType, Row, TableSchema } from "../core/canonical.js"
 
-export type DbType = "postgresql" | "mysql" | "mongodb"
+export type DbType = "postgresql" | "mysql" | "mongodb" | "oracle"
 
 export interface ConnectionOptions {
   /** TLS: disable | require (no CA check) | verify (CA check). */
@@ -15,6 +15,11 @@ export interface ConnectionOptions {
   uri?: string
   /** MongoDB: number of documents sampled to infer the schema. */
   sampleSize?: number
+  /**
+   * Oracle multitenant (CDB): service name of CDB$ROOT, where LogMiner runs for CDC (the connection itself opens the
+   * PDB service in `database`). Empty for a non-CDB database.
+   */
+  cdbService?: string
 }
 
 export interface ConnectionConfig {
