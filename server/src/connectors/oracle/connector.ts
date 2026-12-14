@@ -1022,10 +1022,15 @@ export class OracleConnector implements SourceConnector, TargetConnector {
   }
 
   /** bindDefs for executeMany: explicit types so NULL-only columns and long texts bind correctly. */
-  private bindDefs(plan: TargetTablePlan, cols: string[], rows: unknown[][]): oracledb.BindDefinition[] {
+  private bindDefs(plan: TargetTablePlan, cols: string[], rows: unknown[][], smallLobs = false): oracledb.BindDefinition[] {
     return cols.map((name, j) => {
       const col = this.column(plan, name)
       const lob = oracleLobKind(col?.nativeType)
+      if (lob && smallLobs) {
+        // fits VARCHAR2/RAW in SQL: Oracle converts to the LOB itself, without one temporary LOB (round trip) per value
+        const max = rows.reduce<number>((m, r) => Math.max(m, r[j] === null || r[j] === undefined ? 0 : Buffer.isBuffer(r[j]) ? (r[j] as Buffer).length : Buffer.byteLength(String(r[j]))), 1)
+        return lob === "clob" ? { type: oracledb.STRING, maxSize: max } : { type: oracledb.BUFFER, maxSize: max }
+      }
       if (lob === "clob") return { type: oracledb.DB_TYPE_CLOB }
       if (lob === "blob") return { type: oracledb.DB_TYPE_BLOB }
       const t = col?.type
@@ -1040,6 +1045,18 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     })
   }
 
+  /** executeMany, binding small LOB values as text/bytes and only rows with large LOB values as real LOBs (slow). */
+  private async runMany(conn: Conn, sql: string, plan: TargetTablePlan, cols: string[], binds: unknown[][]) {
+    const lobs = cols.map((c, j) => [j, oracleLobKind(this.column(plan, c)?.nativeType)] as const).filter(([, k]) => k)
+    if (!lobs.length) return executeManyChunked(conn, sql, binds, this.bindDefs(plan, cols, binds))
+    const fits = (r: unknown[]) =>
+      lobs.every(([j, k]) => r[j] === null || r[j] === undefined || (k === "clob" ? Buffer.byteLength(String(r[j])) <= 4000 : Buffer.isBuffer(r[j]) && (r[j] as Buffer).length <= 2000))
+    const small = binds.filter(fits)
+    const large = binds.filter((r) => !fits(r))
+    if (small.length) await executeManyChunked(conn, sql, small, this.bindDefs(plan, cols, small, true))
+    if (large.length) await executeManyChunked(conn, sql, large, this.bindDefs(plan, cols, large))
+  }
+
   private async execInsert(conn: Conn, tableId: string, rows: Row[]) {
     if (!rows.length) return
     const plan = this.planFor(tableId)
@@ -1048,7 +1065,7 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     const binds = rows.map((r) => cols.map((c) => toOracleBind(r[c], this.column(plan, c)?.type)))
     const values = cols.map((c, j) => oracleBindExpr(`:${j + 1}`, this.column(plan, c)?.type, this.column(plan, c)?.nativeType))
     const sql = `INSERT INTO ${qualifiedOra(schema, plan.name)} (${cols.map(quoteOra).join(", ")}) VALUES (${values.join(", ")})`
-    await executeManyChunked(conn, sql, binds, this.bindDefs(plan, cols, binds))
+    await this.runMany(conn, sql, plan, cols, binds)
   }
 
   private async execUpsert(conn: Conn, tableId: string, rows: Row[], keyColumns: string[]) {
@@ -1068,7 +1085,7 @@ export class OracleConnector implements SourceConnector, TargetConnector {
       `MERGE INTO ${qualifiedOra(schema, plan.name)} d USING (SELECT ${src} FROM dual) s ON (${keyColumns.map((k) => `d.${quoteOra(k)} = s.${quoteOra(k)}`).join(" AND ")})` +
       (updateCols.length ? ` WHEN MATCHED THEN UPDATE SET ${updateCols.map((c) => `d.${quoteOra(c)} = s.${quoteOra(c)}`).join(", ")}` : "") +
       ` WHEN NOT MATCHED THEN INSERT (${cols.map(quoteOra).join(", ")}) VALUES (${cols.map((c) => `s.${quoteOra(c)}`).join(", ")})`
-    await executeManyChunked(conn, sql, binds, this.bindDefs(plan, cols, binds))
+    await this.runMany(conn, sql, plan, cols, binds)
   }
 
   private async execDelete(conn: Conn, tableId: string, keys: Row[]) {
