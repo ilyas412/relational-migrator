@@ -1,0 +1,136 @@
+# Konektor Oracle: snapshot + CDC LogMiner, dua arah dengan PostgreSQL, MySQL, MongoDB
+
+Tanggal: 2026-12-14 · cabang `fase2/oracle` (**dalam review, belum di-merge ke `main`**) · VM uji RHEL 9 (2 CPU, 7,8 GB RAM, disk dengan fsync lambat)
+
+## Ringkasan
+
+| | Hasil |
+|---|---|
+| Matriks 7 arah × 6 langkah | **6 arah lolos penuh**; mg-ora: data identik di semua langkah, langkah *snapshot* ditandai ✗ karena penghitung baris ditulis +500 (lihat temuan 12) |
+| Ketahanan ora-pg (13 skenario) | **13 LOLOS** |
+| Ketahanan pg-ora (13 skenario) | **12 LOLOS, 1 TERTANGANI** (slot PostgreSQL dihapus saat jeda: job berhenti dengan pesan jelas, perilaku yang sama seperti arah pg-* lain) |
+| Tes unit | baru: parser SQL_REDO, dekoder format internal Oracle (NUMBER, DATE, TIMESTAMP, BINARY_FLOAT/DOUBLE, NVARCHAR), galat sementara Oracle, nama kolom hasil evolusi skema |
+| Tes integrasi (`test/integration/oracle.test.ts`) | PG → Oracle dan Oracle → PG lewat API: snapshot, validasi penuh, CDC, jeda/lanjut, lag kembali ≤ 2 dtk saat sumber sepi, selesai, sesi LogMiner bersih (dilewati bila `ORACLE_TEST_URL` tidak ada) |
+| Tes lama | typecheck, lint, `npm test` — lihat bagian *Tes* |
+
+## Lingkungan uji
+
+- **Oracle Database 23ai Free 23.26.4** (image `docker.io/gvenzl/oracle-free:23-slim-faststart`), podman rootless 5.8.2, dijalankan sebagai unit systemd user (quadlet `oracle-rm.service`), hanya di `127.0.0.1:1521`.
+- CDB `FREE`, PDB `FREEPDB1`. SGA 1,2 GB + PGA 300 MB (batas ≤ 2 GB), container `--memory=3g`; pemakaian nyata saat uji ±1,9 GB.
+- ARCHIVELOG aktif, arsip di volume (`/opt/oracle/oradata/FREE/arch`), redo 3 × 200 MB, supplemental logging minimal di database.
+- User CDC umum `C##RM_CDC` (LogMiner, `SELECT ANY TABLE`, `FLASHBACK ANY TABLE`, `SELECT_CATALOG_ROLE`, tabel `RM_FLUSH`); schema uji hanya `RM_*`.
+- Password dibuat acak, disimpan di `~/oracle-rm.env` (chmod 600), tidak dicetak dan tidak di-commit.
+- Driver `oracledb` 6.10 mode *thin* (tanpa Oracle Instant Client).
+- Volume data ±4,1 GB, image ±5,1 GB.
+- Semua langkah dapat diulang dengan `server/scripts/oracle-uji.sh` (`pasang`, `konfigurasi`, `mulai`, `henti`, `status`, `sql root|pdb`, `bersihkan-arsip`, `url`, `hapus`).
+- Aplikasi yang diuji: build cabang `fase2/oracle` dipasang di `rm-api` (migrasi `007_oracle.sql`: tipe koneksi `oracle`).
+
+## Cara kerja singkat
+
+- **Snapshot (sumber)**: `SELECT … AS OF SCN :s` per tabel. Bila PK berupa bilangan bulat, tabel dipecah per rentang kunci; pembaca memakai keyset (`ORDER BY pk FETCH FIRST n`), jadi job yang terputus melanjutkan dari kunci terakhir. SCN snapshot diambil sesudah DDL terakhir tabel berumur ≥ 6 dtk (temuan 7).
+- **CDC (sumber)**: LogMiner `DBMS_LOGMNR` di `CDB$ROOT` dengan katalog online. Tiap poll (1 dtk saat sepi) menambang satu jendela SCN; `COMMITTED_DATA_ONLY` tidak dipakai karena transaksi yang melewati dua jendela akan hilang.
+  - Transaksi dirakit sendiri per XID dan diteruskan saat COMMIT, berurutan menurut SCN commit.
+  - Isi baris dibaca ulang dari tabel `AS OF SCN` commit lewat ROWID (lebih tahan untuk LOB dan redo posisional).
+  - Posisi = `{scn, commitScn, xids, minedScn}`: resume tanpa hilang dan tanpa ganda (transaksi yang sudah diterapkan dilewati menurut XID).
+  - Bila redo yang dibutuhkan sudah dihapus, job memulihkan diri dengan snapshot ulang (skenario `log_hilang_saat_jeda`).
+- **Target**: `MERGE` per batch (upsert), `DELETE … WHERE pk IN (…)` (dipecah per 1.000), DDL `CREATE TABLE` / `ALTER TABLE ADD` / `MODIFY` saat skema sumber berubah. LOB kecil di-bind sebagai string/buffer, LOB besar sebagai LOB.
+
+Persiapan DBA, pemetaan tipe, dan batasan lengkap ada di `README.md` bagian **Oracle**.
+
+## Matriks 7 arah
+
+Data dan langkah sama untuk semua arah (`server/scripts/matrix.ts`):
+- **Data uji**: 5.000 pelanggan + 15.000 pesanan, termasuk baris tepi (batas int32, NULL, string kosong, emoji/aksara Jawa/Arab, kutip dan baris baru, teks ±10 KB, tanggal 1970/2038/2099 dan 29 Februari, desimal ±9.999.999.999,99, double ekstrem).
+- **Langkah**: snapshot → validasi (validator aplikasi + pembanding independen) → CDC (250 operasi kecil + batch 2.000 + perubahan kunci) → validasi → jeda/lanjut dengan perubahan selama jeda → bersihkan (tanpa sisa sesi LogMiner/slot/publication).
+
+Satu arah dijalankan dalam satu waktu. Hasil mentah ada di `laporan/matriks-db/hasil/<arah>.json`.
+
+| Arah | Snapshot | Baris/dtk | Validasi snapshot | CDC identik setelah perubahan terakhir | Lag puncak | Validasi CDC | Jeda → identik | Ganda | Bersih | Status |
+|---|---|---|---|---|---|---|---|---|---|---|
+| ora-pg | ✓ 4,7 dtk | 4.300 | ✓ | ✓ 4,7 dtk | 2,6 dtk | ✓ | ✓ 5,3 dtk | 0 | ✓ | **LOLOS PENUH** |
+| pg-ora | ✓ 6,5 dtk | 3.066 | ✓ | ✓ 5,6 dtk | < 1 dtk | ✓ | ✓ 1,1 dtk | 0 | ✓ | **LOLOS PENUH** |
+| ora-my | ✓ 12,2 dtk | 1.641 | ✓ | ✓ 4,6 dtk | 2,9 dtk | ✓ | ✓ 4,6 dtk | 0 | ✓ | **LOLOS PENUH** |
+| my-ora | ✓ 7,4 dtk | 2.689 | ✓ | ✓ 5,1 dtk | 3,0 dtk | ✓ | ✓ 0,8 dtk | 0 | ✓ | **LOLOS PENUH** |
+| ora-mg | ✓ 45,1 dtk | 444 | ✓ | ✓ 10,3 dtk | 12,2 dtk | ✓ | ✓ 5,2 dtk | 0 | ✓ | **LOLOS PENUH** |
+| mg-ora | ✗ 6,9 dtk (data ✓) | 2.958 | ✓ | ✓ 1,5 dtk | 3,1 dtk | ✓ | ✓ 1,4 dtk | 0 | ✓ | data identik; penghitung +500 |
+| ora-ora | ✓ 7,9 dtk | 2.543 | ✓ | ✓ 5,7 dtk | 2,1 dtk | ✓ | ✓ 5,3 dtk | 0 | ✓ | **LOLOS PENUH** |
+
+Pembanding arah lama pada VM yang sama: pg-pg 12.853 baris/dtk, my-pg 16.779, pg-my 2.688, pg-mg 3.602; CDC identik 3,6–4,1 dtk.
+
+Catatan:
+- CDC dengan sumber Oracle ±1–2 dtk lebih lambat dari sumber PG/MySQL. Ini bawaan polling LogMiner: interval baca 1 dtk, ditambah waktu `DBMS_LOGMNR.START_LOGMNR` untuk tiap jendela SCN.
+- Snapshot Oracle → MySQL/MongoDB lebih lambat dari PG → target yang sama (temuan terbuka 13).
+- Baris "kosmetik decimal" di log matriks: `NUMBER(12,2)` → `numeric(12,2)` / `DECIMAL(12,2)` menampilkan `1.50` vs `1.5`. Nilainya sama, dan validator menganggapnya sama.
+
+## Ketahanan (ora-pg, pg-ora)
+
+`server/scripts/ketahanan.ts <arah> all`. Kategori hasil sama dengan `laporan/ketahanan/LAPORAN.md`. 13 skenario diadaptasi untuk Oracle; 20 skenario lain ditandai LEWAT "belum diadaptasi" (lihat *Yang belum*). Hasil mentah ada di `laporan/ketahanan/hasil/ora-pg.json` dan `pg-ora.json`.
+
+| Skenario | ora-pg | pg-ora |
+|---|---|---|
+| `ddl_tambah_kolom` — ADD COLUMN di sumber saat CDC | LOLOS (setelah perbaikan 9) | LOLOS |
+| `ddl_truncate` — TRUNCATE sumber saat CDC | LOLOS | LOLOS |
+| `throughput_cdc` — 3.000 transaksi kecil vs 1 transaksi 3.000 baris | LOLOS; identik 2,6–2,8 dtk setelah tulisan terakhir (laju dibatasi commit Oracle di disk lambat: ±55 commit/dtk) | LOLOS; identik 2,6–3,0 dtk |
+| `backlog_setelah_jeda` — 6.000 transaksi tertunda | LOLOS, 28,8 dtk (±208 transaksi/dtk) | LOLOS, 2,6 dtk (±2.306 transaksi/dtk) |
+| `target_mati` — server target restart | LOLOS, pulih 15 dtk | LOLOS (restart Oracle 168 dtk), pulih 3 dtk |
+| `sumber_mati` — server sumber restart (container Oracle `henti` + `mulai`) | LOLOS setelah perbaikan 10 (restart 154 dtk, identik 78 dtk kemudian) | LOLOS |
+| `putus_replikasi` — sesi CDC diputus paksa (`ALTER SYSTEM KILL SESSION` / terminate walsender) | LOLOS | LOLOS |
+| `api_mati_cdc` — `kill -9` rm-api saat CDC | LOLOS, tanpa hilang/ganda | LOLOS |
+| `api_mati_snapshot` — `kill -9` rm-api saat snapshot | LOLOS | LOLOS |
+| `tulis_saat_snapshot` — tulisan terus-menerus selama snapshot | LOLOS | LOLOS |
+| `transaksi_besar` — satu transaksi besar | LOLOS | LOLOS |
+| `kredensial_diganti` — password user CDC/replikasi diganti saat CDC | LOLOS: masalah autentikasi ditandai; setelah koneksi diperbarui job menyusul tanpa hilang | LOLOS |
+| `log_hilang_saat_jeda` — log yang dibutuhkan dihapus saat job dijeda | LOLOS: redo/arsip dihapus (`SWITCH LOGFILE` ×4 + RMAN `DELETE ARCHIVELOG`); job snapshot ulang otomatis tanpa kehilangan data | TERTANGANI: slot PG dihapus; job berhenti dengan pesan "pilih Ulangi snapshot" |
+
+Run pertama ora-pg: 10 LOLOS, 1 TERTANGANI, 2 GAGAL. Ketiga kasus itu dijalankan ulang setelah perbaikan 9, 10, dan perbaikan skrip uji (temuan 15).
+
+## Temuan
+
+Bug yang ditemukan saat uji dan **sudah diperbaiki** di cabang ini:
+
+| # | Temuan (perilaku sebelum) | Perbaikan |
+|---|---|---|
+| 1 | Menyimpan koneksi Oracle → HTTP 500: constraint `connections_type_check` hanya mengenal pg/my/mg | Migrasi `007_oracle.sql` |
+| 2 | Snapshot ke target Oracle 85 dtk untuk 2.000 baris: setiap nilai CLOB/BLOB di-bind sebagai LOB (satu *round trip* per nilai) | Baris dengan LOB kecil (≤ 4.000 byte CLOB / ≤ 2.000 byte BLOB) di-bind sebagai string/buffer; hanya baris dengan LOB besar memakai LOB bind. ±35× lebih cepat |
+| 3 | INSERT berisi LOB: LogMiner tidak memberi ROWID; baris yang di-UPDATE lagi dalam jendela yang sama terbaca sebagai delete palsu (kunci 11 hilang di target) | ROWID diambil dari redo berikutnya untuk kunci yang sama, atau dicari menurut kunci `AS OF SCN` |
+| 4 | Redo yang lebih tua dari `ALTER TABLE` muncul **posisional** (`"COL 3" = HEXTORAW('c2022e')`), tidak bisa dipetakan ke kolom | Dekoder format internal Oracle (NUMBER, DATE, TIMESTAMP, BINARY_*, teks) dan pemetaan `COL n` → kolom ke-n menurut `column_id` |
+| 5 | CDC setelah TRUNCATE: membaca baris `AS OF SCN` sebelum TRUNCATE gagal ORA-01410 dan job berhenti | Baris dianggap sudah tidak ada; event TRUNCATE diterapkan berurutan |
+| 6 | Sumber Oracle yang sepi tidak pernah dilaporkan *idle*. COMMIT transaksi lain (termasuk baris flush CDC sendiri) dianggap "ada event", sehingga lag naik terus (183 dtk di matriks), job ditandai "macet", dan checkpoint idle tidak maju | Hanya transaksi pada tabel yang ditangkap yang dihitung. Posisi menyimpan `minedScn`, dan backlog/lag diukur dari situ. Lag puncak matriks ora-pg: 183 dtk → 2,6 dtk |
+| 7 | Job yang dibuat < 3 dtk setelah DDL pada tabel sumber (termasuk `ADD SUPPLEMENTAL LOG DATA` yang dijalankan DBA tepat sebelum job): snapshot gagal ORA-01466 | Snapshot menunggu sampai DDL terakhir tabel berumur 6 dtk sebelum mengambil SCN, dan ORA-01466 diberi penjelasan |
+| 8 | Validasi Oracle vs sumber lain: string kosong dilaporkan beda (Oracle menyimpan `''` sebagai NULL) | Validator menganggap `''` = NULL bila salah satu sisi Oracle; kolom teks bukan-kunci di target Oracle dibuat NULL-able |
+| 9 | Kolom baru di sumber Oracle (`COLOR`) ditambahkan ke target PG dengan nama `"COLOR"`, padahal kolom lain huruf kecil. Data tidak sama dan job tidak menandai apa pun (berlaku juga untuk arah * → Oracle) | Evolusi skema memakai aturan nama yang sama dengan draf pipeline (Oracle HURUF BESAR ↔ huruf kecil) |
+| 10 | Sumber Oracle restart: selama 1–2 mnt listener menjawab NJS-518 ("service not registered"), lalu ORA-16331 ("PDB not open"). Job gagal permanen, padahal sumber kembali | Kode-kode itu (dan NJS-511, ORA-01109) dianggap gangguan sementara; job menunggu dan pulih |
+| 11 | Peringatan palsu "CDC macet" 1 dtk setelah CDC dimulai: waktu baca terakhir dihitung dari 0 (1970) sebelum baca pertama | Dihitung dari awal stream (berlaku untuk semua jenis sumber) |
+
+Temuan **terbuka** (belum diperbaiki):
+
+| # | Temuan | Dampak / catatan |
+|---|---|---|
+| 12 | mg-ora: penghitung baris snapshot `mx_orders` 15.500 untuk 15.000 baris, deterministik di dua run | Data target identik (validator + pembanding independen). Snapshot Mongo tidak *point-in-time*, dan sisa tulisan seed ikut diputar ulang dari change stream sebagai upsert ke baris yang sama. Arah mg-* lain di VM ini tidak menunjukkannya, sehingga dugaannya hanya terlihat bila target lambat (Oracle). Perlu diperiksa apakah penghitung menghitung upsert ulang sebagai baris baru |
+| 13 | Snapshot Oracle → MySQL (728–1.641 baris/dtk di tiga run) dan → MongoDB (444 baris/dtk) 1,6–8× lebih lambat daripada PG → target yang sama | Baca Oracle saja: 20.000 baris dalam 0,3 dtk (diukur langsung dengan pembaca konektor), jadi waktunya habis di jalur transform/tulis untuk baris dari Oracle. Penyebab belum ditemukan; ora-pg tidak terdampak |
+| 14 | CDC sumber Oracle untuk backlog banyak transaksi kecil: ±208 transaksi/dtk (sumber PG: ±2.300) | Setiap jendela SCN membuka sesi LogMiner baru, dan baris yang berubah dibaca ulang `AS OF SCN` commit per transaksi. Cukup untuk uji ini, tetapi bisa jadi batas pada sumber sibuk |
+
+Catatan lain dari pengujian:
+- **Temuan 15 (skrip uji)**: memutus sesi CDC dengan `ALTER SYSTEM KILL SESSION` gagal bila sesi sudah selesai sendiri (ORA-00030), sehingga `kredensial_diganti` GAGAL di run pertama. Loop kill sekarang toleran.
+- **Jebakan zona waktu**: oracledb *thin* mengembalikan `DATE` lewat `Date` JavaScript (zona waktu lokal), bukan NLS. Skrip uji membandingkan `TO_CHAR` di sisi server; aplikasi sendiri membaca DATE sebagai string kanonik.
+- `NUMBER(1)` di Oracle < 23ai bukan boolean: direplikasi sebagai 0/1. Arah X → Oracle → X tidak mengembalikan boolean.
+
+## Batasan
+
+Ringkasan dari `README.md` → *Batasan Oracle*:
+- `''` = NULL di Oracle. String kosong di kolom kunci tidak bisa disimpan (masuk *error records*).
+- Tanpa BOOLEAN sebelum 23ai: boolean dari sumber lain menjadi `NUMBER(1) CHECK (… IN (0,1))`.
+- LOB > 4.000 byte (CLOB) / > 2.000 byte (BLOB) ke target Oracle: ±70 baris/dtk per pembaca.
+- CDC butuh ARCHIVELOG, supplemental logging (minimal + PK per tabel), dan user umum `C##…` di CDB root untuk database multitenant. Oracle RAC, Data Guard standby sebagai sumber, IOT, tabel bersarang, dan tipe objek tidak didukung atau tidak diuji.
+- Redo posisional setelah `DROP COLUMN`: kunci lama dari redo dapat bergeser. Isi baris tetap dibaca ulang dari tabel.
+- `ALTER TABLE … MOVE/SHRINK` saat CDC tertinggal membuat ROWID lama tidak berlaku.
+- Hanya Oracle 23ai Free yang diuji; 19c/21c belum diuji (SQL yang dipakai sengaja kompatibel 19c).
+
+## Yang belum
+
+- 20 skenario ketahanan belum diadaptasi untuk arah Oracle. Contoh: DROP/RENAME COLUMN, ubah tipe, perlebar teks, DROP/RENAME/CREATE TABLE saat CDC, DDL saat snapshot, gangguan di target (drop tabel/kolom target, kunci tabel, indeks unik), nilai ekstrem per mesin, tabel tanpa PK, dan nama aneh. Skrip melaporkannya sebagai LEWAT "belum diadaptasi".
+- Ketahanan hanya untuk ora-pg dan pg-ora; arah Oracle ↔ MySQL/MongoDB hanya lewat matriks.
+- Temuan terbuka 12–14.
+- Oracle 19c/21c, RAC, TLS (TCPS) belum diuji di VM (TCPS diimplementasikan, tanpa listener TCPS).
+- Uji beban besar (jutaan baris, sumber sibuk berjam-jam) belum dilakukan.
+- Review kode dan merge ke `main` (cabang ini sengaja tidak di-merge).

@@ -897,6 +897,9 @@ export class JobRunner {
     /** Time up to which every change is known to be applied: the low-watermark lag is measured from. */
     let watermarkMs: number | null = null
     let lastReadMs = 0
+    // "stalled" means no read for 60 s while the source has news: counted from the stream start, not from 1970
+    // (the first read of a log-mining source can take a few seconds)
+    const streamStartMs = Date.now()
     let lastIdleMs = 0
     /** Resume point the source handed over while idle; saved as checkpoint when nothing is pending. */
     let idlePosition: CdcPosition | null = null
@@ -1048,7 +1051,7 @@ export class JobRunner {
       } else if (unreadSince !== null) {
         // nothing received, but the source log has changes the reader has not reached yet
         cdc.lagMs = Math.max(0, now - unreadSince, watermarkMs === null ? 0 : now - watermarkMs)
-        cdc.state = now - Math.max(lastReadMs, progress.readMovedAt) > 60_000 ? "stalled" : "reading"
+        cdc.state = now - Math.max(lastReadMs, progress.readMovedAt, streamStartMs) > 60_000 ? "stalled" : "reading"
       } else if (idleFresh && !behindKnown) {
         cdc.lagMs = 0
         cdc.state = "idle"
@@ -1057,7 +1060,7 @@ export class JobRunner {
         cdc.state = behindKnown ? "catching_up" : "streaming"
       } else {
         cdc.lagMs = Math.max(0, now - watermarkMs)
-        cdc.state = behindKnown && now - lastReadMs > 60_000 ? "stalled" : cdc.lagMs > 30_000 ? "catching_up" : "streaming"
+        cdc.state = behindKnown && now - Math.max(lastReadMs, streamStartMs) > 60_000 ? "stalled" : cdc.lagMs > 30_000 ? "catching_up" : "streaming"
       }
       cdc.writer.pendingEvents = bufferedEvents
       this.metrics.sampleCdc()
