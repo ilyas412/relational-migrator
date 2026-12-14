@@ -1,6 +1,6 @@
 # Universal DB Migrator
 
-Tools migrasi data antar database — **PostgreSQL, MySQL, dan MongoDB**, ke arah mana pun (bolak-balik). Mirip MongoDB Relational Migrator, tetapi:
+Tools migrasi data antar database — **PostgreSQL, MySQL, MongoDB, dan Oracle** (Oracle: cabang `fase2/oracle`, dalam review), ke arah mana pun (bolak-balik). Mirip MongoDB Relational Migrator, tetapi:
 
 - **banyak job berjalan paralel** (antrean dengan prioritas, dependensi antar-job, jadwal cron, dan kuota per koneksi);
 - **pipeline dengan processor** ala StreamSets/Talend (filter, kolom turunan, masking, lookup, konversi tipe, dll.) plus pratinjau per tahap;
@@ -8,13 +8,12 @@ Tools migrasi data antar database — **PostgreSQL, MySQL, dan MongoDB**, ke ara
 - **snapshot + CDC** dengan checkpoint: bisa dijeda, dilanjutkan, dan pulih sendiri setelah crash tanpa kehilangan atau menggandakan data;
 - validasi hasil (jumlah baris, sampel, penuh), error records yang bisa dicoba ulang, log, metrik per tahap, multi-user dengan peran.
 
-Status: **Fase 2 selesai**. Di atas Fase 1 (MVP), Fase 2 menambahkan:
-- notifikasi (Telegram, email, webhook);
-- jadwal cron;
-- cakupan akses per pengguna;
-- perbaikan dari uji matriks 9 arah, uji ketahanan, uji stres, dan uji hak akses di VM.
+Status Fase 2:
+- **selesai (di `main`):** notifikasi (Telegram, email, webhook), jadwal cron, cakupan akses per pengguna, serta perbaikan dari uji matriks 9 arah, uji ketahanan, uji stres, dan uji hak akses di VM;
+- **dalam review (cabang `fase2/oracle`, belum digabung):** konektor Oracle (snapshot + CDC LogMiner), dua arah dengan PostgreSQL, MySQL, dan MongoDB — lihat [Oracle](#oracle) dan `laporan/oracle/LAPORAN.md`;
+- **berikutnya:** SQL Server.
 
-Laporan uji ada di folder `laporan/` (lihat [Laporan uji](#laporan-uji)). Oracle, SQL Server, dan konektor lain direncanakan di fase berikutnya (lihat dokumen rancangan).
+Laporan uji ada di folder `laporan/` (lihat [Laporan uji](#laporan-uji)).
 
 ---
 
@@ -223,7 +222,95 @@ mongosh --eval 'rs.initiate()'
 
 Di form koneksi MongoDB isi *Replica set* = `rs0` (atau pakai connection string `mongodb+srv://…` untuk Atlas).
 
+**Oracle** (19c ke atas; diuji di Oracle Free 23ai, kode tidak memakai fitur khusus 23ai) — lihat [Oracle](#oracle) untuk persiapan lengkap DBA.
+
 Halaman **Koneksi → Skema → Prasyarat CDC** dan tombol **Cek rencana** di pipeline memeriksa semua ini dan menampilkan perintah perbaikannya.
+
+---
+
+## Oracle
+
+Konektor Oracle memakai driver `oracledb` mode *thin* (tanpa Oracle Client). Di form koneksi:
+- **Service name** = service PDB tempat tabel berada (mis. `FREEPDB1`, `ORCLPDB1`); untuk database non-CDB isi service database;
+- **Service CDB (untuk CDC)** = service `CDB$ROOT` (mis. `FREE`, `ORCLCDB`); kosongkan bila database bukan CDB;
+- **Schema yang dibaca** (opsional) = daftar schema; kosong = semua schema bukan bawaan Oracle;
+- TLS: *Wajib TLS* memakai TCPS (port listener TCPS, biasanya 2484).
+
+### Persiapan DBA
+
+Snapshot saja (sumber) cukup user dengan `CREATE SESSION` dan `SELECT` pada tabelnya; untuk target, pemilik schema dengan `CREATE SESSION`, `CREATE TABLE`, dan kuota tablespace.
+
+CDC memakai **LogMiner** (paket bawaan, tanpa lisensi GoldenGate). Jalankan sebagai SYSDBA di `CDB$ROOT`:
+
+```sql
+-- 1. ARCHIVELOG (butuh restart instance)
+SHUTDOWN IMMEDIATE;
+STARTUP MOUNT;
+ALTER DATABASE ARCHIVELOG;
+ALTER DATABASE OPEN;
+ALTER PLUGGABLE DATABASE ALL OPEN;
+
+-- 2. supplemental logging minimal (database) ...
+ALTER DATABASE ADD SUPPLEMENTAL LOG DATA;
+
+-- 3. user umum untuk CDC (nama boleh lain, berawalan C##)
+CREATE USER C##RM_CDC IDENTIFIED BY "..." CONTAINER=ALL;
+GRANT CREATE SESSION, SET CONTAINER, LOGMINING, SELECT ANY TRANSACTION, SELECT_CATALOG_ROLE TO C##RM_CDC CONTAINER=ALL;
+GRANT EXECUTE ON SYS.DBMS_LOGMNR TO C##RM_CDC CONTAINER=ALL;
+GRANT SELECT ON SYS.V_$DATABASE TO C##RM_CDC CONTAINER=ALL;      -- juga V_$LOG, V_$LOGFILE, V_$ARCHIVED_LOG,
+                                                                 -- V_$LOGMNR_CONTENTS, V_$LOGMNR_LOGS, V_$CONTAINERS
+ALTER USER C##RM_CDC QUOTA 10M ON USERS CONTAINER=ALL;
+CREATE TABLE C##RM_CDC.RM_FLUSH (ID NUMBER PRIMARY KEY, SCN NUMBER);
+INSERT INTO C##RM_CDC.RM_FLUSH VALUES (1, 0); COMMIT;
+
+-- 4. di PDB: baca tabel (juga AS OF SCN)
+ALTER SESSION SET CONTAINER = ORCLPDB1;
+GRANT SELECT ANY TABLE, FLASHBACK ANY TABLE TO C##RM_CDC;        -- atau SELECT + FLASHBACK per tabel
+
+-- 5. per tabel yang direplikasi: kolom kunci ikut tercatat di redo
+ALTER TABLE APP.ORDERS ADD SUPPLEMENTAL LOG DATA (PRIMARY KEY) COLUMNS;
+ALTER TABLE APP.LOGS   ADD SUPPLEMENTAL LOG DATA (ALL) COLUMNS;  -- tabel tanpa primary key
+```
+
+Aplikasi **tidak pernah** mengubah supplemental logging, ARCHIVELOG, atau grant sendiri: halaman **Prasyarat CDC** memeriksa semuanya dan menampilkan perintah perbaikan di atas untuk DBA. Tabel `RM_FLUSH` dipakai CDC untuk memaksa redo terbaru ditulis sebelum tiap putaran LogMiner (tanpanya CDC menunggu ±3,5 detik lebih lama). Archived log dihapus oleh kebijakan RMAN/DBA: simpan cukup lama untuk menutup masa jeda job terlama (bila archive yang dibutuhkan sudah hilang, job berhenti dengan pesan yang menyarankan *Ulangi snapshot*). Untuk VM uji, `server/scripts/oracle-uji.sh` memasang semua ini di Oracle Free (podman).
+
+### Cara kerja CDC
+
+- *prepare*: SCN sekarang dicatat; snapshot membaca `AS OF SCN` itu (konsisten, tanpa lock).
+- Tiap putaran: sesi LogMiner per rentang SCN di `CDB$ROOT` (`DICT_FROM_ONLINE_CATALOG`, log online/arsip ditambahkan manual), disaring ke PDB dan tabel job; record dikumpulkan per transaksi (XID) dan diterapkan saat COMMIT, rollback dibuang.
+- Baris yang berubah dibaca ulang `AS OF` SCN commit (nilai LOB lengkap, tanpa mem-parsing LOB dari redo). Perubahan kunci menjadi hapus kunci lama + tulis baris baru.
+- Posisi = SCN awal penambangan + SCN commit terakhir + XID yang sudah diterapkan pada SCN itu, sehingga lanjut setelah jeda/restart tanpa ganda dan tanpa celah.
+- `TRUNCATE` diteruskan ke target; DDL lain (kolom baru, tipe diperlebar) mengikuti aturan evolusi skema yang sama dengan PostgreSQL/MySQL. Redo yang lebih tua dari definisi tabel sekarang (ditulis LogMiner sebagai `"COL n" = HEXTORAW(…)`) didekode per posisi kolom.
+- Sesi LogMiner hanya hidup selama satu putaran; jeda, restart `rm-api`, dan *Selesaikan CDC* tidak meninggalkan sesi.
+
+### Pemetaan tipe
+
+| Oracle (sumber) | Kanonik | Oracle (target) dari kanonik |
+| --- | --- | --- |
+| `NUMBER(p,0)` p ≤ 4 / ≤ 9 / ≤ 18 | int16 / int32 / int64 | `NUMBER(5)` / `NUMBER(10)` / `NUMBER(19)` |
+| `NUMBER(p,s)`, `NUMBER`, `FLOAT` | decimal (teks persis) | `NUMBER(p,s)` atau `NUMBER` |
+| `BINARY_FLOAT` / `BINARY_DOUBLE` | float32 / float64 | `BINARY_FLOAT` / `BINARY_DOUBLE` |
+| `VARCHAR2`, `NVARCHAR2`, `CHAR`, `NCHAR` | string(n) | `VARCHAR2(n CHAR)` (n ≤ 4000), lebih panjang → `CLOB` |
+| `CLOB`, `NCLOB`, `LONG`, `XMLTYPE` | text | `CLOB` |
+| `BLOB`, `RAW`, `LONG RAW` | binary | `BLOB` (`RAW(2000)` bila kunci) |
+| `DATE` | timestamp (detik) | `DATE` |
+| `TIMESTAMP(p)` | timestamp | `TIMESTAMP(p)` |
+| `TIMESTAMP WITH (LOCAL) TIME ZONE` | timestamptz (UTC) | `TIMESTAMP(p) WITH TIME ZONE` |
+| `INTERVAL …`, `ROWID` | string | `VARCHAR2` |
+| `JSON` (21c+) | json | `CLOB CHECK (… IS JSON)` (jalan di 19c) |
+| `BOOLEAN` (23ai) | boolean | `NUMBER(1) CHECK (… IN (0,1))` (jalan di 19c) |
+| — (date, time, uuid, objectid dari sumber lain) | | `DATE`, `VARCHAR2(15)`, `VARCHAR2(36)`, `VARCHAR2(24)` |
+
+Nama dari sumber lain diubah ke HURUF BESAR saat target Oracle (dan ke huruf kecil saat sumber Oracle ke PostgreSQL/MySQL/MongoDB), bila namanya identifier sederhana; nama lain dikutip apa adanya. Batas identifier 128 karakter; daftar `IN` dipecah per 1.000.
+
+### Batasan Oracle
+
+- Oracle menyimpan `''` sebagai `NULL`. Ke target Oracle, kolom teks bukan-kunci dibuat `NULL`-able; validasi menganggap `''` = `NULL` bila Oracle salah satu sisinya. String kosong di kolom kunci tidak bisa disimpan (baris masuk *error records*).
+- Oracle sebelum 23ai tidak punya `BOOLEAN`: kolom `NUMBER(1)` sumber direplikasi sebagai bilangan (0/1), bukan boolean.
+- Nilai LOB > 4.000 byte (CLOB) / > 2.000 byte (BLOB) ditulis lewat LOB sementara: ±70 baris/detik per pembaca, jauh lebih lambat dari baris biasa.
+- `ALTER TABLE … MOVE`/`SHRINK` sumber saat CDC tertinggal: ROWID lama tidak berlaku, baris yang berubah sebelum MOVE dibaca dari keadaan sekarang (lihat `laporan/oracle/`).
+- Redo posisional (redo yang lebih tua dari DDL terakhir) didekode tepat bila kolom hanya ditambahkan. Setelah `DROP COLUMN` posisi bergeser: karena isi baris selalu dibaca ulang dari tabel, yang terdampak hanya kunci lama dari redo (kunci yang letaknya setelah kolom yang dihapus, dan tabel tanpa kunci).
+- Tabel indeks (IOT), tabel bersarang, dan tipe objek tidak didukung untuk CDC (Prasyarat CDC menandainya).
 
 ---
 
@@ -378,6 +465,7 @@ Semua uji dijalankan di VM uji (RHEL 9.5, 2 vCPU, 7,8 GB RAM, disk lambat) terha
 | `laporan/matriks-db/` | 9 arah PostgreSQL/MySQL/MongoDB: snapshot, CDC, jeda/lanjut, validasi (`server/scripts/matrix.ts`) |
 | `laporan/ketahanan/` | 33 skenario gangguan × 9 arah: DDL, target/sumber mati, kill -9, nilai ekstrem (`server/scripts/ketahanan.ts`) |
 | `laporan/stres/` | Beban, batas, dan soak 60 menit (`server/scripts/stress.ts`) |
+| `laporan/oracle/` | Oracle (cabang `fase2/oracle`, dalam review): matriks 7 arah dengan Oracle, ketahanan ora-pg/pg-ora, metrik, temuan, batasan |
 | `laporan/hak-akses/` | Cakupan akses per pengguna: 94 pemeriksaan termasuk 32 rute di luar cakupan (`server/scripts/uji-hak-akses.ts`) |
 
 ## Catatan & batasan

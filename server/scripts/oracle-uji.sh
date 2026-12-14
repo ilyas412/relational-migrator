@@ -9,7 +9,7 @@
 #   server/scripts/oracle-uji.sh hapus                           # hentikan dan hapus container + volume data
 #
 # Password dibuat acak dan disimpan di ~/oracle-rm.env (chmod 600). Skrip ini tidak pernah mencetaknya.
-# Port 1521 hanya di 127.0.0.1. Oracle Free sendiri dibatasi 2 GB RAM; SGA+PGA diatur 1,5 GB.
+# Port 1521 hanya di 127.0.0.1. Container dibatasi 3 GB (--memory); SGA 1,2 GB + PGA 300 MB = 1,5 GB (batas tugas: ≤ 2 GB).
 set -euo pipefail
 
 IMAGE="${ORACLE_IMAGE:-docker.io/gvenzl/oracle-free:23-slim-faststart}"
@@ -84,6 +84,8 @@ PodmanArgs=--memory=3g --shm-size=1g
 
 [Service]
 Restart=on-failure
+# podman stop: container keluar dengan 143 (SIGTERM); itu berhenti normal, bukan gagal
+SuccessExitStatus=143
 TimeoutStartSec=900
 
 [Install]
