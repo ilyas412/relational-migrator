@@ -13,6 +13,7 @@ import { JobMetrics, PgKeyMap, SourceClock, jobLog, saveErrorRecords, throttle, 
 import { writeWithIsolation } from "./writer.js"
 import { approxRowBytes, batchMaxBytes } from "../connectors/batching.js"
 import { diffColumns, evolveMapping, isEmptyDiff, observedDrift, widenFromDocuments, type SchemaDiff } from "./schema-evolution.js"
+import { targetName } from "../core/draft.js"
 
 export type RunOutcome =
   | { status: "completed" }
@@ -780,7 +781,7 @@ export class JobRunner {
     const notes: string[] = []
     def.tables = def.tables.map((m) => {
       if (m.source !== key) return m
-      const r = evolveMapping(m, diff)
+      const r = evolveMapping(m, diff, (name) => targetName(name, this.source.type, this.target.type))
       if (r.added.length) notes.push(`kolom baru ${r.added.join(", ")} ditambahkan ke target`)
       if (r.removed.length) notes.push(`kolom ${r.removed.join(", ")} tidak ada lagi di sumber (kolom target dan isinya dibiarkan, tidak diisi lagi)`)
       return r.mapping

@@ -1,3 +1,4 @@
+import { isTransientError } from "../../src/connectors/registry.js"
 import { describe, expect, it } from "vitest"
 import { parseRedoInsert, parseRedoWhere, parseTruncate } from "../../src/connectors/oracle/redo.js"
 
@@ -88,5 +89,17 @@ describe("Oracle internal value formats (positional LogMiner redo)", () => {
     expect(decodeOracleInternal("4007ffffffffffff", "BINARY_DOUBLE")).toBe("-1.5")
     expect(decodeOracleInternal("", "VARCHAR2")).toBeNull()
     expect(decodeOracleInternal("00", "XMLTYPE")).toBeUndefined()
+  })
+})
+
+describe("Oracle: galat sementara", () => {
+  it("database yang sedang restart (service belum terdaftar, koneksi ditolak) dicoba ulang", () => {
+    const wrapped = new Error(
+      'Gagal membaca skema sumber: NJS-518: cannot connect to Oracle Database. Service "FREEPDB1" is not registered with the listener at host 127.0.0.1 port 1521.'
+    )
+    expect(isTransientError(wrapped)).toBe(true)
+    expect(isTransientError(new Error("NJS-511: connection to listener at host 127.0.0.1 port 1521 was refused"))).toBe(true)
+    expect(isTransientError(new Error('ORA-16331: container "FREEPDB1" is not open'))).toBe(true)
+    expect(isTransientError(new Error("ORA-01017: invalid credential or not authorized; logon denied"))).toBe(false)
   })
 })

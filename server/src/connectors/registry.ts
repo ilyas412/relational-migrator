@@ -42,7 +42,12 @@ export async function withConnector<T>(cfg: ConnectionConfig, fn: (c: Connector)
   }
 }
 
-/** Errors that mean "try again later" (network/server restarts) instead of "this data is bad". */
+/**
+ * Errors that mean "try again later" (network/server restarts) instead of "this data is bad".
+ * Oracle NJS-518 (service not registered with the listener) is what a restarting database answers for a few
+ * seconds to a minute after the listener is up, then ORA-16331/ORA-01109 until the PDB is open; a wrong service
+ * name is caught earlier by the connection test.
+ */
 export function isTransientError(err: unknown): boolean {
   const e = err as { code?: string; name?: string; message?: string; errno?: string; errorLabels?: string[] }
   const code = String(e?.code ?? e?.errno ?? "")
@@ -80,5 +85,5 @@ export function isTransientError(err: unknown): boolean {
   }
   if (e?.name && /MongoNetwork|MongoServerSelection|MongoNotConnected|PoolClosed|MongoPoolCleared/i.test(e.name)) return true
   if (Array.isArray(e?.errorLabels) && e.errorLabels.some((l) => /Retryable|TransientTransaction/i.test(l))) return true
-  return /Connection terminated|connection.*(closed|reset|lost)|socket hang up|timeout exceeded when trying to connect|Too many connections|closed state|server has gone away|terminating connection|server closed the connection|connection error|not queryable|Connection terminated unexpectedly|read ECONNRESET|write EPIPE|replication slot .* is active for PID|ORA-0(3113|3114|3135|1033|1034|1089|1090|1092|0028|1012|2396)\b|ORA-125(14|16|18|19|20|28|37|41|43|70|71)\b|ORA-12170\b|ORA-25408\b|NJS-(500|501|503|510|521|040)\b|DPI-1080\b/i.test(msg)
+  return /Connection terminated|connection.*(closed|reset|lost)|socket hang up|timeout exceeded when trying to connect|Too many connections|closed state|server has gone away|terminating connection|server closed the connection|connection error|not queryable|Connection terminated unexpectedly|read ECONNRESET|write EPIPE|replication slot .* is active for PID|ORA-0(3113|3114|3135|1033|1034|1089|1090|1092|1109|0028|1012|2396)\b|ORA-16331\b|ORA-125(14|16|18|19|20|28|37|41|43|70|71)\b|ORA-12170\b|ORA-25408\b|NJS-(500|501|503|510|511|518|521|040)\b|DPI-1080\b/i.test(msg)
 }

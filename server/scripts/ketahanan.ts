@@ -111,7 +111,8 @@ async function oraSelectList(c: oracledb.Connection, owner: string, table: strin
 /** PL/SQL (CDB root): putus semua sesi user CDC */
 const ORA_KILL_CDC =
   "BEGIN FOR s IN (SELECT sid, serial# sn FROM v$session WHERE username = 'C##RM_CDC') LOOP " +
-  "EXECUTE IMMEDIATE 'ALTER SYSTEM KILL SESSION ' || CHR(39) || s.sid || ',' || s.sn || CHR(39) || ' IMMEDIATE'; END LOOP; END;\n/\n"
+  "BEGIN EXECUTE IMMEDIATE 'ALTER SYSTEM KILL SESSION ' || CHR(39) || s.sid || ',' || s.sn || CHR(39) || ' IMMEDIATE'; " +
+  "EXCEPTION WHEN OTHERS THEN NULL; END; END LOOP; END;\n/\n" // sesi yang sudah selesai sendiri (ORA-00030) bukan masalah
 const extraSecrets: string[] = [ORA.system, ORA.cdc, oraOwnerPass]
 function redact(s: string): string {
   let out = s.replace(/(mongodb(?:\+srv)?:\/\/)[^@/\s]+@/g, "$1***@")
@@ -221,7 +222,14 @@ async function oraDo<T>(who: string, fn: (c: oracledb.Connection) => Promise<T>)
 }
 /** SQL sebagai SYS di CDB root (lewat container): ganti password user umum, putus sesi, ganti log. stdin, tidak dicetak. */
 function oraRoot(sqlText: string) {
-  return execFileSync("bash", [oraScript, "sql", "root"], { input: sqlText, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] })
+  try {
+    return execFileSync("bash", [oraScript, "sql", "root"], { input: sqlText, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] })
+  } catch (err) {
+    const e = err as { stdout?: string; stderr?: string; message: string }
+    // pesan ORA- dari sqlplus ada di stdout (tanpa teks perintah, jadi tanpa password)
+    const ora = `${e.stdout ?? ""}`.split("\n").filter((l) => /ORA-|SP2-/.test(l)).join(" ")
+    throw new Error(`SQL root gagal: ${ora || e.message.split("\n")[0]}`)
+  }
 }
 const oraExpr = (col: string, ph: string) => (LT[col] === "ts" ? `TO_TIMESTAMP(${ph}, 'YYYY-MM-DD HH24:MI:SS.FF6')` : LT[col] === "dec" ? `TO_NUMBER(${ph})` : ph)
 const oraCol = (c: string) => c.toUpperCase()
