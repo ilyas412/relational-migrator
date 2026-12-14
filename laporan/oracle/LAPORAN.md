@@ -11,7 +11,7 @@ Tanggal: 2026-12-14 · cabang `fase2/oracle` (**dalam review, belum di-merge ke 
 | Ketahanan pg-ora (13 skenario) | **12 LOLOS, 1 TERTANGANI** (slot PostgreSQL dihapus saat jeda: job berhenti dengan pesan jelas, perilaku yang sama seperti arah pg-* lain) |
 | Tes unit | baru: parser SQL_REDO, dekoder format internal Oracle (NUMBER, DATE, TIMESTAMP, BINARY_FLOAT/DOUBLE, NVARCHAR), galat sementara Oracle, nama kolom hasil evolusi skema |
 | Tes integrasi (`test/integration/oracle.test.ts`) | PG → Oracle dan Oracle → PG lewat API: snapshot, validasi penuh, CDC, jeda/lanjut, lag kembali ≤ 2 dtk saat sumber sepi, selesai, sesi LogMiner bersih (dilewati bila `ORACLE_TEST_URL` tidak ada) |
-| Tes lama | typecheck, lint, `npm test` — lihat bagian *Tes* |
+| Tes lama | `npm run typecheck` ✓, `npm run lint` ✓; `TEST_SLOW_FACTOR=4 npm test` (43 mnt): 239/240 lolos. Satu gagal: `recovery.test.ts` › *MySQL source: pause during snapshot…* (timeout menunggu status `paused`, tidak menyentuh kode Oracle). Saat file itu dijalankan ulang sendiri: 3/3 lolos, jadi dicatat sebagai tes yang tidak stabil di bawah beban VM. |
 
 ## Lingkungan uji
 
@@ -133,4 +133,6 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 - Temuan terbuka 12–14.
 - Oracle 19c/21c, RAC, TLS (TCPS) belum diuji di VM (TCPS diimplementasikan, tanpa listener TCPS).
 - Uji beban besar (jutaan baris, sumber sibuk berjam-jam) belum dilakukan.
+- `recovery.test.ts` (jeda saat snapshot MySQL) sesekali timeout saat seluruh suite berjalan di VM 2 CPU; perlu diperiksa terpisah.
+- Quadlet `oracle-rm` belum dibuat ulang dengan `SuccessExitStatus=143`, sehingga `oracle-uji.sh henti` membuat systemd mencatat status *failed* walaupun Oracle berhenti normal. Jalankan ulang `oracle-uji.sh pasang` saat sempat.
 - Review kode dan merge ke `main` (cabang ini sengaja tidak di-merge).
