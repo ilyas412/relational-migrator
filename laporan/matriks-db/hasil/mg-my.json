@@ -6,11 +6,11 @@
     "source": "rm_mx_mg_my_src",
     "target": "mx_mg_my_tgt"
   },
-  "startedAt": "2026-11-30T12:18:15.435Z",
+  "startedAt": "2026-12-14T16:24:00.004Z",
   "steps": {
     "snapshot": {
       "ok": true,
-      "note": "20000 baris, 6.9 dtk, 2918 baris/dtk"
+      "note": "20000 baris, 7.9 dtk, 2543 baris/dtk"
     },
     "validasiSnapshot": {
       "ok": true,
@@ -18,7 +18,7 @@
     },
     "cdc": {
       "ok": true,
-      "note": "identik 4.2 dtk setelah perubahan terakhir; lag ≤1 dtk setelah 4.2 dtk; lag puncak 670 ms (sampel 1 dtk), 9663 ms (per menit)"
+      "note": "identik 4.5 dtk setelah perubahan terakhir; lag ≤1 dtk setelah 4.6 dtk; lag puncak 1746 ms (sampel 1 dtk), 1747 ms (per menit)"
     },
     "validasiCdc": {
       "ok": true,
@@ -26,7 +26,7 @@
     },
     "jedaLanjut": {
       "ok": true,
-      "note": "jeda 10 dtk; identik 4.0 dtk setelah lanjut; validator passed; ganda 0"
+      "note": "jeda 9 dtk; identik 4.0 dtk setelah lanjut; validator passed; ganda 0"
     },
     "bersih": {
       "ok": true,
@@ -37,7 +37,7 @@
     "seed": {
       "customers": 5000,
       "orders": 15000,
-      "seconds": 3.86
+      "seconds": 6.984
     },
     "prerequisites": [
       {
@@ -59,7 +59,12 @@
         {
           "table": "rm_mx_mg_my_src.mx_customers",
           "column": "balance",
-          "message": "Desimal tanpa presisi di sumber; di MySQL dipakai DECIMAL(65,30). Nilai dengan lebih dari 30 digit di belakang koma akan dibulatkan."
+          "message": "Desimal MongoDB tidak punya skala per field: di MySQL tampil dengan 30 digit di belakang koma. Di sampel paling banyak 5 digit di depan dan 2 digit di belakang koma. Untuk skala tetap, isi tipe asli di pemetaan, mis. DECIMAL(18,2); nilai dengan lebih banyak digit di belakang koma akan dibulatkan oleh database."
+        },
+        {
+          "table": "rm_mx_mg_my_src.mx_customers",
+          "column": "balance",
+          "message": "Desimal tanpa presisi di sumber; di MySQL dipakai DECIMAL(65,30). Nilai dengan lebih dari 30 digit di belakang koma akan dibulatkan, dan bagian bulat paling banyak 35 digit (nilai yang lebih besar masuk ke error records)."
         },
         {
           "table": "rm_mx_mg_my_src.mx_customers",
@@ -73,13 +78,18 @@
         },
         {
           "table": "rm_mx_mg_my_src.mx_orders",
+          "column": "total",
+          "message": "Desimal MongoDB tidak punya skala per field: di MySQL tampil dengan 30 digit di belakang koma. Di sampel paling banyak 5 digit di depan dan 2 digit di belakang koma. Untuk skala tetap, isi tipe asli di pemetaan, mis. DECIMAL(18,2); nilai dengan lebih banyak digit di belakang koma akan dibulatkan oleh database."
+        },
+        {
+          "table": "rm_mx_mg_my_src.mx_orders",
           "column": "placed_at",
           "message": "MySQL tidak menyimpan zona waktu: nilai disimpan sebagai DATETIME(6) dalam UTC."
         },
         {
           "table": "rm_mx_mg_my_src.mx_orders",
           "column": "total",
-          "message": "Desimal tanpa presisi di sumber; di MySQL dipakai DECIMAL(65,30). Nilai dengan lebih dari 30 digit di belakang koma akan dibulatkan."
+          "message": "Desimal tanpa presisi di sumber; di MySQL dipakai DECIMAL(65,30). Nilai dengan lebih dari 30 digit di belakang koma akan dibulatkan, dan bagian bulat paling banyak 35 digit (nilai yang lebih besar masuk ke error records)."
         }
       ],
       "statements": [
@@ -253,10 +263,10 @@
       "autoValidate": "none"
     },
     "snapshot": {
-      "seconds": 6.855,
-      "secondsFromCreate": 7.641,
+      "seconds": 7.864,
+      "secondsFromCreate": 8.079,
       "rowsWritten": 20000,
-      "rowsPerSecond": 2918,
+      "rowsPerSecond": 2543,
       "tables": [
         {
           "table": "rm_mx_mg_my_src.mx_customers",
@@ -575,7 +585,7 @@
         "batch": 2000,
         "pkChange": "tidak diuji: _id MongoDB tidak bisa diubah (immutable)"
       },
-      "mutationSeconds": 16.894,
+      "mutationSeconds": 42.187,
       "ok": true,
       "lastCompare": {
         "ok": true,
@@ -730,12 +740,12 @@
           }
         ]
       },
-      "secondsToConverge": 4.155,
-      "secondsToLagZero": 4.163,
-      "peakLagMs": 670,
+      "secondsToConverge": 4.54,
+      "secondsToLagZero": 4.554,
+      "peakLagMs": 1746,
       "perMinute": {
-        "peakLagMs": 9663,
-        "cdcEvents": 2750
+        "peakLagMs": 1747,
+        "cdcEvents": 2250
       }
     },
     "validasiCdc": {
@@ -936,8 +946,8 @@
       }
     },
     "jedaLanjut": {
-      "secondsToPause": 1.021,
-      "pausedSeconds": 9.602,
+      "secondsToPause": 1.032,
+      "pausedSeconds": 9.453,
       "sourceStateWhilePaused": {
         "mongoOpsOnSourceDb": []
       },
@@ -1096,9 +1106,9 @@
           }
         ]
       },
-      "secondsToConverge": 4.04,
-      "secondsToLagZero": 4.048,
-      "peakLagMs": 8907,
+      "secondsToConverge": 4.044,
+      "secondsToLagZero": 4.054,
+      "peakLagMs": 8050,
       "validator": {
         "status": "passed",
         "summary": {
@@ -1306,16 +1316,16 @@
           "run_number": 2,
           "worker_id": "rm-api-1",
           "status": "completed",
-          "started_at": "2026-11-30T12:19:04.818Z",
-          "finished_at": "2026-11-30T12:19:11.912Z",
+          "started_at": "2026-12-14T16:25:20.079Z",
+          "finished_at": "2026-12-14T16:25:27.246Z",
           "error": null
         },
         {
           "run_number": 1,
           "worker_id": "rm-api-1",
           "status": "paused",
-          "started_at": "2026-11-30T12:18:20.797Z",
-          "finished_at": "2026-11-30T12:18:55.109Z",
+          "started_at": "2026-12-14T16:24:08.011Z",
+          "finished_at": "2026-12-14T16:25:10.766Z",
           "error": null
         }
       ]
@@ -1330,24 +1340,37 @@
       "examples": []
     },
     "jobLogs": {
-      "total": 15,
-      "warnOrError": [],
+      "total": 17,
+      "warnOrError": [
+        {
+          "ts": "2026-12-14T16:25:20.240Z",
+          "level": "warn",
+          "message": "Jam server sumber tertinggal 22,2 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+        },
+        {
+          "ts": "2026-12-14T16:24:15.880Z",
+          "level": "warn",
+          "message": "Jam server sumber tertinggal 22,2 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+        }
+      ],
       "last": [
-        "2026-11-30T12:19:11.906Z info CDC dihentikan dan job diselesaikan",
-        "2026-11-30T12:19:06.908Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-11-30T12:19:04.903Z info CDC dilanjutkan dari checkpoint resume token @ 2026-11-30 12:18:47Z #12",
-        "2026-11-30T12:19:04.900Z info Job dimulai di worker rm-api-1 (run ke-2)",
-        "2026-11-30T12:18:55.103Z info Job dijeda",
-        "2026-11-30T12:18:49.672Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-11-30T12:18:31.663Z info CDC mengalir · lag 663 ms",
-        "2026-11-30T12:18:29.662Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-11-30T12:18:27.654Z info CDC dimulai dari cluster time 2026-11-30 12:18:19Z #8",
-        "2026-11-30T12:18:27.653Z info Snapshot selesai untuk semua tabel",
-        "2026-11-30T12:18:27.652Z info Snapshot rm_mx_mg_my_src.mx_orders selesai: 15.000 baris ditulis dalam 5,6 dtk",
-        "2026-11-30T12:18:27.221Z info Snapshot rm_mx_mg_my_src.mx_customers selesai: 5.000 baris ditulis dalam 5,3 dtk",
-        "2026-11-30T12:18:21.966Z info Snapshot 2 tabel (paralel 2)",
-        "2026-11-30T12:18:21.965Z info CDC disiapkan",
-        "2026-11-30T12:18:21.961Z info Job dimulai di worker rm-api-1 (run ke-1)"
+        "2026-12-14T16:25:27.241Z info CDC dihentikan dan job diselesaikan",
+        "2026-12-14T16:25:22.242Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-14T16:25:20.240Z warn Jam server sumber tertinggal 22,2 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.",
+        "2026-12-14T16:25:20.235Z info CDC dilanjutkan dari checkpoint resume token @ 2026-12-14 16:24:40Z #3",
+        "2026-12-14T16:25:20.233Z info Job dimulai di worker rm-api-1 (run ke-2)",
+        "2026-12-14T16:25:10.758Z info Job dijeda",
+        "2026-12-14T16:25:04.940Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-14T16:24:20.930Z info CDC mengalir · lag 739 ms",
+        "2026-12-14T16:24:17.882Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-14T16:24:15.880Z warn Jam server sumber tertinggal 22,2 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.",
+        "2026-12-14T16:24:15.877Z info CDC dimulai dari cluster time 2026-12-14 16:23:44Z #7",
+        "2026-12-14T16:24:15.876Z info Snapshot selesai untuk semua tabel",
+        "2026-12-14T16:24:15.875Z info Snapshot rm_mx_mg_my_src.mx_orders selesai: 15.000 baris ditulis dalam 6,1 dtk",
+        "2026-12-14T16:24:15.179Z info Snapshot rm_mx_mg_my_src.mx_customers selesai: 5.000 baris ditulis dalam 5,5 dtk",
+        "2026-12-14T16:24:09.719Z info Snapshot 2 tabel (paralel 2)",
+        "2026-12-14T16:24:09.718Z info CDC disiapkan",
+        "2026-12-14T16:24:09.715Z info Job dimulai di worker rm-api-1 (run ke-1)"
       ]
     },
     "journal": {
@@ -1357,103 +1380,145 @@
     },
     "throughput": [
       {
-        "minute": "2026-11-30T12:18:00.000Z",
-        "written": 22750,
+        "minute": "2026-12-14T16:24:00.000Z",
+        "written": 20239,
         "errors": 0,
-        "cdcEvents": 2750,
-        "lagMs": 9663,
+        "cdcEvents": 239,
+        "lagMs": 1746,
         "backlogBytes": null
       },
       {
-        "minute": "2026-11-30T12:19:00.000Z",
-        "written": 25,
+        "minute": "2026-12-14T16:25:00.000Z",
+        "written": 2036,
         "errors": 0,
-        "cdcEvents": 25,
-        "lagMs": 8907,
+        "cdcEvents": 2036,
+        "lagMs": 8050,
         "backlogBytes": null
       }
     ],
     "lagSamples": [
       [
-        "12:18:21",
+        "16:24:08",
         null,
         "connecting",
         "running"
       ],
       [
-        "12:18:26",
+        "16:24:13",
         null,
         "connecting",
         "running"
       ],
       [
-        "12:18:31",
+        "16:24:18",
+        null,
+        "streaming",
+        "running"
+      ],
+      [
+        "16:24:23",
+        740,
+        "streaming",
+        "running"
+      ],
+      [
+        "16:24:28",
+        742,
+        "streaming",
+        "running"
+      ],
+      [
+        "16:24:33",
+        744,
+        "streaming",
+        "running"
+      ],
+      [
+        "16:24:38",
+        747,
+        "streaming",
+        "running"
+      ],
+      [
+        "16:24:43",
+        747,
+        "streaming",
+        "running"
+      ],
+      [
+        "16:24:48",
+        745,
+        "streaming",
+        "running"
+      ],
+      [
+        "16:24:53",
+        1745,
+        "streaming",
+        "running"
+      ],
+      [
+        "16:24:54",
+        1745,
+        "streaming",
+        "running"
+      ],
+      [
+        "16:24:58",
+        745,
+        "streaming",
+        "running"
+      ],
+      [
+        "16:25:01",
+        1746,
+        "streaming",
+        "running"
+      ],
+      [
+        "16:25:02",
+        1746,
+        "streaming",
+        "running"
+      ],
+      [
+        "16:25:03",
+        747,
+        "streaming",
+        "running"
+      ],
+      [
+        "16:25:08",
         0,
         "idle",
         "running"
       ],
       [
-        "12:18:36",
-        666,
-        "streaming",
-        "running"
-      ],
-      [
-        "12:18:41",
-        667,
-        "streaming",
-        "running"
-      ],
-      [
-        "12:18:46",
-        669,
-        "streaming",
-        "running"
-      ],
-      [
-        "12:18:51",
-        0,
-        "idle",
-        "running"
-      ],
-      [
-        "12:18:56",
+        "16:25:14",
         0,
         "idle",
         "paused"
       ],
       [
-        "12:19:01",
+        "16:25:19",
         0,
         "idle",
         "paused"
       ],
       [
-        "12:19:06",
-        null,
-        "connecting",
-        "running"
-      ],
-      [
-        "12:19:07",
-        8907,
+        "16:25:23",
+        8050,
         "streaming",
         "running"
       ],
       [
-        "12:19:08",
-        8907,
+        "16:25:24",
+        8050,
         "streaming",
-        "running"
-      ],
-      [
-        "12:19:11",
-        0,
-        "idle",
         "running"
       ]
     ]
   },
   "errors": [],
-  "finishedAt": "2026-11-30T12:19:16.844Z"
+  "finishedAt": "2026-12-14T16:25:31.809Z"
 }

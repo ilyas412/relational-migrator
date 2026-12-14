@@ -6,7 +6,7 @@ Tanggal: 2026-12-14 · cabang `fase2/oracle` (**dalam review, belum di-merge ke 
 
 | | Hasil |
 |---|---|
-| Matriks 7 arah × 6 langkah | **6 arah lolos penuh**; mg-ora: data identik di semua langkah, langkah *snapshot* ditandai ✗ karena penghitung baris ditulis +500 (lihat temuan 12) |
+| Matriks 7 arah × 6 langkah | **7 arah lolos penuh** (mg-ora lolos penuh setelah perbaikan temuan 12) |
 | Ketahanan ora-pg (13 skenario) | **13 LOLOS** |
 | Ketahanan pg-ora (13 skenario) | **12 LOLOS, 1 TERTANGANI** (slot PostgreSQL dihapus saat jeda: job berhenti dengan pesan jelas, perilaku yang sama seperti arah pg-* lain) |
 | Tes unit | baru: parser SQL_REDO, dekoder format internal Oracle (NUMBER, DATE, TIMESTAMP, BINARY_FLOAT/DOUBLE, NVARCHAR), galat sementara Oracle, nama kolom hasil evolusi skema |
@@ -52,7 +52,7 @@ Satu arah dijalankan dalam satu waktu. Hasil mentah ada di `laporan/matriks-db/h
 | ora-my | ✓ 10,5 dtk | 1.905 | ✓ | ✓ 4,6 dtk | 2,9 dtk | ✓ | ✓ 4,6 dtk | 0 | ✓ | **LOLOS PENUH** |
 | my-ora | ✓ 7,4 dtk | 2.689 | ✓ | ✓ 5,1 dtk | 3,0 dtk | ✓ | ✓ 0,8 dtk | 0 | ✓ | **LOLOS PENUH** |
 | ora-mg | ✓ 15,0 dtk | 1.332 | ✓ | ✓ 5,2 dtk | 2,7 dtk | ✓ | ✓ 5,2 dtk | 0 | ✓ | **LOLOS PENUH** |
-| mg-ora | ✗ 6,9 dtk (data ✓) | 2.958 | ✓ | ✓ 1,5 dtk | 3,1 dtk | ✓ | ✓ 1,4 dtk | 0 | ✓ | data identik; penghitung +500 |
+| mg-ora | ✓ 5,8 dtk | 3.474 | ✓ | ✓ 1,4 dtk | 2,4 dtk | ✓ | ✓ 5,2 dtk | 0 | ✓ | **LOLOS PENUH** (sebelum perbaikan 12: data identik, penghitung +500) |
 | ora-ora | ✓ 7,9 dtk | 2.543 | ✓ | ✓ 5,7 dtk | 2,1 dtk | ✓ | ✓ 5,3 dtk | 0 | ✓ | **LOLOS PENUH** |
 
 Pembanding arah lama pada VM yang sama (hasil 30 November): pg-pg 12.853 baris/dtk, my-pg 16.779, pg-my 2.688, pg-mg 3.602; CDC identik 3,6–4,1 dtk. Kecepatan ke MySQL/MongoDB naik-turun menurut beban saat itu; perbandingan yang adil dijalankan bergantian pada waktu yang sama (temuan 13).
@@ -101,12 +101,12 @@ Bug yang ditemukan saat uji dan **sudah diperbaiki** di cabang ini:
 | 9 | Kolom baru di sumber Oracle (`COLOR`) ditambahkan ke target PG dengan nama `"COLOR"`, padahal kolom lain huruf kecil. Data tidak sama dan job tidak menandai apa pun (berlaku juga untuk arah * → Oracle) | Evolusi skema memakai aturan nama yang sama dengan draf pipeline (Oracle HURUF BESAR ↔ huruf kecil) |
 | 10 | Sumber Oracle restart: selama 1–2 mnt listener menjawab NJS-518 ("service not registered"), lalu ORA-16331 ("PDB not open"). Job gagal permanen, padahal sumber kembali | Kode-kode itu (dan NJS-511, ORA-01109) dianggap gangguan sementara; job menunggu dan pulih |
 | 11 | Peringatan palsu "CDC macet" 1 dtk setelah CDC dimulai: waktu baca terakhir dihitung dari 0 (1970) sebelum baca pertama | Dihitung dari awal stream (berlaku untuk semua jenis sumber) |
+| 12 | Sumber MongoDB: batch `insertMany` terakhir sebelum job dimulai (satu entri oplog, sampai 500 dokumen) diputar ulang dari change stream setelah snapshot. Di mg-ora `rows_written` `mx_orders` jadi 15.500 untuk 15.000 baris dan 500 baris ditulis dua kali ke target. Data tetap identik karena berupa upsert. Terjadi bila tidak ada tulisan lain di cluster antara seed dan awal job, sehingga arah mg-* lain kebetulan lolos | Titik awal CDC dan titik snapshot dari `operationTime` sekarang eksklusif (`afterPoint`: tick berikutnya). `startAtOperationTime` bersifat inklusif, padahal entri pada `operationTime` sudah terlihat oleh snapshot. Dibuktikan langsung di cluster: 500 event terputar ulang sebelum perbaikan, 0 sesudahnya. Regresi: tes unit, `mongo-cdc-bulk` 5/5, matriks mg-ora/mg-pg/mg-my/mg-mg lolos penuh, ketahanan mg-pg (tulis saat snapshot, kill -9 saat snapshot/CDC, backlog, putus replikasi) lolos |
 
 Temuan **terbuka** (belum diperbaiki):
 
 | # | Temuan | Dampak / catatan |
 |---|---|---|
-| 12 | mg-ora: penghitung baris snapshot `mx_orders` 15.500 untuk 15.000 baris, deterministik di dua run | Data target identik (validator + pembanding independen). Snapshot Mongo tidak *point-in-time*, dan sisa tulisan seed ikut diputar ulang dari change stream sebagai upsert ke baris yang sama. Arah mg-* lain di VM ini tidak menunjukkannya, sehingga dugaannya hanya terlihat bila target lambat (Oracle). Perlu diperiksa apakah penghitung menghitung upsert ulang sebagai baris baru |
 | 14 | CDC sumber Oracle untuk backlog banyak transaksi kecil: ±208 transaksi/dtk (sumber PG: ±2.300) | Setiap jendela SCN membuka sesi LogMiner baru, dan baris yang berubah dibaca ulang `AS OF SCN` commit per transaksi. Cukup untuk uji ini, tetapi bisa jadi batas pada sumber sibuk |
 
 Temuan yang **diselidiki dan ditutup** (bukan bug aplikasi):
@@ -143,7 +143,7 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 
 - 20 skenario ketahanan belum diadaptasi untuk arah Oracle. Contoh: DROP/RENAME COLUMN, ubah tipe, perlebar teks, DROP/RENAME/CREATE TABLE saat CDC, DDL saat snapshot, gangguan di target (drop tabel/kolom target, kunci tabel, indeks unik), nilai ekstrem per mesin, tabel tanpa PK, dan nama aneh. Skrip melaporkannya sebagai LEWAT "belum diadaptasi".
 - Ketahanan hanya untuk ora-pg dan pg-ora; arah Oracle ↔ MySQL/MongoDB hanya lewat matriks.
-- Temuan terbuka 12 dan 14.
+- Temuan terbuka 14.
 - Oracle 19c/21c, RAC, TLS (TCPS) belum diuji di VM (TCPS diimplementasikan, tanpa listener TCPS).
 - Uji beban besar (jutaan baris, sumber sibuk berjam-jam) belum dilakukan.
 - `recovery.test.ts` (jeda saat snapshot MySQL) sesekali timeout saat seluruh suite berjalan di VM 2 CPU; perlu diperiksa terpisah.

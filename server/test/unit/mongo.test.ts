@@ -7,7 +7,7 @@ import { transformEvents, type StageMetrics } from "../../src/core/transform.js"
 import type { TableSchema } from "../../src/core/canonical.js"
 import type { PipelineDefinition, TableMapping } from "../../src/core/definition.js"
 import { typeMapperFor } from "../../src/pipelines/service.js"
-import { MongoConnector, mongoUri } from "../../src/connectors/mongodb/connector.js"
+import { MongoConnector, mongoUri, afterPoint } from "../../src/connectors/mongodb/connector.js"
 import { overlayCatalog } from "../../src/connections/repo.js"
 
 const metrics: StageMetrics = { stage: () => ({ in: 0, out: 0, dropped: 0, errors: 0, ms: 0 }) }
@@ -415,5 +415,13 @@ describe("MongoDB → relational", () => {
     expect(mongoUri({ type: "mongodb", host: "", port: 0, database: "shop", username: "u", password: "p", options: { uri: "mongodb+srv://c.example.net/shop" } })).toBe(
       "mongodb+srv://u:p@c.example.net/shop"
     )
+  })
+})
+
+describe("titik CDC MongoDB eksklusif", () => {
+  it("afterPoint: entri oplog terakhir yang sudah terlihat oleh snapshot tidak diputar ulang", () => {
+    expect(afterPoint({ t: 1797264919, i: 6 })).toEqual({ t: 1797264919, i: 7 })
+    // increment 32-bit habis: detik berikutnya
+    expect(afterPoint({ t: 100, i: 0xffffffff })).toEqual({ t: 101, i: 0 })
   })
 })
