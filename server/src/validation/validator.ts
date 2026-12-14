@@ -42,7 +42,12 @@ function expectedFor(t: CompiledTable, row: Row): Row | null {
   return mapRecord(t, rec)
 }
 
-function compareRow(t: CompiledTable, expected: Row, actual: Row): { column: string; expected: unknown; actual: unknown }[] {
+/** Oracle stores '' as NULL: when it is a side of the comparison, an empty string equals NULL. */
+function norm(value: unknown, type: Parameters<typeof normalizeForCompare>[1], emptyNull: boolean): string {
+  return normalizeForCompare(value === undefined || (emptyNull && value === "") ? null : value, type)
+}
+
+function compareRow(t: CompiledTable, expected: Row, actual: Row, emptyNull = false): { column: string; expected: unknown; actual: unknown }[] {
   const diffs: { column: string; expected: unknown; actual: unknown }[] = []
   for (const col of t.columns) {
     if (col.target === "_id") continue
@@ -50,7 +55,7 @@ function compareRow(t: CompiledTable, expected: Row, actual: Row): { column: str
     if (e === undefined) continue
     const a = actual[col.target]
     const type = col.type
-    if (normalizeForCompare(e, type) !== normalizeForCompare(a === undefined ? null : a, type)) {
+    if (norm(e, type, emptyNull) !== norm(a, type, emptyNull)) {
       diffs.push({ column: col.target, expected: toDisplay(e), actual: toDisplay(a) })
     }
   }
@@ -120,7 +125,7 @@ async function compareBatch(t: CompiledTable, target: Connector, sourceRows: Row
       if (res.examples.length < MAX_EXAMPLES) res.examples.push({ key: keyLabel(t, e.source), problem: "Baris tidak ada di target" })
       continue
     }
-    const diffs = compareRow(t, e.row, a)
+    const diffs = compareRow(t, e.row, a, target.type === "oracle")
     if (diffs.length) {
       res.mismatched++
       for (const d of diffs) {
@@ -135,10 +140,11 @@ async function compareBatch(t: CompiledTable, target: Connector, sourceRows: Row
 async function compareMultiset(t: CompiledTable, source: Connector, target: Connector, batchSize: number, res: TableResult) {
   const counts = new Map<string, number>()
   const cols = t.columns.map((c) => ({ name: c.target, type: c.type }))
+  const emptyNull = source.type === "oracle" || target.type === "oracle"
   const hashRow = (r: Row) =>
     crypto
       .createHash("sha256")
-      .update(cols.map((c) => normalizeForCompare(r[c.name] === undefined ? null : r[c.name], c.type)).join("|"))
+      .update(cols.map((c) => norm(r[c.name], c.type, emptyNull)).join("|"))
       .digest("hex")
   const reader = await source.openTableReader(t.source, [], { consistent: false, readers: 1 })
   try {

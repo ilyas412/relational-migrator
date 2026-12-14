@@ -4,7 +4,7 @@ import { normalizeForCompare } from "../../core/canonical.js"
 import type { CdcBacklog, CdcPosition, CdcResources, CdcStream, CdcTransaction, ChangeEvent, ConnectionConfig, SnapshotPoint } from "../types.js"
 import type { OracleConnector } from "./connector.js"
 import { QUERY_OPTS, openOracle } from "./connector.js"
-import { parseRedoInsert, parseRedoWhere, parseTruncate } from "./redo.js"
+import { parseRedoInsert, parseRedoWhere, parseTruncate, resolvePositional } from "./redo.js"
 import { canonicalFromRedo, canonicalOracleRow, oracleBindExpr, oracleSelectList, qualifiedOra, quoteOra, toOracleBind } from "./types.js"
 
 /**
@@ -254,7 +254,6 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
       if (!t.inserted && t.before === null && (r.op === OP.UPDATE || r.op === OP.DELETE) && !r.rollback) {
         const table = tables.get(r.key)
         if (table) t.before = beforeFromRedo(table, r.redo)
-        if (process.env.RM_ORACLE_DEBUG) console.log("[before]", r.op, r.rowid, JSON.stringify(t.before, (_k, v) => (typeof v === "bigint" ? v.toString() : v)), r.redo.slice(0, 200))
       }
     }
     // re-read final states per table
@@ -317,9 +316,17 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
       r.rowid = null
       const table = tables.get(r.key)
       if (!table) continue
+      if (r.op === OP.INSERT && table.primaryKey.length) {
+        // a LOB insert is followed by LOB writes/updates of the same row that do name its ROWID
+        const later = laterRowid(records, r, table)
+        if (later) {
+          r.rowid = later
+          continue
+        }
+      }
       let values: Map<string, string | null>
       try {
-        values = r.op === OP.INSERT ? parseRedoInsert(r.redo) : parseRedoWhere(r.redo)
+        values = resolvePositional(r.op === OP.INSERT ? parseRedoInsert(r.redo) : parseRedoWhere(r.redo), table.columns)
       } catch {
         continue
       }
@@ -353,10 +360,33 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
     }
   }
 
+  function laterRowid(records: RedoRecord[], ins: RedoRecord, table: TableSchema): string | null {
+    let values: Map<string, string | null>
+    try {
+      values = resolvePositional(parseRedoInsert(ins.redo), table.columns)
+    } catch {
+      return null
+    }
+    if (!table.primaryKey.every((k) => values.has(k))) return null
+    const want = table.primaryKey.map((k) => values.get(k)).join("\u0001")
+    for (let i = records.indexOf(ins) + 1; i < records.length; i++) {
+      const r = records[i]
+      if (r.key !== ins.key || r.op !== OP.UPDATE || !validRowid(r.rowid)) continue
+      let where: Map<string, string | null>
+      try {
+        where = resolvePositional(parseRedoWhere(r.redo), table.columns)
+      } catch {
+        continue
+      }
+      if (table.primaryKey.map((k) => where.get(k)).join("\u0001") === want) return r.rowid
+    }
+    return null
+  }
+
   function beforeFromRedo(table: TableSchema, redo: string): Row | null {
     let where: Map<string, string | null>
     try {
-      where = parseRedoWhere(redo)
+      where = resolvePositional(parseRedoWhere(redo), table.columns)
     } catch {
       return null
     }
@@ -544,7 +574,14 @@ async function readRowsAt(connector: OracleConnector, table: TableSchema, rowids
       // definition changed after the commit, or undo for that SCN is gone (long downtime): the current state is
       // newer but later transactions are applied after this one anyway
       if (!/ORA-01466|ORA-01555|ORA-08181/.test((err as Error).message)) throw err
-      rows = await run(false)
+      try {
+        rows = await run(false)
+      } catch (err2) {
+        // TRUNCATE (or MOVE) gave the table a new data object: the ROWIDs of this transaction no longer exist. After
+        // a TRUNCATE the rows are gone and the truncate event clears the target; see LAPORAN (ALTER TABLE MOVE).
+        if (!/ORA-01410/.test((err2 as Error).message)) throw err2
+        rows = []
+      }
     }
     for (const r of rows) out.set(String(r["RM$ROWID"]), canonicalOracleRow(r, table))
   }

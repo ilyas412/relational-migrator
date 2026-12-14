@@ -280,3 +280,33 @@ function decodeBinaryFloat(b: Buffer, size: 4 | 8): number {
   else for (let i = 0; i < size; i++) x[i] = ~x[i] & 0xff
   return size === 8 ? x.readDoubleBE(0) : x.readFloatBE(0)
 }
+
+/**
+ * Maps positional redo (`"COL n"` with internal-format hex values, written by LogMiner for redo older than the
+ * table's current definition) to column names and text values. `columns` are the table's columns in COLUMN_ID order;
+ * this is exact as long as columns were only added since (positions of existing columns unchanged). Values of types
+ * that cannot be decoded are left out, as if the column were absent from the redo.
+ */
+export function resolvePositional(values: Map<string, RedoValue>, columns: { name: string; sourceType?: string }[]): Map<string, RedoValue> {
+  let positional = false
+  for (const k of values.keys()) if (/^COL \d+$/.test(k)) positional = true
+  if (!positional) return values
+  const out = new Map<string, RedoValue>()
+  for (const [k, v] of values) {
+    const m = /^COL (\d+)$/.exec(k)
+    if (!m) {
+      out.set(k, v)
+      continue
+    }
+    const col = columns[Number(m[1]) - 1]
+    if (!col) continue
+    if (v === null) {
+      out.set(col.name, null)
+      continue
+    }
+    const base = (col.sourceType ?? "").toUpperCase().replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim()
+    const decoded = /^[0-9a-f]*$/i.test(v) ? decodeOracleInternal(v, base) : v
+    if (decoded !== undefined) out.set(col.name, decoded)
+  }
+  return out
+}
