@@ -206,6 +206,12 @@ describe.skipIf(!hasOracle)("Oracle (LogMiner)", () => {
     // the job shows the read position and backlog
     const detail = await api.get(`/api/jobs/${job.id}`)
     expect(detail.cdc?.resources?.pdb).toBe("FREEPDB1")
+    // a quiet source is reported idle with lag back near 0 (other commits in the database, incl. the stream's own
+    // flush row, used to keep it "stalled" with an ever-growing lag)
+    await waitFor(async () => {
+      const { job: j } = await api.get(`/api/jobs/${job.id}`)
+      return j.lagMs !== null && j.lagMs <= 2000 && j.cdcState === "idle"
+    }, 60_000, "lag kembali ≤ 2 dtk saat sumber sepi")
 
     await api.post(`/api/jobs/${job.id}/pause`)
     await waitJob(api, job.id, ["paused"])

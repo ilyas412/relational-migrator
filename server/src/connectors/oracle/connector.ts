@@ -662,11 +662,30 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     return conn ? run(conn) : this.withConn(run)
   }
 
+  /**
+   * AS OF SCN is refused (ORA-01466) for an SCN that maps to the same few seconds as the table's last DDL (SCN-to-time
+   * granularity ~3 s). A table created/altered (also ADD SUPPLEMENTAL LOG) just before the job starts would fail its
+   * snapshot: wait until the DDL is 6 s old before taking the snapshot SCN.
+   */
+  private async waitAfterDdl(table: TableSchema) {
+    try {
+      const [r] = await this.query<{ AGE: string | null }>(
+        `SELECT TO_CHAR(ROUND((SYSDATE - last_ddl_time) * 86400)) AS AGE FROM all_objects WHERE owner = :o AND object_name = :t AND object_type = 'TABLE'`,
+        { o: table.namespace, t: table.name }
+      )
+      const age = r?.AGE === null || r?.AGE === undefined ? null : Number(r.AGE)
+      if (age !== null && age >= 0 && age < 6) await new Promise((res) => setTimeout(res, (6 - age) * 1000))
+    } catch {
+      // no access to ALL_OBJECTS: the snapshot reports ORA-01466 itself
+    }
+  }
+
   async openTableReader(table: TableSchema, keyColumns: string[], opts: { consistent: boolean; readers: number }): Promise<TableReader> {
     const pool = await this.getReaderPool()
     const ref = qualifiedOra(table.namespace, table.name)
     let scn: string | null = null
     if (opts.consistent) {
+      await this.waitAfterDdl(table)
       scn = await this.currentScn()
       if (scn === null) {
         throw new Error(
@@ -1242,5 +1261,10 @@ function explainSnapshotError(err: unknown): unknown {
     )
   }
   if (/ORA-01031/.test(msg)) return new Error(`${msg.split("\n")[0]} — user butuh hak SELECT dan FLASHBACK pada tabel sumber (snapshot AS OF SCN).`)
+  if (/ORA-01466/.test(msg)) {
+    return new Error(
+      `${msg.split("\n")[0]} — struktur tabel sumber diubah (DDL) setelah titik snapshot dimulai, sehingga tabel tidak bisa dibaca AS OF SCN itu. Ulangi snapshot setelah DDL selesai.`
+    )
+  }
   return err
 }

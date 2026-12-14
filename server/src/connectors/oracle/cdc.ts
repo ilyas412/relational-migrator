@@ -116,7 +116,17 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
   const owners = () => [...new Set([...tables.values()].map((t) => t.namespace))]
   const names = () => [...new Set([...tables.values()].map((t) => t.name))]
 
-  const position = (resumeAt: bigint): CdcPosition => ({ scn: resumeAt.toString(), commitScn: lastCommit.toString(), xids: [...lastXids] })
+  /**
+   * scn: where mining resumes (held back by open transactions); commitScn/xids: last applied commit;
+   * minedScn: how far the redo has been read (the backlog/lag compares the source head with it, not with scn, so a
+   * quiet source or a long open transaction does not look like unread changes).
+   */
+  const position = (resumeAt: bigint, mined: bigint): CdcPosition => ({
+    scn: resumeAt.toString(),
+    commitScn: lastCommit.toString(),
+    xids: [...lastXids],
+    minedScn: mined.toString(),
+  })
   const oldestOpen = (): bigint | null => {
     let m: bigint | null = null
     for (const tx of open.values()) if (m === null || tx.start < m) m = tx.start
@@ -407,11 +417,12 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
     return table.primaryKey.map((k) => normalizeForCompare(row[k])).join("\u0001")
   }
 
-  async function handleCommit(xid: string, commitScn: bigint, ts: string | null) {
+  /** Applies a commit of a captured transaction; false for commits of other transactions (most of the redo). */
+  async function handleCommit(xid: string, commitScn: bigint, ts: string | null): Promise<boolean> {
     const tx = open.get(xid)
     open.delete(xid)
-    if (!tx || !tx.records.length) return
-    if (commitScn < lastCommit || (commitScn === lastCommit && lastXids.has(xid))) return // applied before a restart
+    if (!tx || !tx.records.length) return false
+    if (commitScn < lastCommit || (commitScn === lastCommit && lastXids.has(xid))) return false // applied before a restart
     const events = await buildEvents(tx.records, commitScn)
     if (commitScn === lastCommit) lastXids.add(xid)
     else lastXids = new Set([xid])
@@ -419,11 +430,12 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
     const resumeAt = oldestOpen() ?? commitScn
     const timestampMs = ts ? Date.parse(ts + "Z") - offsetMinutes * 60_000 : Date.now()
     await o.onTransaction({
-      position: position(resumeAt),
+      position: position(resumeAt, commitScn),
       commit: { scn: commitScn.toString() },
       events,
       timestampMs,
     })
+    return true
   }
 
   const loop = async () => {
@@ -444,9 +456,10 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
         const op = Number(r.OP)
         if (op === OP.COMMIT) {
           const ts = r.TS === null ? null : String(r.TS)
+          // every commit in the database (and the flush row of this stream) appears here: only captured
+          // transactions count, or a quiet source would never be reported idle
           handled.push(async () => {
-            emitted = true
-            await handleCommit(xid, scn, ts)
+            if (await handleCommit(xid, scn, ts)) emitted = true
           })
           return
         }
@@ -479,7 +492,7 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
         await h()
       }
       lo = end
-      if (!emitted && !open.size) o.onIdle?.({ position: position(lo) })
+      if (!emitted && !open.size) o.onIdle?.({ position: position(lo, lo) })
       if (end === end0) await sleep(IDLE_MS)
     }
   }
@@ -595,12 +608,14 @@ export async function oracleCdcBacklog(
   const head = await connector.currentScn()
   if (head === null) return { head: "–", bytes: null, caughtUp: null }
   const read = ctx.read ?? ctx.applied
+  // how far LogMiner has read (older positions have no minedScn: the last commit is the best known)
+  const mined = read ? String(read.minedScn ?? read.commitScn ?? read.scn) : null
   let caughtUp: boolean | null = null
-  if (read?.scn) {
+  if (mined) {
     try {
       const [r] = await connector.query<{ S: string }>(
         `SELECT TO_CHAR(ROUND((CAST(SYSTIMESTAMP AS DATE) - CAST(SCN_TO_TIMESTAMP(TO_NUMBER(:s)) AS DATE)) * 86400)) AS S FROM dual`,
-        { s: String(read.scn) }
+        { s: mined }
       )
       caughtUp = Number(r.S) <= 10
     } catch {
@@ -627,7 +642,7 @@ export async function oracleCdcBacklog(
     bytes: null,
     caughtUp,
     headPoint: { scn: head },
-    readPoint: read?.commitScn ? { scn: String(read.commitScn) } : null,
+    readPoint: mined ? { scn: mined } : null,
     warning,
   }
 }
