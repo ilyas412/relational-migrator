@@ -49,17 +49,17 @@ Satu arah dijalankan dalam satu waktu. Hasil mentah ada di `laporan/matriks-db/h
 |---|---|---|---|---|---|---|---|---|---|---|
 | ora-pg | ✓ 4,7 dtk | 4.300 | ✓ | ✓ 4,7 dtk | 2,6 dtk | ✓ | ✓ 5,3 dtk | 0 | ✓ | **LOLOS PENUH** |
 | pg-ora | ✓ 6,5 dtk | 3.066 | ✓ | ✓ 5,6 dtk | < 1 dtk | ✓ | ✓ 1,1 dtk | 0 | ✓ | **LOLOS PENUH** |
-| ora-my | ✓ 12,2 dtk | 1.641 | ✓ | ✓ 4,6 dtk | 2,9 dtk | ✓ | ✓ 4,6 dtk | 0 | ✓ | **LOLOS PENUH** |
+| ora-my | ✓ 10,5 dtk | 1.905 | ✓ | ✓ 4,6 dtk | 2,9 dtk | ✓ | ✓ 4,6 dtk | 0 | ✓ | **LOLOS PENUH** |
 | my-ora | ✓ 7,4 dtk | 2.689 | ✓ | ✓ 5,1 dtk | 3,0 dtk | ✓ | ✓ 0,8 dtk | 0 | ✓ | **LOLOS PENUH** |
-| ora-mg | ✓ 45,1 dtk | 444 | ✓ | ✓ 10,3 dtk | 12,2 dtk | ✓ | ✓ 5,2 dtk | 0 | ✓ | **LOLOS PENUH** |
+| ora-mg | ✓ 15,0 dtk | 1.332 | ✓ | ✓ 5,2 dtk | 2,7 dtk | ✓ | ✓ 5,2 dtk | 0 | ✓ | **LOLOS PENUH** |
 | mg-ora | ✗ 6,9 dtk (data ✓) | 2.958 | ✓ | ✓ 1,5 dtk | 3,1 dtk | ✓ | ✓ 1,4 dtk | 0 | ✓ | data identik; penghitung +500 |
 | ora-ora | ✓ 7,9 dtk | 2.543 | ✓ | ✓ 5,7 dtk | 2,1 dtk | ✓ | ✓ 5,3 dtk | 0 | ✓ | **LOLOS PENUH** |
 
-Pembanding arah lama pada VM yang sama: pg-pg 12.853 baris/dtk, my-pg 16.779, pg-my 2.688, pg-mg 3.602; CDC identik 3,6–4,1 dtk.
+Pembanding arah lama pada VM yang sama (hasil 30 November): pg-pg 12.853 baris/dtk, my-pg 16.779, pg-my 2.688, pg-mg 3.602; CDC identik 3,6–4,1 dtk. Kecepatan ke MySQL/MongoDB naik-turun menurut beban saat itu; perbandingan yang adil dijalankan bergantian pada waktu yang sama (temuan 13).
 
 Catatan:
 - CDC dengan sumber Oracle ±1–2 dtk lebih lambat dari sumber PG/MySQL. Ini bawaan polling LogMiner: interval baca 1 dtk, ditambah waktu `DBMS_LOGMNR.START_LOGMNR` untuk tiap jendela SCN.
-- Snapshot Oracle → MySQL/MongoDB lebih lambat dari PG → target yang sama (temuan terbuka 13).
+- Run awal ora-my/ora-mg tampak 3–8× lebih lambat dari pg-my/pg-mg. Setelah diselidiki, ternyata bukan karena Oracle (temuan 13).
 - Baris "kosmetik decimal" di log matriks: `NUMBER(12,2)` → `numeric(12,2)` / `DECIMAL(12,2)` menampilkan `1.50` vs `1.5`. Nilainya sama, dan validator menganggapnya sama.
 
 ## Ketahanan (ora-pg, pg-ora)
@@ -107,8 +107,21 @@ Temuan **terbuka** (belum diperbaiki):
 | # | Temuan | Dampak / catatan |
 |---|---|---|
 | 12 | mg-ora: penghitung baris snapshot `mx_orders` 15.500 untuk 15.000 baris, deterministik di dua run | Data target identik (validator + pembanding independen). Snapshot Mongo tidak *point-in-time*, dan sisa tulisan seed ikut diputar ulang dari change stream sebagai upsert ke baris yang sama. Arah mg-* lain di VM ini tidak menunjukkannya, sehingga dugaannya hanya terlihat bila target lambat (Oracle). Perlu diperiksa apakah penghitung menghitung upsert ulang sebagai baris baru |
-| 13 | Snapshot Oracle → MySQL (728–1.641 baris/dtk di tiga run) dan → MongoDB (444 baris/dtk) 1,6–8× lebih lambat daripada PG → target yang sama | Baca Oracle saja: 20.000 baris dalam 0,3 dtk (diukur langsung dengan pembaca konektor), jadi waktunya habis di jalur transform/tulis untuk baris dari Oracle. Penyebab belum ditemukan; ora-pg tidak terdampak |
 | 14 | CDC sumber Oracle untuk backlog banyak transaksi kecil: ±208 transaksi/dtk (sumber PG: ±2.300) | Setiap jendela SCN membuka sesi LogMiner baru, dan baris yang berubah dibaca ulang `AS OF SCN` commit per transaksi. Cukup untuk uji ini, tetapi bisa jadi batas pada sumber sibuk |
+
+Temuan yang **diselidiki dan ditutup** (bukan bug aplikasi):
+
+**13. Snapshot Oracle → MySQL/MongoDB "lebih lambat" dari PG → target yang sama.** Run awal: ora-my 728–1.641 baris/dtk dan ora-mg 444 baris/dtk, dibanding hasil lama pg-my 2.688 dan pg-mg 3.602. Penyelidikan:
+- Jalur Oracle sendiri cepat. Dengan pipeline job yang sama (baca `AS OF SCN` → transform → tulis), di luar runner, 20.000 baris selesai dalam ±1,4 dtk ke MySQL dan ±2,6 dtk ke MongoDB. Hasilnya sama dengan konkurensi seperti job (4 chunk × 4 pembaca × 2 tabel).
+- Build `rm-api` sementara dengan pengukuran per batch menunjukkan waktunya habis di `write` ke target. Pada run lambat, satu `bulkWrite` MongoDB berisi 1–16 dokumen butuh 2,3–3,8 dtk, dan 1.000 dokumen butuh 4–9 dtk. Pada run cepat dengan kode yang sama: 0,3–0,5 dtk dan 0,4–1,6 dtk. Event loop Node tidak terblokir (jeda > 150 ms hanya sekali), dan CPU VM tidak penuh (±25%).
+- Run bergantian pada waktu yang sama, dengan build tanpa pengukuran:
+
+  | Target | dari PostgreSQL | dari Oracle |
+  |---|---|---|
+  | MySQL | 2.238, 1.940 baris/dtk | 2.013, 1.905 baris/dtk |
+  | MongoDB | 2.193 baris/dtk (1.587 saat lambat) | 2.041, 1.332 baris/dtk |
+
+Kesimpulan: tidak ada perlambatan khusus sumber Oracle. Selisih di run awal berasal dari latensi tulis yang berubah-ubah, paling jelas di cluster MongoDB bersama (remote; setiap perintah tulis biasanya 300–700 ms). Run awal itu juga dibandingkan dengan hasil lama tanggal 30 November, bukan run pada waktu yang sama. Kode tidak diubah untuk temuan ini. Penyebab kenaikan latensi cluster pada jam itu tidak bisa dipastikan dari VM ini.
 
 Catatan lain dari pengujian:
 - **Temuan 15 (skrip uji)**: memutus sesi CDC dengan `ALTER SYSTEM KILL SESSION` gagal bila sesi sudah selesai sendiri (ORA-00030), sehingga `kredensial_diganti` GAGAL di run pertama. Loop kill sekarang toleran.
@@ -130,7 +143,7 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 
 - 20 skenario ketahanan belum diadaptasi untuk arah Oracle. Contoh: DROP/RENAME COLUMN, ubah tipe, perlebar teks, DROP/RENAME/CREATE TABLE saat CDC, DDL saat snapshot, gangguan di target (drop tabel/kolom target, kunci tabel, indeks unik), nilai ekstrem per mesin, tabel tanpa PK, dan nama aneh. Skrip melaporkannya sebagai LEWAT "belum diadaptasi".
 - Ketahanan hanya untuk ora-pg dan pg-ora; arah Oracle ↔ MySQL/MongoDB hanya lewat matriks.
-- Temuan terbuka 12–14.
+- Temuan terbuka 12 dan 14.
 - Oracle 19c/21c, RAC, TLS (TCPS) belum diuji di VM (TCPS diimplementasikan, tanpa listener TCPS).
 - Uji beban besar (jutaan baris, sumber sibuk berjam-jam) belum dilakukan.
 - `recovery.test.ts` (jeda saat snapshot MySQL) sesekali timeout saat seluruh suite berjalan di VM 2 CPU; perlu diperiksa terpisah.
