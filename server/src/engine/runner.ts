@@ -7,6 +7,7 @@ import { transformEvents } from "../core/transform.js"
 import { decodeStorable, encodeStorable } from "../core/serde.js"
 import { createConnector, isTransientError, type Connector } from "../connectors/registry.js"
 import type { CdcPosition, CdcStream, CdcTransaction, ChangeEvent, ChunkState, SnapshotPoint } from "../connectors/types.js"
+import { SnapshotSchemaChangedError } from "../connectors/types.js"
 import { getConnection, getSchemaFor, mergeSchemaCache, toConfig } from "../connections/repo.js"
 import { getCheckpoint, getJobTables, jobSettings, type JobRow, type JobTableRow } from "../jobs/repo.js"
 import { JobMetrics, PgKeyMap, SourceClock, jobLog, saveErrorRecords, throttle, type PendingError } from "./support.js"
@@ -395,7 +396,7 @@ export class JobRunner {
         this.checkStop()
         const t = todo[next++]
         try {
-          await this.snapshotTable(t, false)
+          await this.snapshotTableFollowingDdl(t)
         } catch (err) {
           if (err instanceof StopRequested || this.stop.signal.aborted) throw new StopRequested()
           if (isTransientError(err)) throw err
@@ -459,6 +460,33 @@ export class JobRunner {
     }
     if (t.plan) await this.target.clearTable(t.plan)
     for (const a of t.arrays) await this.target.clearTable(a.plan)
+  }
+
+  /**
+   * Snapshot of one table; when the source can't keep reading it because its structure changed mid-snapshot
+   * (SnapshotSchemaChangedError), the mapping follows the new structure and the table is copied again from an empty
+   * target at a new snapshot point (rows of the interrupted copy may be stale). At most 3 restarts.
+   */
+  private async snapshotTableFollowingDdl(t: CompiledTable) {
+    for (let restart = 0; ; restart++) {
+      try {
+        return await this.snapshotTable(t, false)
+      } catch (err) {
+        if (!(err instanceof SnapshotSchemaChangedError) || restart >= 3) throw err
+        this.checkStop()
+        await this.log("warn", `Struktur tabel sumber ${t.key} berubah saat snapshot; snapshot tabel ini diulang dari awal dengan struktur baru`, {
+          table: t.key,
+          error: err.message,
+        })
+        await new Promise((r) => setTimeout(r, 2000))
+        await this.evolveTable(this.compiled.byKey.get(t.key) ?? t)
+        t = this.compiled.byKey.get(t.key) ?? t
+        const row = this.tableRows.get(t.key)!
+        row.chunks = []
+        row.needs_clear = true
+        await pool.query("UPDATE job_tables SET chunks = '[]', needs_clear = true, updated_at = now() WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key])
+      }
+    }
   }
 
   private async snapshotTable(t: CompiledTable, refresh: boolean) {

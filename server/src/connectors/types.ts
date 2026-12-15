@@ -283,3 +283,10 @@ export interface TargetConnector {
   /** Cancels the statements running right now on this connector's connections (job cancelled); they fail with an error. */
   cancelRunning?(): Promise<void>
 }
+
+/**
+ * The source table's structure changed (DDL) while its snapshot was being read, and the source cannot keep reading
+ * the old structure (Oracle: AS OF SCN after DROP COLUMN gives ORA-00904/ORA-01466; PostgreSQL and MySQL block the
+ * DDL until the snapshot ends instead). The runner reads the table's structure again and restarts its snapshot.
+ */
+export class SnapshotSchemaChangedError extends Error {}

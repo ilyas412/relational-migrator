@@ -64,14 +64,14 @@ Catatan:
 
 ## Ketahanan (ora-pg, pg-ora)
 
-`server/scripts/ketahanan.ts <arah> all`. Kategori hasil sama dengan `laporan/ketahanan/LAPORAN.md`. 13 skenario diadaptasi untuk Oracle; 20 skenario lain ditandai LEWAT "belum diadaptasi" (lihat *Yang belum*). Hasil mentah ada di `laporan/ketahanan/hasil/ora-pg.json` dan `pg-ora.json`.
+`server/scripts/ketahanan.ts <arah> all`. Kategori hasil sama dengan `laporan/ketahanan/LAPORAN.md`. Ke-33 skenario sudah diadaptasi untuk Oracle. Regresi penuh terakhir (setelah perbaikan 16 dan 17): **ora-pg 31 LOLOS + 2 TERTANGANI, pg-ora 29 LOLOS + 4 TERTANGANI, 0 GAGAL**. Semua yang TERTANGANI juga TERTANGANI di arah PG/MySQL; tidak ada yang lebih buruk dari arah lama. Hasil mentah: `laporan/ketahanan/hasil/ora-pg.json`, `pg-ora.json`.
 
 | Skenario | ora-pg | pg-ora |
 |---|---|---|
 | `ddl_tambah_kolom` — ADD COLUMN di sumber saat CDC | LOLOS (setelah perbaikan 9) | LOLOS |
 | `ddl_truncate` — TRUNCATE sumber saat CDC | LOLOS | LOLOS |
 | `throughput_cdc` — 3.000 transaksi kecil vs 1 transaksi 3.000 baris | LOLOS; identik 2,6–2,8 dtk setelah tulisan terakhir (laju dibatasi commit Oracle di disk lambat: ±55 commit/dtk) | LOLOS; identik 2,6–3,0 dtk |
-| `backlog_setelah_jeda` — 6.000 transaksi tertunda | LOLOS, 4,9 dtk (±1.230 transaksi/dtk; sebelum perbaikan 14: 28,8 dtk, ±208/dtk) | LOLOS, 2,6 dtk (±2.306 transaksi/dtk) |
+| `backlog_setelah_jeda` — 6.000 transaksi tertunda | LOLOS, 4,8–4,9 dtk (±1.230–1.250 transaksi/dtk; sebelum perbaikan 14: 28,8 dtk, ±208/dtk) | LOLOS, 2,6 dtk (±2.306 transaksi/dtk) |
 | `target_mati` — server target restart | LOLOS, pulih 15 dtk | LOLOS (restart Oracle 168 dtk), pulih 3 dtk |
 | `sumber_mati` — server sumber restart (container Oracle `henti` + `mulai`) | LOLOS setelah perbaikan 10 (run terakhir: restart 227 dtk, identik 9 dtk kemudian) | LOLOS |
 | `putus_replikasi` — sesi CDC diputus paksa (`ALTER SYSTEM KILL SESSION` / terminate walsender) | LOLOS | LOLOS |
@@ -81,8 +81,30 @@ Catatan:
 | `transaksi_besar` — satu transaksi besar | LOLOS | LOLOS |
 | `kredensial_diganti` — password user CDC/replikasi diganti saat CDC | LOLOS: masalah autentikasi ditandai; setelah koneksi diperbarui job menyusul tanpa hilang | LOLOS |
 | `log_hilang_saat_jeda` — log yang dibutuhkan dihapus saat job dijeda | LOLOS: redo/arsip dihapus (`SWITCH LOGFILE` ×4 + RMAN `DELETE ARCHIVELOG`); job snapshot ulang otomatis tanpa kehilangan data | TERTANGANI: slot PG dihapus; job berhenti dengan pesan "pilih Ulangi snapshot" |
+| `ddl_hapus_kolom` — DROP COLUMN di sumber saat CDC | LOLOS | LOLOS |
+| `ddl_ganti_nama_kolom` — RENAME COLUMN di sumber saat CDC | LOLOS: nilai kolom yang diganti nama tetap sampai | LOLOS |
+| `ddl_ubah_tipe` — `NUMBER(10)` → `NUMBER(19)` (PG: int → bigint), lalu nilai > int32 | LOLOS | LOLOS |
+| `ddl_perlebar_teks` — `VARCHAR2(100)` → `VARCHAR2(400)`, lalu teks 300 karakter | LOLOS | LOLOS |
+| `ddl_hapus_tabel` — tabel lain dalam pipeline di-DROP | LOLOS (tabel lain jalan terus; drop tidak ditandai, sama dengan arah lama) | LOLOS |
+| `ddl_tabel_baru` — tabel baru di luar pipeline | LOLOS | LOLOS |
+| `ddl_ganti_nama_tabel` — tabel lain dalam pipeline diganti nama | LOLOS (sama: rename tidak ditandai) | LOLOS |
+| `ddl_saat_snapshot` — ADD + DROP COLUMN saat snapshot | LOLOS setelah perbaikan 16 (run pertama: snapshot gagal, ORA-00904) | LOLOS |
+| `ddl_saat_jeda` — ADD + DROP COLUMN saat job dijeda | LOLOS | LOLOS |
+| `target_kolom_dihapus` — DBA menghapus kolom target | TERTANGANI: replikasi berhenti dengan pesan jelas (sama dengan pg-pg/my-pg) | TERTANGANI: ORA-00904 ditandai |
+| `target_baris_dihapus` — baris dihapus manual di target | LOLOS: dipulihkan dari update | LOLOS |
+| `target_bentrok_unik` — indeks unik tambahan di target | LOLOS: hanya baris bentrok ke error records | LOLOS |
+| `target_terkunci` — tabel target dikunci 30 dtk (PG `LOCK … ACCESS EXCLUSIVE` / Oracle `LOCK TABLE … IN EXCLUSIVE MODE`) | LOLOS | LOLOS |
+| `target_tabel_dihapus` — DBA menghapus tabel target | TERTANGANI: job berhenti, minta "Ulangi snapshot" (sama dengan arah lama) | TERTANGANI |
+| `nama_aneh` — nama dengan spasi, huruf besar/kecil, kata kunci, tanda minus, huruf non-ASCII; kunci gabungan | LOLOS (tabel `"kt Pesanan-Ä"`) | LOLOS |
+| `dua_job_satu_sumber` — dua job CDC dari tabel sumber yang sama | LOLOS (dua sesi LogMiner) | LOLOS |
+| `transaksi_terbuka` — transaksi sumber terbuka saat job dimulai, commit 30 dtk kemudian | LOLOS setelah perbaikan 17 (run pertama: GAGAL, isi transaksi hilang tanpa tanda) | LOLOS |
+| `baris_panas` — 300 update beruntun, hapus+sisip kunci sama, ubah kunci, sisip+hapus dalam satu transaksi | LOLOS | LOLOS |
+| `nilai_ekstrem` — nilai ekstrem khas mesin sumber, snapshot dan CDC | LOLOS: 14/14 sama (tahun 0001 dan 9999, ±2³¹, desimal batas, aksara Jawa + emoji 1.600 byte, tab/CR/LF) | LOLOS: 8 sama, 6 error record (`infinity`, `-infinity`, `NaN` tidak ada padanannya di Oracle), 0 hilang tanpa tanda. `''` sampai sebagai NULL (sifat Oracle, temuan 8) |
+| `tanpa_kunci_primer` — tabel tanpa PK, UPDATE/DELETE saat CDC | LOLOS: isi sama (multiset). Tabel diberi `SUPPLEMENTAL LOG DATA (ALL) COLUMNS` | TERTANGANI: job menolak dengan perintah `REPLICA IDENTITY FULL` (sama dengan pg-pg/pg-my) |
 
-Run pertama ora-pg: 10 LOLOS, 1 TERTANGANI, 2 GAGAL. Ketiga kasus itu dijalankan ulang setelah perbaikan 9, 10, dan perbaikan skrip uji (temuan 15).
+Run pertama ora-pg (13 skenario): 10 LOLOS, 1 TERTANGANI, 2 GAGAL. Ketiga kasus itu dijalankan ulang setelah perbaikan 9, 10, dan perbaikan skrip uji (temuan 15). Run pertama 20 skenario tambahan: ora-pg 1 GAGAL (`transaksi_terbuka`, temuan 17) dan `ddl_saat_snapshot` gagal (temuan 16); pg-ora 1 GAGAL (`nilai_ekstrem`, perbandingan skrip: `''` vs NULL, lihat di bawah).
+
+Adaptasi skrip: perintah SQL skenario diterjemahkan ke dialek Oracle (`ADD (…)`, `VARCHAR2(n CHAR)`, placeholder `:n`). Tabel sumber yang dibuat di tengah skenario diberi supplemental logging (PK, atau ALL untuk tabel tanpa PK), seperti yang diminta pemeriksaan prasyarat aplikasi. Pembanding hasil menganggap `''` di sumber sama dengan NULL di target Oracle; ini aturan yang sama dengan validator aplikasi (temuan 8). Dari 6 baris pg-ora yang terkena aturan ini, tidak ada yang berbeda selain `''`→NULL.
 
 ## Temuan
 
@@ -103,6 +125,8 @@ Bug yang ditemukan saat uji dan **sudah diperbaiki** di cabang ini:
 | 11 | Peringatan palsu "CDC macet" 1 dtk setelah CDC dimulai: waktu baca terakhir dihitung dari 0 (1970) sebelum baca pertama | Dihitung dari awal stream (berlaku untuk semua jenis sumber) |
 | 12 | Sumber MongoDB: batch `insertMany` terakhir sebelum job dimulai (satu entri oplog, sampai 500 dokumen) diputar ulang dari change stream setelah snapshot. Di mg-ora `rows_written` `mx_orders` jadi 15.500 untuk 15.000 baris dan 500 baris ditulis dua kali ke target. Data tetap identik karena berupa upsert. Terjadi bila tidak ada tulisan lain di cluster antara seed dan awal job, sehingga arah mg-* lain kebetulan lolos | Titik awal CDC dan titik snapshot dari `operationTime` sekarang eksklusif (`afterPoint`: tick berikutnya). `startAtOperationTime` bersifat inklusif, padahal entri pada `operationTime` sudah terlihat oleh snapshot. Dibuktikan langsung di cluster: 500 event terputar ulang sebelum perbaikan, 0 sesudahnya. Regresi: tes unit, `mongo-cdc-bulk` 5/5, matriks mg-ora/mg-pg/mg-my/mg-mg lolos penuh, ketahanan mg-pg (tulis saat snapshot, kill -9 saat snapshot/CDC, backlog, putus replikasi) lolos |
 | 14 | CDC sumber Oracle mengejar backlog banyak transaksi kecil hanya ±208 transaksi/dtk (sumber PG ±2.300): baris yang berubah dibaca ulang dengan satu query `AS OF SCN` per transaksi | Transaksi berturut-turut dalam satu jendela LogMiner (sampai 1.000) membaca ulang barisnya sekali, pada SCN commit tertinggi kelompok. Hapus kunci lama tetap per transaksi dari redo. Transaksi dengan DDL (TRUNCATE/ALTER) tetap diproses sendiri, dan posisi resume tetap per transaksi. Yang dilewati hanya keadaan antara di dalam kelompok; target sampai tepat di keadaan sumber pada SCN itu, dan restart di tengah kelompok memutar ulang secara idempoten. Jaring pengaman: baris yang di-insert/update tetapi tidak ada pada SCN kelompok, tanpa delete yang menjelaskannya, membuat transaksi itu dibaca ulang per commit seperti dulu dan dicatat sebagai peringatan. Hasil: backlog 6.000 transaksi **4,9 dtk (±1.230 transaksi/dtk, 5,9×)** |
+| 16 | Snapshot sumber Oracle gagal bila tabelnya di-ALTER (DROP/ADD COLUMN) saat snapshot berjalan: `ORA-00904: "NOTE": invalid identifier` (atau ORA-01466), job gagal. PG/MySQL tidak kena karena DDL menunggu snapshot selesai; Oracle tidak menahan DDL untuk query `AS OF SCN` | Konektor menandai kesalahan itu sebagai `SnapshotSchemaChangedError`. Runner lalu membaca ulang struktur tabel, memperbarui pemetaan (kolom baru ditambahkan ke target, kolom yang hilang tidak diisi lagi), mengosongkan target tabel itu, dan mengulang snapshot tabel itu saja di titik SCN baru (maks. 3 kali, dicatat sebagai peringatan). Tabel lain tidak terganggu. 4 dari 5 run ulang benar-benar melewati jalur ini (DDL jatuh di tengah snapshot), dan semuanya LOLOS |
+| 17 | **Kehilangan data tanpa tanda:** transaksi yang sudah terbuka di sumber Oracle saat job dimulai dan di-commit setelahnya hilang (INSERT tidak sampai, UPDATE tidak diterapkan; job tetap *running*). LogMiner mulai dari SCN saat ini, padahal perubahan awal transaksi itu ada di redo sebelumnya | `prepareCdc` mulai menambang dari `MIN(start_scn)` di `V$TRANSACTION` (transaksi terbuka tertua), tetapi hanya menerapkan commit setelah SCN saat ini (`commitScn`); commit sebelumnya sudah ada di snapshot. Hak yang dipakai (`SELECT_CATALOG_ROLE`) sudah termasuk prasyarat. LOLOS di ora-pg (skenario `transaksi_terbuka`) |
 
 Temuan yang **diselidiki dan ditutup** (bukan bug aplikasi):
 
@@ -143,8 +167,8 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 
 ## Yang belum
 
-- 20 skenario ketahanan belum diadaptasi untuk arah Oracle. Contoh: DROP/RENAME COLUMN, ubah tipe, perlebar teks, DROP/RENAME/CREATE TABLE saat CDC, DDL saat snapshot, gangguan di target (drop tabel/kolom target, kunci tabel, indeks unik), nilai ekstrem per mesin, tabel tanpa PK, dan nama aneh. Skrip melaporkannya sebagai LEWAT "belum diadaptasi".
 - Ketahanan hanya untuk ora-pg dan pg-ora; arah Oracle ↔ MySQL/MongoDB hanya lewat matriks.
+- Perbaikan 17 memakai transaksi terbuka tertua di seluruh PDB. Jika ada sesi yang lupa commit berjam-jam, job baru akan menambang sejak awal transaksi itu: lebih lambat di awal, atau gagal dengan pesan log arsip hilang bila redo-nya sudah dihapus. Ini belum diuji.
 - Kegagalan `throughput_cdc` yang terjadi sekali dan tidak terulang (lihat *Temuan*): perlu dipantau di uji beban panjang.
 - Oracle 19c/21c, RAC, TLS (TCPS) belum diuji di VM (TCPS diimplementasikan, tanpa listener TCPS).
 - Uji beban besar (jutaan baris, sumber sibuk berjam-jam) belum dilakukan.

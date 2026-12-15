@@ -19,6 +19,7 @@ import type {
   TargetTablePlan,
   WriteOp,
 } from "../types.js"
+import { SnapshotSchemaChangedError } from "../types.js"
 import {
   ORACLE_IN_LIMIT,
   ORACLE_SESSION_SQL,
@@ -808,15 +809,24 @@ export class OracleConnector implements SourceConnector, TargetConnector {
   }
 
   async prepareCdc(ctx: { jobSeq: number; jobKey: string; tables: TableSchema[]; resources: CdcResources }) {
-    const scn = await this.withConn(async (c) => {
-      const r = await c.execute<{ S: string }>(`SELECT TO_CHAR(current_scn) AS S FROM v$database`, [], QUERY_OPTS)
-      return r.rows![0].S
+    // Mining starts at the start of the oldest transaction still open (its earlier changes are in redo before the
+    // current SCN and would otherwise be missed when it commits); only commits after the current SCN are applied
+    // (commitScn), the earlier ones are in the snapshot.
+    const { scn, from } = await this.withConn(async (c) => {
+      const r = await c.execute<{ S: string; T: string | null }>(
+        `SELECT TO_CHAR(current_scn) AS S, (SELECT TO_CHAR(MIN(start_scn)) FROM v$transaction) AS T FROM v$database`,
+        [],
+        QUERY_OPTS
+      )
+      const now = r.rows![0].S
+      const open = r.rows![0].T
+      return { scn: now, from: open !== null && BigInt(open) < BigInt(now) ? open : now }
     })
     const [pdb] = await this.query<{ C: string; CDB: string }>(
       `SELECT SYS_CONTEXT('USERENV', 'CON_NAME') AS C, (SELECT cdb FROM v$database) AS CDB FROM dual`
     )
     const resources: CdcResources = { ...ctx.resources, pdb: pdb.CDB === "YES" ? pdb.C : null }
-    return { start: { scn, commitScn: scn, xids: [] } as CdcPosition, resources }
+    return { start: { scn: from, commitScn: scn, xids: [] } as CdcPosition, resources }
   }
 
   async streamChanges(ctx: {
@@ -1261,9 +1271,11 @@ function explainSnapshotError(err: unknown): unknown {
     )
   }
   if (/ORA-01031/.test(msg)) return new Error(`${msg.split("\n")[0]} — user butuh hak SELECT dan FLASHBACK pada tabel sumber (snapshot AS OF SCN).`)
-  if (/ORA-01466/.test(msg)) {
-    return new Error(
-      `${msg.split("\n")[0]} — struktur tabel sumber diubah (DDL) setelah titik snapshot dimulai, sehingga tabel tidak bisa dibaca AS OF SCN itu. Ulangi snapshot setelah DDL selesai.`
+  // DDL on the table after the snapshot SCN: the old structure can't be read AS OF that SCN (ORA-01466), or a
+  // dropped/renamed column no longer exists for the query (ORA-00904). The runner restarts this table's snapshot.
+  if (/ORA-01466|ORA-00904/.test(msg)) {
+    return new SnapshotSchemaChangedError(
+      `${msg.split("\n")[0]} — struktur tabel sumber diubah (DDL) saat snapshot berjalan, sehingga tabel tidak bisa dibaca lagi AS OF SCN awal snapshot.`
     )
   }
   return err

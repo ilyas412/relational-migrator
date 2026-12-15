@@ -233,6 +233,14 @@ function oraRoot(sqlText: string) {
 }
 const oraExpr = (col: string, ph: string) => (LT[col] === "ts" ? `TO_TIMESTAMP(${ph}, 'YYYY-MM-DD HH24:MI:SS.FF6')` : LT[col] === "dec" ? `TO_NUMBER(${ph})` : ph)
 const oraCol = (c: string) => c.toUpperCase()
+/** nama sederhana disimpan Oracle dalam HURUF BESAR; nama lain (spasi, huruf campuran) persis seperti dikutip */
+const oraName = (n: string) => (/^[a-z_][a-z0-9_$#]*$/i.test(n) ? n.toUpperCase() : n)
+/** kolom HURUF BESAR sederhana → huruf kecil (sama dengan kolom kt_* di mesin lain); nama kutipan tetap */
+const oraKey = (k: string) => (/^[A-Z_][A-Z0-9_$#]*$/.test(k) ? k.toLowerCase() : k)
+/** supplemental logging untuk tabel sumber yang dibuat di tengah skenario (CDC LogMiner butuh kunci/semua kolom di redo) */
+async function oraSupp(table: string, kind: "PRIMARY KEY" | "ALL" = "PRIMARY KEY") {
+  await oraDo("system", (c) => c.execute(`ALTER TABLE ${SRC_DB}."${oraName(table)}" ADD SUPPLEMENTAL LOG DATA (${kind}) COLUMNS`))
+}
 async function restartOracle() {
   const s = Date.now()
   execFileSync("bash", [oraScript, "henti"], { stdio: "ignore" })
@@ -435,8 +443,22 @@ async function deleteRows(eng: Eng, db: string, table: string, ids: number[]) {
   if (eng === "pg") await pgDo(db, (c) => c.query(`DELETE FROM "${table}" WHERE id = ANY($1::int[])`, [ids]))
   else await myDo(db, (c) => c.query(`DELETE FROM \`${table}\` WHERE id IN (?)`, [ids]))
 }
+/** Teks SQL gaya PostgreSQL/MySQL → Oracle: ADD COLUMN, varchar/text, placeholder, `public.`/backtick. */
+function toOracleSql(text: string): string {
+  let t = text.replace(/\bpublic\./g, "").replace(/`/g, '"').replace(/\bvarchar\((\d+)\)/gi, "VARCHAR2($1 CHAR)")
+  if (/^\s*CREATE TABLE/i.test(t)) t = t.replace(/\btext\b/g, "VARCHAR2(4000 CHAR)")
+  t = t.replace(/\bADD COLUMN (\S+) (.+)$/i, "ADD ($1 $2)")
+  let n = 0
+  return t.replace(/\$(\d+)|\?/g, (_m, d) => `:${d ?? ++n}`)
+}
+
 async function sql(eng: Eng, db: string, text: string, vals: unknown[] = []) {
-  if (eng !== "pg" && eng !== "my") throw new Error(`sql() hanya untuk PostgreSQL/MySQL, bukan ${eng}`)
+  if (eng === "mg") throw new Error("sql() bukan untuk MongoDB")
+  if (eng === "ora")
+    return oraDo(db, async (c) => {
+      const r = await c.execute<Row>(toOracleSql(text), vals as oracledb.BindParameters, { outFormat: oracledb.OUT_FORMAT_OBJECT, autoCommit: true })
+      return (r.rows ?? []).map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [oraKey(k), v])))
+    })
   if (eng === "pg") return (await pgDo(db, (c) => c.query(text, vals))).rows
   return (await myDo(db, (c) => c.query(text, vals)))[0] as any
 }
@@ -459,8 +481,9 @@ async function readAll(eng: Eng, db: string, table: string): Promise<Row[]> {
   if (eng === "my") return myDo(db, async (c) => (await c.query(`SELECT * FROM \`${table}\``))[0] as Row[])
   if (eng === "ora")
     return oraDo("system", async (c) => {
-      const r = await c.execute<Row>(`SELECT ${await oraSelectList(c, db, table.toUpperCase())} FROM ${db}.${table.toUpperCase()}`, [], { outFormat: oracledb.OUT_FORMAT_OBJECT })
-      return (r.rows ?? []).map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k.toLowerCase(), v])))
+      const name = oraName(table)
+      const r = await c.execute<Row>(`SELECT ${await oraSelectList(c, db, name)} FROM ${db}."${name}"`, [], { outFormat: oracledb.OUT_FORMAT_OBJECT })
+      return (r.rows ?? []).map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [oraKey(k), v])))
     })
   return (await (await mongo()).db(db).collection(table).find({}).toArray()) as Row[]
 }
@@ -522,6 +545,7 @@ function tv(t: Row, col: string): unknown {
     const x = typeof t._extra === "string" ? JSON.parse(t._extra) : t._extra
     if (x && Object.prototype.hasOwnProperty.call(x, col)) return x[col]
   }
+  if (!Object.prototype.hasOwnProperty.call(t, col) && Object.prototype.hasOwnProperty.call(t, col.toLowerCase())) return t[col.toLowerCase()]
   return t[col]
 }
 /** Sama secara nilai. Batasan yang diketahui: Date MongoDB hanya milidetik; objek ke kolom teks disimpan sebagai teks JSON. */
@@ -531,6 +555,8 @@ function sameVal(col: string, a: string, b: string): boolean {
   if (a.startsWith("j:") && (b === `s:${a.slice(2)}` || b === `j:${a.slice(2)}`)) return true
   // tanggal nol MySQL ("0000-00-00") berarti "tidak ada tanggal": NULL di target (konvensi Connector/J)
   if (/^ts:\?*0000-00-00/.test(a) && b === "null") return true
+  // Oracle menyimpan string kosong sebagai NULL (sifat mesin, temuan 8 laporan/oracle; validator aplikasi juga begitu)
+  if (tgtEng === "ora" && a === "s:" && b === "null") return true
   return false
 }
 
@@ -696,7 +722,7 @@ function connBody(eng: Eng, role: "src" | "tgt", db: string, creds: ConnCreds = 
   }
   return { name, type: "mongodb", host: mongoHosts[0]?.host ?? "", port: 27017, database: db, username: mongoUser, password: mongoPass, options: { uri: mongoUriNoCred }, maxConcurrentJobs: 2 }
 }
-const tableKey = (eng: Eng, db: string, t: string) => (eng === "pg" ? `public.${t}` : eng === "ora" ? `${db}.${t.toUpperCase()}` : `${db}.${t}`)
+const tableKey = (eng: Eng, db: string, t: string) => (eng === "pg" ? `public.${t}` : eng === "ora" ? `${db}.${oraName(t)}` : `${db}.${t}`)
 
 interface Ctx {
   jobId: string
@@ -930,10 +956,6 @@ async function oraCredentialScenario(): Promise<Outcome> {
 }
 
 /** Skenario yang sudah diadaptasi untuk arah dengan Oracle; selebihnya LEWAT (dicatat). */
-const ORA_SCENARIOS = new Set([
-  "ddl_tambah_kolom", "ddl_truncate", "throughput_cdc", "backlog_setelah_jeda", "target_mati", "sumber_mati", "putus_replikasi",
-  "api_mati_cdc", "api_mati_snapshot", "tulis_saat_snapshot", "transaksi_besar", "kredensial_diganti", "log_hilang_saat_jeda",
-])
 
 const scenarios: Scenario[] = [
   // ── DDL di sumber saat CDC berjalan
@@ -1016,6 +1038,7 @@ const scenarios: Scenario[] = [
       const ctx = await setupJob({})
       if (srcEng === "pg") await sql("pg", SRC_DB, `ALTER TABLE kt_items ALTER COLUMN qty TYPE bigint`)
       if (srcEng === "my") await sql("my", SRC_DB, `ALTER TABLE kt_items MODIFY COLUMN qty bigint`)
+      if (srcEng === "ora") await sql("ora", SRC_DB, `ALTER TABLE kt_items MODIFY (qty NUMBER(19))`)
       const ins = newIds(5)
       await insertRows(srcEng, SRC_DB, "kt_items", ins.map((i, k) => item(i, { qty: 5_000_000_000 + k })))
       await updateRows(srcEng, SRC_DB, "kt_items", [1, 2], { qty: 7_000_000_000 })
@@ -1032,6 +1055,7 @@ const scenarios: Scenario[] = [
       const ctx = await setupJob({})
       if (srcEng === "pg") await sql("pg", SRC_DB, `ALTER TABLE kt_items ALTER COLUMN name TYPE varchar(400)`)
       if (srcEng === "my") await sql("my", SRC_DB, `ALTER TABLE kt_items MODIFY COLUMN name varchar(400)`)
+      if (srcEng === "ora") await sql("ora", SRC_DB, `ALTER TABLE kt_items MODIFY (name VARCHAR2(400 CHAR))`)
       const long = "Ω".repeat(150) + "x".repeat(150)
       await insertRows(srcEng, SRC_DB, "kt_items", newIds(3).map((i) => item(i, { name: long })))
       await updateRows(srcEng, SRC_DB, "kt_items", [3], { name: long })
@@ -1093,7 +1117,7 @@ const scenarios: Scenario[] = [
     async run() {
       const ctx = await setupJob({})
       if (srcEng === "mg") await (await mongo()).db(SRC_DB).collection("kt_logs").rename("kt_logs_lama")
-      else await sql(srcEng, SRC_DB, srcEng === "pg" ? `ALTER TABLE kt_logs RENAME TO kt_logs_lama` : `RENAME TABLE kt_logs TO kt_logs_lama`)
+      else await sql(srcEng, SRC_DB, srcEng === "my" ? `RENAME TABLE kt_logs TO kt_logs_lama` : `ALTER TABLE kt_logs RENAME TO kt_logs_lama`)
       await sleep(2000)
       await churn(20, "stlh-rename")
       const r = await waitSame("kt_items", ITEM_COLS, 120_000)
@@ -1278,6 +1302,12 @@ const scenarios: Scenario[] = [
             await sleep(30_000)
             await c.query("COMMIT")
           })
+        else if (tgtEng === "ora")
+          await oraDo(TGT_DB, async (c) => {
+            await c.execute("LOCK TABLE KT_ITEMS IN EXCLUSIVE MODE")
+            await sleep(30_000)
+            await c.commit()
+          })
         else
           await myDo(TGT_DB, async (c) => {
             await c.query("LOCK TABLES kt_items WRITE")
@@ -1374,6 +1404,10 @@ const scenarios: Scenario[] = [
         } else if (srcEng === "my") {
           await sql("my", SRC_DB, "CREATE TABLE `" + T + "` (`Select` int, `group` varchar(20), `nama kolom` text, `Order-Id` int, PRIMARY KEY (`Select`, `group`))")
           await sql("my", SRC_DB, "INSERT INTO `" + T + "` VALUES (1,'a','satu',10),(1,'b','dua',20),(2,'a','tiga',30)")
+        } else if (srcEng === "ora") {
+          await sql("ora", SRC_DB, `CREATE TABLE "${T}" ("Select" NUMBER(10), "group" VARCHAR2(20 CHAR), "nama kolom" VARCHAR2(400 CHAR), "Order-Id" NUMBER(10), PRIMARY KEY ("Select", "group"))`)
+          await sql("ora", SRC_DB, `INSERT INTO "${T}" VALUES (1,'a','satu',10),(1,'b','dua',20),(2,'a','tiga',30)`)
+          await oraSupp(T)
         } else {
           await (await mongo()).db(SRC_DB).collection(T).insertMany([
             { _id: new Int32(1), Select: 1, group: "a", "nama kolom": "satu", "Order-Id": 10 },
@@ -1396,6 +1430,10 @@ const scenarios: Scenario[] = [
         await sql("my", SRC_DB, "INSERT INTO `" + T + "` VALUES (3,'c','empat',40)")
         await sql("my", SRC_DB, "UPDATE `" + T + "` SET `nama kolom` = 'DUA', `Order-Id` = 21 WHERE `Select` = 1 AND `group` = 'b'")
         await sql("my", SRC_DB, "DELETE FROM `" + T + "` WHERE `Select` = 2")
+      } else if (srcEng === "ora") {
+        await sql("ora", SRC_DB, `INSERT INTO "${T}" VALUES (3,'c','empat',40)`)
+        await sql("ora", SRC_DB, `UPDATE "${T}" SET "nama kolom" = 'DUA', "Order-Id" = 21 WHERE "Select" = 1 AND "group" = 'b'`)
+        await sql("ora", SRC_DB, `DELETE FROM "${T}" WHERE "Select" = 2`)
       } else {
         const c = (await mongo()).db(SRC_DB).collection(T)
         await c.insertOne({ _id: new Int32(4), Select: 3, group: "c", "nama kolom": "empat", "Order-Id": 40 } as any)
@@ -1586,6 +1624,14 @@ const scenarios: Scenario[] = [
                 await sleep(30_000)
                 await c.query("COMMIT")
               })
+            else if (srcEng === "ora")
+              await oraDo(SRC_DB, async (c) => {
+                await c.execute(`INSERT INTO KT_ITEMS (ID, NAME, QTY, PRICE, NOTE, UPDATED_AT) VALUES (:1,'tx-terbuka',1,1.00,'x',TIMESTAMP '2021-01-01 00:00:00')`, [id])
+                await c.execute(`UPDATE KT_ITEMS SET QTY = 31337 WHERE ID = 7`)
+                started()
+                await sleep(30_000)
+                await c.commit()
+              })
             else if (srcEng === "my")
               await myDo(SRC_DB, async (c) => {
                 await c.beginTransaction()
@@ -1701,6 +1747,11 @@ const scenarios: Scenario[] = [
           await c.query(`UPDATE kt_items SET id = 300003, name = ${p(1)} WHERE id = 3`, ["kunci-pindah"])
         }
         if (srcEng === "pg") await pgDo(SRC_DB, async (c) => { await c.query("BEGIN"); await body(c); await c.query("COMMIT") })
+        else if (srcEng === "ora")
+          await oraDo(SRC_DB, async (c) => {
+            await body({ query: (q: string, v: unknown[] = []) => c.execute(toOracleSql(q), v as oracledb.BindParameters) })
+            await c.commit()
+          })
         else await myDo(SRC_DB, async (c) => { await c.beginTransaction(); await body(c); await c.commit() })
       }
       const r = await waitSame("kt_items", ITEM_COLS, 120_000)
@@ -1827,6 +1878,16 @@ const scenarios: Scenario[] = [
             item(base + 6, { name: "émoji 👩‍👩‍👧 ​  'kutip\" \\ ;--", note: "x".repeat(3_000_000) }),
             item(base + 7, { name: "", note: "" }),
           ]
+        if (srcEng === "ora")
+          return [
+            item(base + 1, { updated_at: "0001-01-01 00:00:00" }),
+            item(base + 2, { updated_at: "9999-12-31 23:59:59.999999" }),
+            item(base + 3, { price: "-9999999999.99", qty: -2147483648 }),
+            item(base + 4, { price: "0.01", qty: 2147483647 }),
+            item(base + 5, { name: "ꦲꦏ꧀ꦱꦫ 👩‍👩‍👧 'kutip\" \\ ;-- \t\r\n", note: "😀".repeat(400) }),
+            item(base + 6, { name: "émoji 👩‍👩‍👧 ​  'kutip\" \\ ;--", note: "x".repeat(400) }),
+            item(base + 7, { name: "", note: "" }),
+          ]
         if (srcEng === "my")
           return [
             item(base + 1, { updated_at: "0000-00-00 00:00:00" }),
@@ -1901,6 +1962,7 @@ const scenarios: Scenario[] = [
           beforeConn: async () => {
             await sql(srcEng as "pg" | "my", SRC_DB, `CREATE TABLE kt_nopk (a int, b varchar(50))`)
             await sql(srcEng as "pg" | "my", SRC_DB, `INSERT INTO kt_nopk VALUES (1,'satu'),(2,'dua'),(2,'dua'),(3,'tiga')`)
+            if (srcEng === "ora") await oraSupp("kt_nopk", "ALL")
           },
         })
       } catch (err) {
@@ -1957,7 +2019,7 @@ async function main() {
   if (active.length) throw new Error(`ada job lain aktif: ${active.map((j: any) => j.name).join(", ")}`)
   for (const s of list) {
     current = s.id
-    const skip = oraInvolved && !ORA_SCENARIOS.has(s.id) ? "belum diadaptasi untuk arah Oracle (lihat laporan/oracle)" : s.applies?.()
+    const skip = s.applies?.()
     if (skip) {
       results[s.id] = { title: s.title, verdict: "LEWAT", note: skip }
       say(`LEWAT: ${skip}`)
