@@ -43,17 +43,17 @@ Data dan langkah sama untuk semua arah (`server/scripts/matrix.ts`):
 - **Data uji**: 5.000 pelanggan + 15.000 pesanan, termasuk baris tepi (batas int32, NULL, string kosong, emoji/aksara Jawa/Arab, kutip dan baris baru, teks ±10 KB, tanggal 1970/2038/2099 dan 29 Februari, desimal ±9.999.999.999,99, double ekstrem).
 - **Langkah**: snapshot → validasi (validator aplikasi + pembanding independen) → CDC (250 operasi kecil + batch 2.000 + perubahan kunci) → validasi → jeda/lanjut dengan perubahan selama jeda → bersihkan (tanpa sisa sesi LogMiner/slot/publication).
 
-Satu arah dijalankan dalam satu waktu. Hasil mentah ada di `laporan/matriks-db/hasil/<arah>.json`.
+Satu arah dijalankan dalam satu waktu. Hasil mentah ada di `laporan/matriks-db/hasil/<arah>.json`. Angka di tabel berasal dari run ulang ketujuh arah setelah perbaikan 16 dan 17 (semua LOLOS PENUH).
 
 | Arah | Snapshot | Baris/dtk | Validasi snapshot | CDC identik setelah perubahan terakhir | Lag puncak | Validasi CDC | Jeda → identik | Ganda | Bersih | Status |
 |---|---|---|---|---|---|---|---|---|---|---|
-| ora-pg | ✓ 4,4 dtk | 4.558 | ✓ | ✓ 4,8 dtk | 2,5 dtk | ✓ | ✓ 4,4 dtk | 0 | ✓ | **LOLOS PENUH** |
-| pg-ora | ✓ 6,5 dtk | 3.066 | ✓ | ✓ 5,6 dtk | < 1 dtk | ✓ | ✓ 1,1 dtk | 0 | ✓ | **LOLOS PENUH** |
-| ora-my | ✓ 11,4 dtk | 1.756 | ✓ | ✓ 4,4 dtk | 2,7 dtk | ✓ | ✓ 4,4 dtk | 0 | ✓ | **LOLOS PENUH** |
-| my-ora | ✓ 7,4 dtk | 2.689 | ✓ | ✓ 5,1 dtk | 3,0 dtk | ✓ | ✓ 0,8 dtk | 0 | ✓ | **LOLOS PENUH** |
-| ora-mg | ✓ 15,0 dtk | 1.332 | ✓ | ✓ 5,2 dtk | 2,7 dtk | ✓ | ✓ 5,2 dtk | 0 | ✓ | **LOLOS PENUH** |
-| mg-ora | ✓ 5,8 dtk | 3.474 | ✓ | ✓ 1,4 dtk | 2,4 dtk | ✓ | ✓ 5,2 dtk | 0 | ✓ | **LOLOS PENUH** (sebelum perbaikan 12: data identik, penghitung +500) |
-| ora-ora | ✓ 7,4 dtk | 2.701 | ✓ | ✓ 4,9 dtk | 3,0 dtk | ✓ | ✓ 4,9 dtk | 0 | ✓ | **LOLOS PENUH** |
+| ora-pg | ✓ 3,0 dtk | 6.564 | ✓ | ✓ 4,9 dtk | 2,8 dtk | ✓ | ✓ 4,9 dtk | 0 | ✓ | **LOLOS PENUH** |
+| pg-ora | ✓ 6,0 dtk | 3.306 | ✓ | ✓ 4,9 dtk | < 1 dtk | ✓ | ✓ 4,7 dtk | 0 | ✓ | **LOLOS PENUH** |
+| ora-my | ✓ 10,5 dtk | 1.898 | ✓ | ✓ 5,8 dtk | 3,3 dtk | ✓ | ✓ 5,4 dtk | 0 | ✓ | **LOLOS PENUH** |
+| my-ora | ✓ 8,6 dtk | 2.316 | ✓ | ✓ 1,3 dtk | 3,2 dtk | ✓ | ✓ 0,8 dtk | 0 | ✓ | **LOLOS PENUH** |
+| ora-mg | ✓ 13,2 dtk | 1.512 | ✓ | ✓ 4,9 dtk | 3,1 dtk | ✓ | ✓ 4,9 dtk | 0 | ✓ | **LOLOS PENUH** |
+| mg-ora | ✓ 6,8 dtk | 2.943 | ✓ | ✓ 1,4 dtk | 1,5 dtk | ✓ | ✓ 4,9 dtk | 0 | ✓ | **LOLOS PENUH** (sebelum perbaikan 12: data identik, penghitung +500) |
+| ora-ora | ✓ 6,9 dtk | 2.879 | ✓ | ✓ 4,9 dtk | 3,0 dtk | ✓ | ✓ 4,8 dtk | 0 | ✓ | **LOLOS PENUH** |
 
 Pembanding arah lama pada VM yang sama (hasil 30 November): pg-pg 12.853 baris/dtk, my-pg 16.779, pg-my 2.688, pg-mg 3.602; CDC identik 3,6–4,1 dtk. Kecepatan ke MySQL/MongoDB naik-turun menurut beban saat itu; perbandingan yang adil dijalankan bergantian pada waktu yang sama (temuan 13).
 
