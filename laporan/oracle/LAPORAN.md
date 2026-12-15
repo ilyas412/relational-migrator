@@ -62,7 +62,7 @@ Catatan:
 - Run awal ora-my/ora-mg tampak 3–8× lebih lambat dari pg-my/pg-mg. Setelah diselidiki, ternyata bukan karena Oracle (temuan 13).
 - Baris "kosmetik decimal" di log matriks: `NUMBER(12,2)` → `numeric(12,2)` / `DECIMAL(12,2)` menampilkan `1.50` vs `1.5`. Nilainya sama, dan validator menganggapnya sama.
 
-## Ketahanan (6 arah: Oracle ↔ PostgreSQL, MySQL, MongoDB)
+## Ketahanan (7 arah: Oracle ↔ PostgreSQL, MySQL, MongoDB, dan Oracle → Oracle)
 
 `server/scripts/ketahanan.ts <arah> all`. Kategori hasil sama dengan `laporan/ketahanan/LAPORAN.md`. Ke-33 skenario sudah diadaptasi untuk Oracle. Regresi penuh terakhir (setelah perbaikan 16 dan 17): **ora-pg 31 LOLOS + 2 TERTANGANI, pg-ora 29 LOLOS + 4 TERTANGANI, 0 GAGAL**. Semua yang TERTANGANI juga TERTANGANI di arah PG/MySQL; tidak ada yang lebih buruk dari arah lama. Hasil mentah: `laporan/ketahanan/hasil/ora-pg.json`, `pg-ora.json`.
 
@@ -140,6 +140,22 @@ Run pertama mg-ora: 2 GAGAL, keduanya karena skrip uji, bukan aplikasi. Keduanya
 
 Satu run mg-ora terpotong karena salah opsi skrip (`--cleanup` hanya ada di `matrix.ts`). Job, pipeline, dan koneksi sisanya dibatalkan dan dihapus lewat API; database uji dibuat ulang di run berikutnya. Hasil yang tercatat berasal dari run lengkap dan run ulang di atas.
 
+### Oracle → Oracle
+
+Hasil `ora-ora`: **31 LOLOS + 2 TERTANGANI, 0 GAGAL**, sama dengan ora-pg dan ora-my. Yang TERTANGANI: kolom target dihapus DBA (ORA-00904 ditandai) dan tabel target dihapus (job minta "Ulangi snapshot").
+
+Sumber dan target adalah dua schema `RM_` di container Oracle yang sama. Akibatnya, `sumber_mati` dan `target_mati` di arah ini mematikan sumber dan target sekaligus; keduanya tetap LOLOS.
+
+| Skenario | Hasil |
+|---|---|
+| `backlog_setelah_jeda` | 5,4 dtk (±1.107 transaksi/dtk) |
+| `sumber_mati` | identik 34 dtk setelah Oracle kembali (gangguan 196 dtk) |
+| `target_mati` | identik 53 dtk setelah Oracle kembali (gangguan 185 dtk) |
+| `transaksi_besar` | identik 5 dtk setelah commit |
+| `throughput_cdc` | 3.000 transaksi kecil ±59 baris/dtk (dibatasi commit Oracle di disk lambat); 1 transaksi 3.000 baris identik 2,7 dtk setelah commit |
+| `kredensial_diganti` | masalah autentikasi ditandai; setelah password diperbarui job menyusul tanpa hilang |
+| `log_hilang_saat_jeda` | job snapshot ulang otomatis tanpa kehilangan data |
+
 ## Temuan
 
 Bug yang ditemukan saat uji dan **sudah diperbaiki** di cabang ini:
@@ -201,7 +217,6 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 
 ## Yang belum
 
-- Ketahanan Oracle ↔ Oracle (ora-ora) hanya lewat matriks.
 - Perbaikan 17 memakai transaksi terbuka tertua di seluruh PDB. Jika ada sesi yang lupa commit berjam-jam, job baru akan menambang sejak awal transaksi itu: lebih lambat di awal, atau gagal dengan pesan log arsip hilang bila redo-nya sudah dihapus. Ini belum diuji.
 - Kegagalan `throughput_cdc` yang terjadi sekali dan tidak terulang (lihat *Temuan*): perlu dipantau di uji beban panjang.
 - Oracle 19c/21c, RAC, TLS (TCPS) belum diuji di VM (TCPS diimplementasikan, tanpa listener TCPS).

@@ -26,7 +26,7 @@ import oracledb from "oracledb"
 type Eng = "pg" | "my" | "mg" | "ora"
 type Row = Record<string, any>
 const ENG_NAME: Record<Eng, string> = { pg: "PostgreSQL", my: "MySQL", mg: "MongoDB", ora: "Oracle" }
-const DIRS = ["pg-my", "my-pg", "pg-mg", "mg-pg", "my-mg", "mg-my", "pg-pg", "my-my", "mg-mg", "ora-pg", "pg-ora", "ora-my", "my-ora", "ora-mg", "mg-ora"]
+const DIRS = ["pg-my", "my-pg", "pg-mg", "mg-pg", "my-mg", "mg-my", "pg-pg", "my-my", "mg-mg", "ora-pg", "pg-ora", "ora-my", "my-ora", "ora-mg", "mg-ora", "ora-ora"]
 
 const arah = process.argv[2]
 const keep = process.argv.includes("--keep")
