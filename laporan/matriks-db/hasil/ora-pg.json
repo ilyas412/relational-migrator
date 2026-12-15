@@ -6,11 +6,11 @@
     "source": "RM_MX_ORA_PG_SRC",
     "target": "mx_ora_pg_tgt"
   },
-  "startedAt": "2026-12-14T12:23:10.599Z",
+  "startedAt": "2026-12-15T02:42:20.314Z",
   "steps": {
     "snapshot": {
       "ok": true,
-      "note": "20000 baris, 4.7 dtk, 4300 baris/dtk"
+      "note": "20000 baris, 4.4 dtk, 4558 baris/dtk"
     },
     "validasiSnapshot": {
       "ok": true,
@@ -18,7 +18,7 @@
     },
     "cdc": {
       "ok": true,
-      "note": "identik 4.7 dtk setelah perubahan terakhir; lag ≤1 dtk setelah 4.7 dtk; lag puncak 2604 ms (sampel 1 dtk), 2615 ms (per menit)"
+      "note": "identik 4.8 dtk setelah perubahan terakhir; lag ≤1 dtk setelah 4.8 dtk; lag puncak 2527 ms (sampel 1 dtk), 2527 ms (per menit)"
     },
     "validasiCdc": {
       "ok": true,
@@ -26,7 +26,7 @@
     },
     "jedaLanjut": {
       "ok": true,
-      "note": "jeda 8 dtk; identik 5.3 dtk setelah lanjut; validator passed; ganda 0"
+      "note": "jeda 8 dtk; identik 4.4 dtk setelah lanjut; validator passed; ganda 0"
     },
     "bersih": {
       "ok": true,
@@ -37,7 +37,7 @@
     "seed": {
       "customers": 5000,
       "orders": 15000,
-      "seconds": 2.317
+      "seconds": 4.588
     },
     "prerequisites": [
       {
@@ -82,50 +82,11 @@
       "warnings": [],
       "statements": [
         "CREATE SCHEMA IF NOT EXISTS \"public\"",
-        "CREATE TABLE IF NOT EXISTS \"public\".\"mx_orders\" (\n  \"id\" bigint NOT NULL,\n  \"customer_id\" bigint,\n  \"total\" numeric(12,2),\n  \"status\" varchar(40),\n  \"placed_at\" timestamp(6),\n  PRIMARY KEY (\"id\")\n)",
+        "CREATE TABLE IF NOT EXISTS \"public\".\"mx_customers\" (\n  \"id\" bigint NOT NULL,\n  \"name\" varchar(200),\n  \"email\" varchar(255),\n  \"balance\" numeric(12,2),\n  \"active\" smallint,\n  \"score\" double precision,\n  \"born\" timestamp(6),\n  \"created_at\" timestamp(6),\n  \"notes\" text,\n  PRIMARY KEY (\"id\")\n)",
         "CREATE SCHEMA IF NOT EXISTS \"public\"",
-        "CREATE TABLE IF NOT EXISTS \"public\".\"mx_customers\" (\n  \"id\" bigint NOT NULL,\n  \"name\" varchar(200),\n  \"email\" varchar(255),\n  \"balance\" numeric(12,2),\n  \"active\" smallint,\n  \"score\" double precision,\n  \"born\" timestamp(6),\n  \"created_at\" timestamp(6),\n  \"notes\" text,\n  PRIMARY KEY (\"id\")\n)"
+        "CREATE TABLE IF NOT EXISTS \"public\".\"mx_orders\" (\n  \"id\" bigint NOT NULL,\n  \"customer_id\" bigint,\n  \"total\" numeric(12,2),\n  \"status\" varchar(40),\n  \"placed_at\" timestamp(6),\n  PRIMARY KEY (\"id\")\n)"
       ],
       "columns": [
-        {
-          "source": "RM_MX_ORA_PG_SRC.MX_ORDERS",
-          "target": "mx_orders",
-          "mode": "table",
-          "strategy": "primaryKey",
-          "estimatedRows": 15000,
-          "columns": [
-            {
-              "name": "id",
-              "type": "int64",
-              "nativeType": "bigint",
-              "nullable": false
-            },
-            {
-              "name": "customer_id",
-              "type": "int64",
-              "nativeType": "bigint",
-              "nullable": true
-            },
-            {
-              "name": "total",
-              "type": "decimal",
-              "nativeType": "numeric(12,2)",
-              "nullable": true
-            },
-            {
-              "name": "status",
-              "type": "string",
-              "nativeType": "varchar(40)",
-              "nullable": true
-            },
-            {
-              "name": "placed_at",
-              "type": "timestamp",
-              "nativeType": "timestamp(6)",
-              "nullable": true
-            }
-          ]
-        },
         {
           "source": "RM_MX_ORA_PG_SRC.MX_CUSTOMERS",
           "target": "mx_customers",
@@ -188,30 +149,49 @@
               "nullable": true
             }
           ]
+        },
+        {
+          "source": "RM_MX_ORA_PG_SRC.MX_ORDERS",
+          "target": "mx_orders",
+          "mode": "table",
+          "strategy": "primaryKey",
+          "estimatedRows": 15000,
+          "columns": [
+            {
+              "name": "id",
+              "type": "int64",
+              "nativeType": "bigint",
+              "nullable": false
+            },
+            {
+              "name": "customer_id",
+              "type": "int64",
+              "nativeType": "bigint",
+              "nullable": true
+            },
+            {
+              "name": "total",
+              "type": "decimal",
+              "nativeType": "numeric(12,2)",
+              "nullable": true
+            },
+            {
+              "name": "status",
+              "type": "string",
+              "nativeType": "varchar(40)",
+              "nullable": true
+            },
+            {
+              "name": "placed_at",
+              "type": "timestamp",
+              "nativeType": "timestamp(6)",
+              "nullable": true
+            }
+          ]
         }
       ]
     },
     "mapping": [
-      {
-        "source": "RM_MX_ORA_PG_SRC.MX_ORDERS",
-        "target": {
-          "name": "mx_orders",
-          "namespace": "public"
-        },
-        "identity": {
-          "strategy": "primaryKey",
-          "columns": [
-            "ID"
-          ]
-        },
-        "columns": [
-          "ID→id",
-          "CUSTOMER_ID→customer_id",
-          "TOTAL→total",
-          "STATUS→status",
-          "PLACED_AT→placed_at"
-        ]
-      },
       {
         "source": "RM_MX_ORA_PG_SRC.MX_CUSTOMERS",
         "target": {
@@ -235,16 +215,36 @@
           "CREATED_AT→created_at",
           "NOTES→notes"
         ]
+      },
+      {
+        "source": "RM_MX_ORA_PG_SRC.MX_ORDERS",
+        "target": {
+          "name": "mx_orders",
+          "namespace": "public"
+        },
+        "identity": {
+          "strategy": "primaryKey",
+          "columns": [
+            "ID"
+          ]
+        },
+        "columns": [
+          "ID→id",
+          "CUSTOMER_ID→customer_id",
+          "TOTAL→total",
+          "STATUS→status",
+          "PLACED_AT→placed_at"
+        ]
       }
     ],
     "jobSettings": {
       "autoValidate": "none"
     },
     "snapshot": {
-      "seconds": 4.651,
-      "secondsFromCreate": 6.239,
+      "seconds": 4.388,
+      "secondsFromCreate": 5.084,
       "rowsWritten": 20000,
-      "rowsPerSecond": 4300,
+      "rowsPerSecond": 4558,
       "tables": [
         {
           "table": "RM_MX_ORA_PG_SRC.MX_CUSTOMERS",
@@ -274,11 +274,11 @@
         "error": null,
         "tables": [
           {
-            "table": "RM_MX_ORA_PG_SRC.MX_ORDERS",
+            "table": "RM_MX_ORA_PG_SRC.MX_CUSTOMERS",
             "status": "passed",
-            "sourceCount": 15000,
-            "targetCount": 15000,
-            "compared": 15000,
+            "sourceCount": 5000,
+            "targetCount": 5000,
+            "compared": 5000,
             "mismatched": 0,
             "missing": 0,
             "extra": 0,
@@ -288,11 +288,11 @@
             "examples": []
           },
           {
-            "table": "RM_MX_ORA_PG_SRC.MX_CUSTOMERS",
+            "table": "RM_MX_ORA_PG_SRC.MX_ORDERS",
             "status": "passed",
-            "sourceCount": 5000,
-            "targetCount": 5000,
-            "compared": 5000,
+            "sourceCount": 15000,
+            "targetCount": 15000,
+            "compared": 15000,
             "mismatched": 0,
             "missing": 0,
             "extra": 0,
@@ -318,6 +318,42 @@
             "examples": [],
             "cosmeticExamples": [
               {
+                "key": "130",
+                "column": "balance",
+                "source": "n:5294.7",
+                "target": "n:5294.70"
+              },
+              {
+                "key": "140",
+                "column": "balance",
+                "source": "n:6086.6",
+                "target": "n:6086.60"
+              },
+              {
+                "key": "150",
+                "column": "balance",
+                "source": "n:6878.5",
+                "target": "n:6878.50"
+              },
+              {
+                "key": "160",
+                "column": "balance",
+                "source": "n:7670.4",
+                "target": "n:7670.40"
+              },
+              {
+                "key": "170",
+                "column": "balance",
+                "source": "n:8462.3",
+                "target": "n:8462.30"
+              },
+              {
+                "key": "180",
+                "column": "balance",
+                "source": "n:9254.2",
+                "target": "n:9254.20"
+              },
+              {
                 "key": "190",
                 "column": "balance",
                 "source": "n:10046.1",
@@ -340,42 +376,6 @@
                 "column": "balance",
                 "source": "n:12421.8",
                 "target": "n:12421.80"
-              },
-              {
-                "key": "230",
-                "column": "balance",
-                "source": "n:13213.7",
-                "target": "n:13213.70"
-              },
-              {
-                "key": "240",
-                "column": "balance",
-                "source": "n:14005.6",
-                "target": "n:14005.60"
-              },
-              {
-                "key": "250",
-                "column": "balance",
-                "source": "n:14797.5",
-                "target": "n:14797.50"
-              },
-              {
-                "key": "260",
-                "column": "balance",
-                "source": "n:-4410.6",
-                "target": "n:-4410.60"
-              },
-              {
-                "key": "270",
-                "column": "balance",
-                "source": "n:-3618.7",
-                "target": "n:-3618.70"
-              },
-              {
-                "key": "280",
-                "column": "balance",
-                "source": "n:-2826.8",
-                "target": "n:-2826.80"
               }
             ]
           },
@@ -391,64 +391,64 @@
             "examples": [],
             "cosmeticExamples": [
               {
-                "key": "590",
+                "key": "400",
                 "column": "total",
-                "source": "n:21068.9",
-                "target": "n:21068.90"
+                "source": "n:14284",
+                "target": "n:14284.00"
               },
               {
-                "key": "600",
+                "key": "410",
                 "column": "total",
-                "source": "n:21426",
-                "target": "n:21426.00"
+                "source": "n:14641.1",
+                "target": "n:14641.10"
               },
               {
-                "key": "610",
+                "key": "420",
                 "column": "total",
-                "source": "n:21783.1",
-                "target": "n:21783.10"
+                "source": "n:14998.2",
+                "target": "n:14998.20"
               },
               {
-                "key": "620",
+                "key": "430",
                 "column": "total",
-                "source": "n:22140.2",
-                "target": "n:22140.20"
+                "source": "n:15355.3",
+                "target": "n:15355.30"
               },
               {
-                "key": "630",
+                "key": "440",
                 "column": "total",
-                "source": "n:22497.3",
-                "target": "n:22497.30"
+                "source": "n:15712.4",
+                "target": "n:15712.40"
               },
               {
-                "key": "640",
+                "key": "450",
                 "column": "total",
-                "source": "n:22854.4",
-                "target": "n:22854.40"
+                "source": "n:16069.5",
+                "target": "n:16069.50"
               },
               {
-                "key": "650",
+                "key": "460",
                 "column": "total",
-                "source": "n:23211.5",
-                "target": "n:23211.50"
+                "source": "n:16426.6",
+                "target": "n:16426.60"
               },
               {
-                "key": "660",
+                "key": "470",
                 "column": "total",
-                "source": "n:23568.6",
-                "target": "n:23568.60"
+                "source": "n:16783.7",
+                "target": "n:16783.70"
               },
               {
-                "key": "670",
+                "key": "480",
                 "column": "total",
-                "source": "n:23925.7",
-                "target": "n:23925.70"
+                "source": "n:17140.8",
+                "target": "n:17140.80"
               },
               {
-                "key": "680",
+                "key": "490",
                 "column": "total",
-                "source": "n:24282.8",
-                "target": "n:24282.80"
+                "source": "n:17497.9",
+                "target": "n:17497.90"
               }
             ]
           }
@@ -549,7 +549,7 @@
         "batch": 2000,
         "pkChange": "mx_customers id 3000 → 300000"
       },
-      "mutationSeconds": 5.558,
+      "mutationSeconds": 5.083,
       "ok": true,
       "lastCompare": {
         "ok": true,
@@ -565,6 +565,42 @@
             "idMismatch": 0,
             "examples": [],
             "cosmeticExamples": [
+              {
+                "key": "130",
+                "column": "balance",
+                "source": "n:5294.7",
+                "target": "n:5294.70"
+              },
+              {
+                "key": "140",
+                "column": "balance",
+                "source": "n:6086.6",
+                "target": "n:6086.60"
+              },
+              {
+                "key": "150",
+                "column": "balance",
+                "source": "n:6878.5",
+                "target": "n:6878.50"
+              },
+              {
+                "key": "160",
+                "column": "balance",
+                "source": "n:7670.4",
+                "target": "n:7670.40"
+              },
+              {
+                "key": "170",
+                "column": "balance",
+                "source": "n:8462.3",
+                "target": "n:8462.30"
+              },
+              {
+                "key": "180",
+                "column": "balance",
+                "source": "n:9254.2",
+                "target": "n:9254.20"
+              },
               {
                 "key": "190",
                 "column": "balance",
@@ -588,42 +624,6 @@
                 "column": "balance",
                 "source": "n:12421.8",
                 "target": "n:12421.80"
-              },
-              {
-                "key": "230",
-                "column": "balance",
-                "source": "n:13213.7",
-                "target": "n:13213.70"
-              },
-              {
-                "key": "240",
-                "column": "balance",
-                "source": "n:14005.6",
-                "target": "n:14005.60"
-              },
-              {
-                "key": "250",
-                "column": "balance",
-                "source": "n:14797.5",
-                "target": "n:14797.50"
-              },
-              {
-                "key": "260",
-                "column": "balance",
-                "source": "n:-4410.6",
-                "target": "n:-4410.60"
-              },
-              {
-                "key": "270",
-                "column": "balance",
-                "source": "n:-3618.7",
-                "target": "n:-3618.70"
-              },
-              {
-                "key": "280",
-                "column": "balance",
-                "source": "n:-2826.8",
-                "target": "n:-2826.80"
               }
             ]
           },
@@ -639,74 +639,74 @@
             "examples": [],
             "cosmeticExamples": [
               {
-                "key": "590",
+                "key": "400",
                 "column": "total",
-                "source": "n:21068.9",
-                "target": "n:21068.90"
+                "source": "n:14284",
+                "target": "n:14284.00"
               },
               {
-                "key": "600",
+                "key": "410",
                 "column": "total",
-                "source": "n:21426",
-                "target": "n:21426.00"
+                "source": "n:14641.1",
+                "target": "n:14641.10"
               },
               {
-                "key": "610",
+                "key": "420",
                 "column": "total",
-                "source": "n:21783.1",
-                "target": "n:21783.10"
+                "source": "n:14998.2",
+                "target": "n:14998.20"
               },
               {
-                "key": "620",
+                "key": "430",
                 "column": "total",
-                "source": "n:22140.2",
-                "target": "n:22140.20"
+                "source": "n:15355.3",
+                "target": "n:15355.30"
               },
               {
-                "key": "630",
+                "key": "440",
                 "column": "total",
-                "source": "n:22497.3",
-                "target": "n:22497.30"
+                "source": "n:15712.4",
+                "target": "n:15712.40"
               },
               {
-                "key": "640",
+                "key": "450",
                 "column": "total",
-                "source": "n:22854.4",
-                "target": "n:22854.40"
+                "source": "n:16069.5",
+                "target": "n:16069.50"
               },
               {
-                "key": "650",
+                "key": "460",
                 "column": "total",
-                "source": "n:23211.5",
-                "target": "n:23211.50"
+                "source": "n:16426.6",
+                "target": "n:16426.60"
               },
               {
-                "key": "660",
+                "key": "470",
                 "column": "total",
-                "source": "n:23568.6",
-                "target": "n:23568.60"
+                "source": "n:16783.7",
+                "target": "n:16783.70"
               },
               {
-                "key": "670",
+                "key": "480",
                 "column": "total",
-                "source": "n:23925.7",
-                "target": "n:23925.70"
+                "source": "n:17140.8",
+                "target": "n:17140.80"
               },
               {
-                "key": "680",
+                "key": "490",
                 "column": "total",
-                "source": "n:24282.8",
-                "target": "n:24282.80"
+                "source": "n:17497.9",
+                "target": "n:17497.90"
               }
             ]
           }
         ]
       },
-      "secondsToConverge": 4.719,
-      "secondsToLagZero": 4.729,
-      "peakLagMs": 2604,
+      "secondsToConverge": 4.754,
+      "secondsToLagZero": 4.768,
+      "peakLagMs": 2527,
       "perMinute": {
-        "peakLagMs": 2615,
+        "peakLagMs": 2527,
         "cdcEvents": 2252
       }
     },
@@ -724,11 +724,11 @@
         "error": null,
         "tables": [
           {
-            "table": "RM_MX_ORA_PG_SRC.MX_ORDERS",
+            "table": "RM_MX_ORA_PG_SRC.MX_CUSTOMERS",
             "status": "passed",
-            "sourceCount": 15725,
-            "targetCount": 15725,
-            "compared": 15725,
+            "sourceCount": 5025,
+            "targetCount": 5025,
+            "compared": 5025,
             "mismatched": 0,
             "missing": 0,
             "extra": 0,
@@ -738,11 +738,11 @@
             "examples": []
           },
           {
-            "table": "RM_MX_ORA_PG_SRC.MX_CUSTOMERS",
+            "table": "RM_MX_ORA_PG_SRC.MX_ORDERS",
             "status": "passed",
-            "sourceCount": 5025,
-            "targetCount": 5025,
-            "compared": 5025,
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "compared": 15725,
             "mismatched": 0,
             "missing": 0,
             "extra": 0,
@@ -768,6 +768,42 @@
             "examples": [],
             "cosmeticExamples": [
               {
+                "key": "130",
+                "column": "balance",
+                "source": "n:5294.7",
+                "target": "n:5294.70"
+              },
+              {
+                "key": "140",
+                "column": "balance",
+                "source": "n:6086.6",
+                "target": "n:6086.60"
+              },
+              {
+                "key": "150",
+                "column": "balance",
+                "source": "n:6878.5",
+                "target": "n:6878.50"
+              },
+              {
+                "key": "160",
+                "column": "balance",
+                "source": "n:7670.4",
+                "target": "n:7670.40"
+              },
+              {
+                "key": "170",
+                "column": "balance",
+                "source": "n:8462.3",
+                "target": "n:8462.30"
+              },
+              {
+                "key": "180",
+                "column": "balance",
+                "source": "n:9254.2",
+                "target": "n:9254.20"
+              },
+              {
                 "key": "190",
                 "column": "balance",
                 "source": "n:10046.1",
@@ -790,42 +826,6 @@
                 "column": "balance",
                 "source": "n:12421.8",
                 "target": "n:12421.80"
-              },
-              {
-                "key": "230",
-                "column": "balance",
-                "source": "n:13213.7",
-                "target": "n:13213.70"
-              },
-              {
-                "key": "240",
-                "column": "balance",
-                "source": "n:14005.6",
-                "target": "n:14005.60"
-              },
-              {
-                "key": "250",
-                "column": "balance",
-                "source": "n:14797.5",
-                "target": "n:14797.50"
-              },
-              {
-                "key": "260",
-                "column": "balance",
-                "source": "n:-4410.6",
-                "target": "n:-4410.60"
-              },
-              {
-                "key": "270",
-                "column": "balance",
-                "source": "n:-3618.7",
-                "target": "n:-3618.70"
-              },
-              {
-                "key": "280",
-                "column": "balance",
-                "source": "n:-2826.8",
-                "target": "n:-2826.80"
               }
             ]
           },
@@ -841,64 +841,64 @@
             "examples": [],
             "cosmeticExamples": [
               {
-                "key": "590",
+                "key": "400",
                 "column": "total",
-                "source": "n:21068.9",
-                "target": "n:21068.90"
+                "source": "n:14284",
+                "target": "n:14284.00"
               },
               {
-                "key": "600",
+                "key": "410",
                 "column": "total",
-                "source": "n:21426",
-                "target": "n:21426.00"
+                "source": "n:14641.1",
+                "target": "n:14641.10"
               },
               {
-                "key": "610",
+                "key": "420",
                 "column": "total",
-                "source": "n:21783.1",
-                "target": "n:21783.10"
+                "source": "n:14998.2",
+                "target": "n:14998.20"
               },
               {
-                "key": "620",
+                "key": "430",
                 "column": "total",
-                "source": "n:22140.2",
-                "target": "n:22140.20"
+                "source": "n:15355.3",
+                "target": "n:15355.30"
               },
               {
-                "key": "630",
+                "key": "440",
                 "column": "total",
-                "source": "n:22497.3",
-                "target": "n:22497.30"
+                "source": "n:15712.4",
+                "target": "n:15712.40"
               },
               {
-                "key": "640",
+                "key": "450",
                 "column": "total",
-                "source": "n:22854.4",
-                "target": "n:22854.40"
+                "source": "n:16069.5",
+                "target": "n:16069.50"
               },
               {
-                "key": "650",
+                "key": "460",
                 "column": "total",
-                "source": "n:23211.5",
-                "target": "n:23211.50"
+                "source": "n:16426.6",
+                "target": "n:16426.60"
               },
               {
-                "key": "660",
+                "key": "470",
                 "column": "total",
-                "source": "n:23568.6",
-                "target": "n:23568.60"
+                "source": "n:16783.7",
+                "target": "n:16783.70"
               },
               {
-                "key": "670",
+                "key": "480",
                 "column": "total",
-                "source": "n:23925.7",
-                "target": "n:23925.70"
+                "source": "n:17140.8",
+                "target": "n:17140.80"
               },
               {
-                "key": "680",
+                "key": "490",
                 "column": "total",
-                "source": "n:24282.8",
-                "target": "n:24282.80"
+                "source": "n:17497.9",
+                "target": "n:17497.90"
               }
             ]
           }
@@ -906,8 +906,8 @@
       }
     },
     "jedaLanjut": {
-      "secondsToPause": 1.026,
-      "pausedSeconds": 8.421,
+      "secondsToPause": 1.028,
+      "pausedSeconds": 8.428,
       "sourceStateWhilePaused": {
         "oracleCdcSessions": []
       },
@@ -928,6 +928,42 @@
             "examples": [],
             "cosmeticExamples": [
               {
+                "key": "130",
+                "column": "balance",
+                "source": "n:5294.7",
+                "target": "n:5294.70"
+              },
+              {
+                "key": "140",
+                "column": "balance",
+                "source": "n:6086.6",
+                "target": "n:6086.60"
+              },
+              {
+                "key": "150",
+                "column": "balance",
+                "source": "n:6878.5",
+                "target": "n:6878.50"
+              },
+              {
+                "key": "160",
+                "column": "balance",
+                "source": "n:7670.4",
+                "target": "n:7670.40"
+              },
+              {
+                "key": "170",
+                "column": "balance",
+                "source": "n:8462.3",
+                "target": "n:8462.30"
+              },
+              {
+                "key": "180",
+                "column": "balance",
+                "source": "n:9254.2",
+                "target": "n:9254.20"
+              },
+              {
                 "key": "190",
                 "column": "balance",
                 "source": "n:10046.1",
@@ -950,42 +986,6 @@
                 "column": "balance",
                 "source": "n:12421.8",
                 "target": "n:12421.80"
-              },
-              {
-                "key": "230",
-                "column": "balance",
-                "source": "n:13213.7",
-                "target": "n:13213.70"
-              },
-              {
-                "key": "240",
-                "column": "balance",
-                "source": "n:14005.6",
-                "target": "n:14005.60"
-              },
-              {
-                "key": "250",
-                "column": "balance",
-                "source": "n:14797.5",
-                "target": "n:14797.50"
-              },
-              {
-                "key": "260",
-                "column": "balance",
-                "source": "n:-4410.6",
-                "target": "n:-4410.60"
-              },
-              {
-                "key": "270",
-                "column": "balance",
-                "source": "n:-3618.7",
-                "target": "n:-3618.70"
-              },
-              {
-                "key": "280",
-                "column": "balance",
-                "source": "n:-2826.8",
-                "target": "n:-2826.80"
               }
             ]
           },
@@ -1001,72 +1001,72 @@
             "examples": [],
             "cosmeticExamples": [
               {
-                "key": "590",
+                "key": "400",
                 "column": "total",
-                "source": "n:21068.9",
-                "target": "n:21068.90"
+                "source": "n:14284",
+                "target": "n:14284.00"
               },
               {
-                "key": "600",
+                "key": "410",
                 "column": "total",
-                "source": "n:21426",
-                "target": "n:21426.00"
+                "source": "n:14641.1",
+                "target": "n:14641.10"
               },
               {
-                "key": "610",
+                "key": "420",
                 "column": "total",
-                "source": "n:21783.1",
-                "target": "n:21783.10"
+                "source": "n:14998.2",
+                "target": "n:14998.20"
               },
               {
-                "key": "620",
+                "key": "430",
                 "column": "total",
-                "source": "n:22140.2",
-                "target": "n:22140.20"
+                "source": "n:15355.3",
+                "target": "n:15355.30"
               },
               {
-                "key": "630",
+                "key": "440",
                 "column": "total",
-                "source": "n:22497.3",
-                "target": "n:22497.30"
+                "source": "n:15712.4",
+                "target": "n:15712.40"
               },
               {
-                "key": "640",
+                "key": "450",
                 "column": "total",
-                "source": "n:22854.4",
-                "target": "n:22854.40"
+                "source": "n:16069.5",
+                "target": "n:16069.50"
               },
               {
-                "key": "650",
+                "key": "460",
                 "column": "total",
-                "source": "n:23211.5",
-                "target": "n:23211.50"
+                "source": "n:16426.6",
+                "target": "n:16426.60"
               },
               {
-                "key": "660",
+                "key": "470",
                 "column": "total",
-                "source": "n:23568.6",
-                "target": "n:23568.60"
+                "source": "n:16783.7",
+                "target": "n:16783.70"
               },
               {
-                "key": "670",
+                "key": "480",
                 "column": "total",
-                "source": "n:23925.7",
-                "target": "n:23925.70"
+                "source": "n:17140.8",
+                "target": "n:17140.80"
               },
               {
-                "key": "680",
+                "key": "490",
                 "column": "total",
-                "source": "n:24282.8",
-                "target": "n:24282.80"
+                "source": "n:17497.9",
+                "target": "n:17497.90"
               }
             ]
           }
         ]
       },
-      "secondsToConverge": 5.261,
-      "secondsToLagZero": 6.284,
-      "peakLagMs": 10186,
+      "secondsToConverge": 4.389,
+      "secondsToLagZero": 4.396,
+      "peakLagMs": 9354,
       "validator": {
         "status": "passed",
         "summary": {
@@ -1080,11 +1080,11 @@
         "error": null,
         "tables": [
           {
-            "table": "RM_MX_ORA_PG_SRC.MX_ORDERS",
+            "table": "RM_MX_ORA_PG_SRC.MX_CUSTOMERS",
             "status": "passed",
-            "sourceCount": 15725,
-            "targetCount": 15725,
-            "compared": 15725,
+            "sourceCount": 5030,
+            "targetCount": 5030,
+            "compared": 5030,
             "mismatched": 0,
             "missing": 0,
             "extra": 0,
@@ -1094,11 +1094,11 @@
             "examples": []
           },
           {
-            "table": "RM_MX_ORA_PG_SRC.MX_CUSTOMERS",
+            "table": "RM_MX_ORA_PG_SRC.MX_ORDERS",
             "status": "passed",
-            "sourceCount": 5030,
-            "targetCount": 5030,
-            "compared": 5030,
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "compared": 15725,
             "mismatched": 0,
             "missing": 0,
             "extra": 0,
@@ -1124,6 +1124,42 @@
             "examples": [],
             "cosmeticExamples": [
               {
+                "key": "130",
+                "column": "balance",
+                "source": "n:5294.7",
+                "target": "n:5294.70"
+              },
+              {
+                "key": "140",
+                "column": "balance",
+                "source": "n:6086.6",
+                "target": "n:6086.60"
+              },
+              {
+                "key": "150",
+                "column": "balance",
+                "source": "n:6878.5",
+                "target": "n:6878.50"
+              },
+              {
+                "key": "160",
+                "column": "balance",
+                "source": "n:7670.4",
+                "target": "n:7670.40"
+              },
+              {
+                "key": "170",
+                "column": "balance",
+                "source": "n:8462.3",
+                "target": "n:8462.30"
+              },
+              {
+                "key": "180",
+                "column": "balance",
+                "source": "n:9254.2",
+                "target": "n:9254.20"
+              },
+              {
                 "key": "190",
                 "column": "balance",
                 "source": "n:10046.1",
@@ -1146,42 +1182,6 @@
                 "column": "balance",
                 "source": "n:12421.8",
                 "target": "n:12421.80"
-              },
-              {
-                "key": "230",
-                "column": "balance",
-                "source": "n:13213.7",
-                "target": "n:13213.70"
-              },
-              {
-                "key": "240",
-                "column": "balance",
-                "source": "n:14005.6",
-                "target": "n:14005.60"
-              },
-              {
-                "key": "250",
-                "column": "balance",
-                "source": "n:14797.5",
-                "target": "n:14797.50"
-              },
-              {
-                "key": "260",
-                "column": "balance",
-                "source": "n:-4410.6",
-                "target": "n:-4410.60"
-              },
-              {
-                "key": "270",
-                "column": "balance",
-                "source": "n:-3618.7",
-                "target": "n:-3618.70"
-              },
-              {
-                "key": "280",
-                "column": "balance",
-                "source": "n:-2826.8",
-                "target": "n:-2826.80"
               }
             ]
           },
@@ -1197,64 +1197,64 @@
             "examples": [],
             "cosmeticExamples": [
               {
-                "key": "590",
+                "key": "400",
                 "column": "total",
-                "source": "n:21068.9",
-                "target": "n:21068.90"
+                "source": "n:14284",
+                "target": "n:14284.00"
               },
               {
-                "key": "600",
+                "key": "410",
                 "column": "total",
-                "source": "n:21426",
-                "target": "n:21426.00"
+                "source": "n:14641.1",
+                "target": "n:14641.10"
               },
               {
-                "key": "610",
+                "key": "420",
                 "column": "total",
-                "source": "n:21783.1",
-                "target": "n:21783.10"
+                "source": "n:14998.2",
+                "target": "n:14998.20"
               },
               {
-                "key": "620",
+                "key": "430",
                 "column": "total",
-                "source": "n:22140.2",
-                "target": "n:22140.20"
+                "source": "n:15355.3",
+                "target": "n:15355.30"
               },
               {
-                "key": "630",
+                "key": "440",
                 "column": "total",
-                "source": "n:22497.3",
-                "target": "n:22497.30"
+                "source": "n:15712.4",
+                "target": "n:15712.40"
               },
               {
-                "key": "640",
+                "key": "450",
                 "column": "total",
-                "source": "n:22854.4",
-                "target": "n:22854.40"
+                "source": "n:16069.5",
+                "target": "n:16069.50"
               },
               {
-                "key": "650",
+                "key": "460",
                 "column": "total",
-                "source": "n:23211.5",
-                "target": "n:23211.50"
+                "source": "n:16426.6",
+                "target": "n:16426.60"
               },
               {
-                "key": "660",
+                "key": "470",
                 "column": "total",
-                "source": "n:23568.6",
-                "target": "n:23568.60"
+                "source": "n:16783.7",
+                "target": "n:16783.70"
               },
               {
-                "key": "670",
+                "key": "480",
                 "column": "total",
-                "source": "n:23925.7",
-                "target": "n:23925.70"
+                "source": "n:17140.8",
+                "target": "n:17140.80"
               },
               {
-                "key": "680",
+                "key": "490",
                 "column": "total",
-                "source": "n:24282.8",
-                "target": "n:24282.80"
+                "source": "n:17497.9",
+                "target": "n:17497.90"
               }
             ]
           }
@@ -1272,16 +1272,16 @@
           "run_number": 2,
           "worker_id": "rm-api-1",
           "status": "completed",
-          "started_at": "2026-12-14T12:23:48.803Z",
-          "finished_at": "2026-12-14T12:23:58.386Z",
+          "started_at": "2026-12-15T02:42:58.079Z",
+          "finished_at": "2026-12-15T02:43:06.298Z",
           "error": null
         },
         {
           "run_number": 1,
           "worker_id": "rm-api-1",
           "status": "paused",
-          "started_at": "2026-12-14T12:23:16.793Z",
-          "finished_at": "2026-12-14T12:23:40.233Z",
+          "started_at": "2026-12-15T02:42:28.044Z",
+          "finished_at": "2026-12-15T02:42:49.681Z",
           "error": null
         }
       ]
@@ -1299,22 +1299,22 @@
       "total": 16,
       "warnOrError": [],
       "last": [
-        "2026-12-14T12:23:58.376Z info CDC dihentikan dan job diselesaikan",
-        "2026-12-14T12:23:58.375Z info Sumber daya CDC di sumber dihapus",
-        "2026-12-14T12:23:55.189Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-12-14T12:23:49.099Z info CDC dilanjutkan dari checkpoint SCN 2384740 · commit 2384708",
-        "2026-12-14T12:23:49.096Z info Job dimulai di worker rm-api-1 (run ke-2)",
-        "2026-12-14T12:23:40.200Z info Job dijeda",
-        "2026-12-14T12:23:34.617Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-12-14T12:23:27.599Z info CDC mengalir · lag 1,6 dtk",
-        "2026-12-14T12:23:22.535Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-12-14T12:23:21.451Z info CDC dimulai dari SCN 2383717",
-        "2026-12-14T12:23:21.449Z info Snapshot selesai untuk semua tabel",
-        "2026-12-14T12:23:21.443Z info Snapshot RM_MX_ORA_PG_SRC.MX_ORDERS selesai: 15.000 baris ditulis dalam 1,1 dtk",
-        "2026-12-14T12:23:21.253Z info Snapshot RM_MX_ORA_PG_SRC.MX_CUSTOMERS selesai: 5.000 baris ditulis dalam 1,9 dtk",
-        "2026-12-14T12:23:17.143Z info Snapshot 2 tabel (paralel 2)",
-        "2026-12-14T12:23:17.141Z info CDC disiapkan",
-        "2026-12-14T12:23:17.134Z info Job dimulai di worker rm-api-1 (run ke-1)"
+        "2026-12-15T02:43:06.289Z info CDC dihentikan dan job diselesaikan",
+        "2026-12-15T02:43:06.289Z info Sumber daya CDC di sumber dihapus",
+        "2026-12-15T02:43:04.358Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-15T02:42:58.282Z info CDC dilanjutkan dari checkpoint SCN 5795291 · commit 5795259",
+        "2026-12-15T02:42:58.280Z info Job dimulai di worker rm-api-1 (run ke-2)",
+        "2026-12-15T02:42:49.648Z info Job dijeda",
+        "2026-12-15T02:42:44.528Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-15T02:42:38.523Z info CDC mengalir · lag 2,5 dtk",
+        "2026-12-15T02:42:33.512Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-15T02:42:32.434Z info CDC dimulai dari SCN 5794288",
+        "2026-12-15T02:42:32.432Z info Snapshot selesai untuk semua tabel",
+        "2026-12-15T02:42:32.430Z info Snapshot RM_MX_ORA_PG_SRC.MX_ORDERS selesai: 15.000 baris ditulis dalam 683 ms",
+        "2026-12-15T02:42:30.722Z info Snapshot RM_MX_ORA_PG_SRC.MX_CUSTOMERS selesai: 5.000 baris ditulis dalam 1 dtk",
+        "2026-12-15T02:42:28.626Z info Snapshot 2 tabel (paralel 2)",
+        "2026-12-15T02:42:28.625Z info CDC disiapkan",
+        "2026-12-15T02:42:28.619Z info Job dimulai di worker rm-api-1 (run ke-1)"
       ]
     },
     "journal": {
@@ -1324,119 +1324,127 @@
     },
     "throughput": [
       {
-        "minute": "2026-12-14T12:23:00.000Z",
+        "minute": "2026-12-15T02:42:00.000Z",
         "written": 22277,
         "errors": 0,
         "cdcEvents": 2277,
-        "lagMs": 10186,
+        "lagMs": 9354,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-15T02:43:00.000Z",
+        "written": 0,
+        "errors": 0,
+        "cdcEvents": 0,
+        "lagMs": 1020,
         "backlogBytes": null
       }
     ],
     "lagSamples": [
       [
-        "12:23:16",
-        null,
-        null,
-        "queued"
-      ],
-      [
-        "12:23:21",
+        "02:42:28",
         null,
         "connecting",
         "running"
       ],
       [
-        "12:23:26",
+        "02:42:33",
+        null,
+        "streaming",
+        "running"
+      ],
+      [
+        "02:42:38",
         0,
         "idle",
         "running"
       ],
       [
-        "12:23:29",
-        2062,
+        "02:42:39",
+        2523,
         "streaming",
         "running"
       ],
       [
-        "12:23:30",
-        2062,
+        "02:42:40",
+        2523,
         "streaming",
         "running"
       ],
       [
-        "12:23:31",
-        2603,
+        "02:42:41",
+        1523,
         "streaming",
         "running"
       ],
       [
-        "12:23:32",
-        2603,
+        "02:42:42",
+        1523,
         "streaming",
         "running"
       ],
       [
-        "12:23:33",
-        2604,
+        "02:42:43",
+        2527,
         "streaming",
         "running"
       ],
       [
-        "12:23:34",
-        2604,
+        "02:42:44",
+        2527,
         "streaming",
         "running"
       ],
       [
-        "12:23:36",
+        "02:42:48",
         0,
         "idle",
         "running"
       ],
       [
-        "12:23:41",
+        "02:42:53",
         0,
         "idle",
         "paused"
       ],
       [
-        "12:23:46",
-        0,
-        "idle",
-        "paused"
+        "02:42:58",
+        null,
+        "connecting",
+        "running"
       ],
       [
-        "12:23:51",
-        10186,
+        "02:43:00",
+        9354,
         "streaming",
         "running"
       ],
       [
-        "12:23:52",
-        10186,
+        "02:43:01",
+        9354,
         "streaming",
         "running"
       ],
       [
-        "12:23:53",
-        1018,
+        "02:43:03",
+        236,
         "streaming",
         "running"
       ],
       [
-        "12:23:54",
-        1018,
+        "02:43:04",
+        1020,
         "streaming",
         "running"
       ],
       [
-        "12:23:56",
-        171,
+        "02:43:05",
+        1020,
         "streaming",
         "running"
       ]
     ]
   },
   "errors": [],
-  "finishedAt": "2026-12-14T12:24:04.127Z"
+  "finishedAt": "2026-12-15T02:43:12.358Z"
 }

@@ -6,11 +6,11 @@
     "source": "RM_MX_ORA_ORA_SRC",
     "target": "RM_MX_ORA_ORA_TGT"
   },
-  "startedAt": "2026-12-14T12:34:44.836Z",
+  "startedAt": "2026-12-15T02:43:13.849Z",
   "steps": {
     "snapshot": {
       "ok": true,
-      "note": "20000 baris, 7.9 dtk, 2543 baris/dtk"
+      "note": "20000 baris, 7.4 dtk, 2701 baris/dtk"
     },
     "validasiSnapshot": {
       "ok": true,
@@ -18,7 +18,7 @@
     },
     "cdc": {
       "ok": true,
-      "note": "identik 5.7 dtk setelah perubahan terakhir; lag ≤1 dtk setelah 5.7 dtk; lag puncak 2108 ms (sampel 1 dtk), 3109 ms (per menit)"
+      "note": "identik 4.9 dtk setelah perubahan terakhir; lag ≤1 dtk setelah 5.9 dtk; lag puncak 3015 ms (sampel 1 dtk), 3015 ms (per menit)"
     },
     "validasiCdc": {
       "ok": true,
@@ -26,7 +26,7 @@
     },
     "jedaLanjut": {
       "ok": true,
-      "note": "jeda 9 dtk; identik 5.3 dtk setelah lanjut; validator passed; ganda 0"
+      "note": "jeda 8 dtk; identik 4.9 dtk setelah lanjut; validator passed; ganda 0"
     },
     "bersih": {
       "ok": true,
@@ -37,7 +37,7 @@
     "seed": {
       "customers": 5000,
       "orders": 15000,
-      "seconds": 2.977
+      "seconds": 2.529
     },
     "prerequisites": [
       {
@@ -239,10 +239,10 @@
       "autoValidate": "none"
     },
     "snapshot": {
-      "seconds": 7.866,
-      "secondsFromCreate": 9.366,
+      "seconds": 7.404,
+      "secondsFromCreate": 7.472,
       "rowsWritten": 20000,
-      "rowsPerSecond": 2543,
+      "rowsPerSecond": 2701,
       "tables": [
         {
           "table": "RM_MX_ORA_ORA_SRC.MX_CUSTOMERS",
@@ -425,7 +425,7 @@
         "batch": 2000,
         "pkChange": "mx_customers id 3000 → 300000"
       },
-      "mutationSeconds": 5.394,
+      "mutationSeconds": 7.609,
       "ok": true,
       "lastCompare": {
         "ok": true,
@@ -456,11 +456,11 @@
           }
         ]
       },
-      "secondsToConverge": 5.699,
-      "secondsToLagZero": 5.707,
-      "peakLagMs": 2108,
+      "secondsToConverge": 4.885,
+      "secondsToLagZero": 5.9,
+      "peakLagMs": 3015,
       "perMinute": {
-        "peakLagMs": 3109,
+        "peakLagMs": 3015,
         "cdcEvents": 2252
       }
     },
@@ -538,8 +538,8 @@
       }
     },
     "jedaLanjut": {
-      "secondsToPause": 1.04,
-      "pausedSeconds": 8.882,
+      "secondsToPause": 1.021,
+      "pausedSeconds": 7.521,
       "sourceStateWhilePaused": {
         "oracleCdcSessions": []
       },
@@ -574,9 +574,9 @@
           }
         ]
       },
-      "secondsToConverge": 5.275,
-      "secondsToLagZero": 5.295,
-      "peakLagMs": 10734,
+      "secondsToConverge": 4.947,
+      "secondsToLagZero": 7.006,
+      "peakLagMs": 8645,
       "validator": {
         "status": "passed",
         "summary": {
@@ -660,16 +660,16 @@
           "run_number": 2,
           "worker_id": "rm-api-1",
           "status": "completed",
-          "started_at": "2026-12-14T12:35:31.129Z",
-          "finished_at": "2026-12-14T12:35:42.635Z",
+          "started_at": "2026-12-15T02:44:00.110Z",
+          "finished_at": "2026-12-15T02:44:10.612Z",
           "error": null
         },
         {
           "run_number": 1,
           "worker_id": "rm-api-1",
           "status": "paused",
-          "started_at": "2026-12-14T12:34:51.086Z",
-          "finished_at": "2026-12-14T12:35:21.786Z",
+          "started_at": "2026-12-15T02:43:18.088Z",
+          "finished_at": "2026-12-15T02:43:52.638Z",
           "error": null
         }
       ]
@@ -687,24 +687,24 @@
       "total": 18,
       "warnOrError": [],
       "last": [
-        "2026-12-14T12:35:42.625Z info CDC dihentikan dan job diselesaikan",
-        "2026-12-14T12:35:42.625Z info Sumber daya CDC di sumber dihapus",
-        "2026-12-14T12:35:37.750Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-12-14T12:35:31.583Z info CDC dilanjutkan dari checkpoint SCN 2399498 · commit 2399427",
-        "2026-12-14T12:35:31.578Z info Job dimulai di worker rm-api-1 (run ke-2)",
-        "2026-12-14T12:35:21.743Z info Job dijeda",
-        "2026-12-14T12:35:13.111Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-12-14T12:35:10.110Z info CDC mengalir · lag 3,1 dtk",
-        "2026-12-14T12:35:09.109Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-12-14T12:35:06.108Z info CDC mengalir · lag 1,1 dtk",
-        "2026-12-14T12:35:00.069Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-12-14T12:34:58.954Z info CDC dimulai dari SCN 2395491",
-        "2026-12-14T12:34:58.953Z info Snapshot selesai untuk semua tabel",
-        "2026-12-14T12:34:58.952Z info Snapshot RM_MX_ORA_ORA_SRC.MX_CUSTOMERS selesai: 5.000 baris ditulis dalam 4,2 dtk",
-        "2026-12-14T12:34:57.451Z info Snapshot RM_MX_ORA_ORA_SRC.MX_ORDERS selesai: 15.000 baris ditulis dalam 2,8 dtk",
-        "2026-12-14T12:34:51.636Z info Snapshot 2 tabel (paralel 2)",
-        "2026-12-14T12:34:51.634Z info CDC disiapkan",
-        "2026-12-14T12:34:51.625Z info Job dimulai di worker rm-api-1 (run ke-1)"
+        "2026-12-15T02:44:10.600Z info CDC dihentikan dan job diselesaikan",
+        "2026-12-15T02:44:10.599Z info Sumber daya CDC di sumber dihapus",
+        "2026-12-15T02:44:06.649Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-15T02:44:00.566Z info CDC dilanjutkan dari checkpoint SCN 5798970 · commit 5798904",
+        "2026-12-15T02:44:00.564Z info Job dimulai di worker rm-api-1 (run ke-2)",
+        "2026-12-15T02:43:52.582Z info Job dijeda",
+        "2026-12-15T02:43:44.593Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-15T02:43:41.593Z info CDC mengalir · lag 1 dtk",
+        "2026-12-15T02:43:40.593Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-15T02:43:35.592Z info CDC mengalir · lag 1,6 dtk",
+        "2026-12-15T02:43:26.569Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-15T02:43:25.494Z info CDC dimulai dari SCN 5796345",
+        "2026-12-15T02:43:25.493Z info Snapshot selesai untuk semua tabel",
+        "2026-12-15T02:43:25.491Z info Snapshot RM_MX_ORA_ORA_SRC.MX_CUSTOMERS selesai: 5.000 baris ditulis dalam 2,8 dtk",
+        "2026-12-15T02:43:25.107Z info Snapshot RM_MX_ORA_ORA_SRC.MX_ORDERS selesai: 15.000 baris ditulis dalam 1,6 dtk",
+        "2026-12-15T02:43:18.536Z info Snapshot 2 tabel (paralel 2)",
+        "2026-12-15T02:43:18.535Z info CDC disiapkan",
+        "2026-12-15T02:43:18.529Z info Job dimulai di worker rm-api-1 (run ke-1)"
       ]
     },
     "journal": {
@@ -714,121 +714,151 @@
     },
     "throughput": [
       {
-        "minute": "2026-12-14T12:34:00.000Z",
-        "written": 20000,
+        "minute": "2026-12-15T02:43:00.000Z",
+        "written": 22252,
         "errors": 0,
-        "cdcEvents": 0,
-        "lagMs": null,
+        "cdcEvents": 2252,
+        "lagMs": 3015,
         "backlogBytes": null
       },
       {
-        "minute": "2026-12-14T12:35:00.000Z",
-        "written": 2277,
+        "minute": "2026-12-15T02:44:00.000Z",
+        "written": 25,
         "errors": 0,
-        "cdcEvents": 2277,
-        "lagMs": 10734,
+        "cdcEvents": 25,
+        "lagMs": 8645,
         "backlogBytes": null
       }
     ],
     "lagSamples": [
       [
-        "12:34:50",
-        null,
-        null,
-        "queued"
-      ],
-      [
-        "12:34:55",
+        "02:43:19",
         null,
         "connecting",
         "running"
       ],
       [
-        "12:35:00",
+        "02:43:24",
         null,
-        "streaming",
+        "connecting",
         "running"
       ],
       [
-        "12:35:05",
+        "02:43:29",
         0,
         "idle",
         "running"
       ],
       [
-        "12:35:08",
-        2108,
-        "streaming",
-        "running"
-      ],
-      [
-        "12:35:09",
-        2108,
-        "streaming",
-        "running"
-      ],
-      [
-        "12:35:10",
+        "02:43:34",
         0,
         "idle",
         "running"
       ],
       [
-        "12:35:12",
-        2028,
+        "02:43:37",
+        1591,
         "streaming",
         "running"
       ],
       [
-        "12:35:13",
-        2028,
+        "02:43:38",
+        1591,
         "streaming",
         "running"
       ],
       [
-        "12:35:15",
+        "02:43:39",
+        2592,
+        "streaming",
+        "running"
+      ],
+      [
+        "02:43:40",
+        2592,
+        "streaming",
+        "running"
+      ],
+      [
+        "02:43:41",
+        1592,
+        "streaming",
+        "running"
+      ],
+      [
+        "02:43:42",
+        1592,
+        "streaming",
+        "running"
+      ],
+      [
+        "02:43:43",
+        1015,
+        "streaming",
+        "running"
+      ],
+      [
+        "02:43:44",
+        1015,
+        "streaming",
+        "running"
+      ],
+      [
+        "02:43:45",
+        3015,
+        "streaming",
+        "running"
+      ],
+      [
+        "02:43:46",
+        3015,
+        "streaming",
+        "running"
+      ],
+      [
+        "02:43:49",
         0,
         "idle",
         "running"
       ],
       [
-        "12:35:20",
-        0,
-        "idle",
-        "running"
-      ],
-      [
-        "12:35:25",
+        "02:43:54",
         0,
         "idle",
         "paused"
       ],
       [
-        "12:35:30",
+        "02:43:59",
         0,
         "idle",
-        "queued"
+        "paused"
       ],
       [
-        "12:35:33",
-        10734,
+        "02:44:03",
+        8645,
         "streaming",
         "running"
       ],
       [
-        "12:35:34",
-        10734,
+        "02:44:04",
+        8645,
         "streaming",
         "running"
       ],
       [
-        "12:35:35",
-        66,
+        "02:44:05",
+        1263,
         "streaming",
         "running"
       ],
       [
-        "12:35:40",
+        "02:44:06",
+        1263,
+        "streaming",
+        "running"
+      ],
+      [
+        "02:44:09",
         0,
         "idle",
         "running"
@@ -836,5 +866,5 @@
     ]
   },
   "errors": [],
-  "finishedAt": "2026-12-14T12:35:48.389Z"
+  "finishedAt": "2026-12-15T02:44:16.742Z"
 }

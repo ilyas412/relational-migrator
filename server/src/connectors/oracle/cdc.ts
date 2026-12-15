@@ -229,9 +229,12 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
     }
   }
 
-  /** Builds the transaction's events from the changed rows re-read at the commit SCN. */
-  async function buildEvents(records: RedoRecord[], commitScn: bigint): Promise<ChangeEvent[]> {
-    await resolveRowids(records, commitScn)
+  /**
+   * Builds the transaction's events from the changed rows re-read at the commit SCN, or taken from `shared`: the rows
+   * of a whole group of consecutive transactions read once at the group's last commit (see flushGroup).
+   */
+  async function buildEvents(records: RedoRecord[], commitScn: bigint, shared?: Map<string, Row>): Promise<ChangeEvent[]> {
+    if (!shared) await resolveRowids(records, commitScn)
     const events: ChangeEvent[] = []
     interface Touch {
       key: string
@@ -267,17 +270,20 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
       }
     }
     // re-read final states per table
-    const finals = new Map<string, Row>()
-    const byTable = new Map<string, string[]>()
-    for (const t of order) {
-      const list = byTable.get(t.key) ?? []
-      list.push(t.rowid)
-      byTable.set(t.key, list)
-    }
-    for (const [key, rowids] of byTable) {
-      const table = tables.get(key)
-      if (!table) continue
-      for (const [rid, row] of await readRowsAt(o.connector, table, rowids, commitScn)) finals.set(`${key}\u0000${rid}`, row)
+    let finals = shared
+    if (!finals) {
+      finals = new Map<string, Row>()
+      const byTable = new Map<string, string[]>()
+      for (const t of order) {
+        const list = byTable.get(t.key) ?? []
+        list.push(t.rowid)
+        byTable.set(t.key, list)
+      }
+      for (const [key, rowids] of byTable) {
+        const table = tables.get(key)
+        if (!table) continue
+        for (const [rid, row] of await readRowsAt(o.connector, table, rowids, commitScn)) finals.set(`${key}\u0000${rid}`, row)
+      }
     }
     // 1) old keys of rows that existed before the transaction, unless the same key survives (then it is upserted)
     const surviving = new Set<string>()
@@ -417,25 +423,86 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
     return table.primaryKey.map((k) => normalizeForCompare(row[k])).join("\u0001")
   }
 
-  /** Applies a commit of a captured transaction; false for commits of other transactions (most of the redo). */
-  async function handleCommit(xid: string, commitScn: bigint, ts: string | null): Promise<boolean> {
+  interface Pending {
+    xid: string
+    scn: bigint
+    ts: string | null
+    records: RedoRecord[]
+    /** where mining resumes once this transaction is applied: the oldest transaction still open at its commit */
+    resumeAt: bigint
+  }
+  /** At most this many transactions share one re-read of their rows. */
+  const GROUP_MAX = 1000
+
+  /**
+   * Takes a commit off the open list. Returns the transaction to apply, or null for commits of other transactions
+   * (most of the redo, the flush row included) and for transactions applied before a restart.
+   */
+  function takeCommit(xid: string, commitScn: bigint, ts: string | null): Pending | null {
     const tx = open.get(xid)
     open.delete(xid)
-    if (!tx || !tx.records.length) return false
-    if (commitScn < lastCommit || (commitScn === lastCommit && lastXids.has(xid))) return false // applied before a restart
-    const events = await buildEvents(tx.records, commitScn)
-    if (commitScn === lastCommit) lastXids.add(xid)
-    else lastXids = new Set([xid])
-    lastCommit = commitScn
-    const resumeAt = oldestOpen() ?? commitScn
-    const timestampMs = ts ? Date.parse(ts + "Z") - offsetMinutes * 60_000 : Date.now()
-    await o.onTransaction({
-      position: position(resumeAt, commitScn),
-      commit: { scn: commitScn.toString() },
-      events,
-      timestampMs,
-    })
-    return true
+    if (!tx || !tx.records.length) return null
+    if (commitScn < lastCommit || (commitScn === lastCommit && lastXids.has(xid))) return null
+    return { xid, scn: commitScn, ts, records: tx.records, resumeAt: oldestOpen() ?? commitScn }
+  }
+
+  async function emit(p: Pending, events: ChangeEvent[]) {
+    if (p.scn === lastCommit) lastXids.add(p.xid)
+    else lastXids = new Set([p.xid])
+    lastCommit = p.scn
+    const timestampMs = p.ts ? Date.parse(p.ts + "Z") - offsetMinutes * 60_000 : Date.now()
+    await o.onTransaction({ position: position(p.resumeAt, p.scn), commit: { scn: p.scn.toString() }, events, timestampMs })
+  }
+
+  /**
+   * Applies consecutive transactions. Their changed rows are re-read ONCE, at the last commit of the group, instead of
+   * one flashback query per transaction (that query was most of the cost: ~200 small transactions/s). Each
+   * transaction still deletes its own old keys (from its redo) and upserts its rows, now with their state at the end
+   * of the group: intermediate states inside a group are skipped, the target reaches the exact source state at that
+   * SCN, and a restart in the middle re-applies later transactions (idempotent upserts).
+   */
+  async function flushGroup(group: Pending[]) {
+    if (!group.length) return
+    if (group.length === 1) {
+      const p = group[0]
+      await emit(p, await buildEvents(p.records, p.scn))
+      return
+    }
+    // highest commit of the group (LogMiner returns commits in SCN order; the max does not rely on it)
+    const readScn = group.reduce((m, p) => (p.scn > m ? p.scn : m), group[0].scn)
+    const byTable = new Map<string, Set<string>>()
+    for (const p of group) {
+      await resolveRowids(p.records, p.scn)
+      for (const r of p.records) {
+        if (r.op === OP.DDL || !r.rowid) continue
+        const set = byTable.get(r.key) ?? new Set<string>()
+        set.add(r.rowid)
+        byTable.set(r.key, set)
+      }
+    }
+    const finals = new Map<string, Row>()
+    for (const [key, rowids] of byTable) {
+      const table = tables.get(key)
+      if (!table) continue
+      for (const [rid, row] of await readRowsAt(o.connector, table, [...rowids], readScn)) finals.set(`${key}\u0000${rid}`, row)
+    }
+    // Safety net: a row inserted/updated in the group should exist at the group's last commit unless a delete in the
+    // group explains its absence. Otherwise that transaction is built the old way (rows read at its own commit), so
+    // grouping can never drop a change that the per-commit read would have delivered.
+    const deletedInGroup = new Set<string>()
+    for (const p of group) for (const r of p.records) if (r.op === OP.DELETE && r.rowid && !r.rollback) deletedInGroup.add(`${r.key}\u0000${r.rowid}`)
+    let fallbacks = 0
+    for (const p of group) {
+      if (stopped) return
+      const unexplained = p.records.some((r) => {
+        if (r.rollback || !r.rowid || (r.op !== OP.INSERT && r.op !== OP.UPDATE)) return false
+        const id = `${r.key}\u0000${r.rowid}`
+        return !finals.has(id) && !deletedInGroup.has(id)
+      })
+      if (unexplained) fallbacks++
+      await emit(p, unexplained ? await buildEvents(p.records, p.scn) : await buildEvents(p.records, p.scn, finals))
+    }
+    if (fallbacks) console.warn(`Oracle CDC: ${fallbacks} dari ${group.length} transaksi dibaca ulang per commit (baris tidak ada pada SCN ${readScn})`)
   }
 
   const loop = async () => {
@@ -449,7 +516,7 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
       let emitted = false
       // records are collected first and handled after END_LOGMNR: re-reading rows needs the PDB connection and
       // onTransaction may take time (target writes)
-      const handled: (() => Promise<void>)[] = []
+      const handled: ({ commit: true; xid: string; scn: bigint; ts: string | null } | { commit: false; xid: string })[] = []
       await mine(lo, end, (r) => {
         const xid = String(r.XID)
         const scn = big(r.SCN)
@@ -458,13 +525,11 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
           const ts = r.TS === null ? null : String(r.TS)
           // every commit in the database (and the flush row of this stream) appears here: only captured
           // transactions count, or a quiet source would never be reported idle
-          handled.push(async () => {
-            if (await handleCommit(xid, scn, ts)) emitted = true
-          })
+          handled.push({ commit: true, xid, scn, ts })
           return
         }
         if (op === OP.ROLLBACK) {
-          handled.push(async () => void open.delete(xid))
+          handled.push({ commit: false, xid })
           return
         }
         if (!DATA_OPS.has(op) && op !== OP.DDL) return
@@ -487,10 +552,31 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
         tx.records.push(rec)
         if (Number(r.CSF) === 1) tx.pending = rec
       })
+      let group: Pending[] = []
       for (const h of handled) {
         if (stopped) return
-        await h()
+        if (!h.commit) {
+          open.delete(h.xid)
+          continue
+        }
+        const p = takeCommit(h.xid, h.scn, h.ts)
+        if (!p) continue
+        emitted = true
+        if (p.records.some((r) => r.op === OP.DDL)) {
+          // TRUNCATE / ALTER TABLE: the transactions before it are applied first, then this one on its own
+          await flushGroup(group)
+          group = []
+          await flushGroup([p])
+          continue
+        }
+        group.push(p)
+        if (group.length >= GROUP_MAX) {
+          await flushGroup(group)
+          group = []
+        }
       }
+      if (stopped) return
+      await flushGroup(group)
       lo = end
       if (!emitted && !open.size) o.onIdle?.({ position: position(lo, lo) })
       if (end === end0) await sleep(IDLE_MS)

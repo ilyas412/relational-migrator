@@ -47,13 +47,13 @@ Satu arah dijalankan dalam satu waktu. Hasil mentah ada di `laporan/matriks-db/h
 
 | Arah | Snapshot | Baris/dtk | Validasi snapshot | CDC identik setelah perubahan terakhir | Lag puncak | Validasi CDC | Jeda → identik | Ganda | Bersih | Status |
 |---|---|---|---|---|---|---|---|---|---|---|
-| ora-pg | ✓ 4,7 dtk | 4.300 | ✓ | ✓ 4,7 dtk | 2,6 dtk | ✓ | ✓ 5,3 dtk | 0 | ✓ | **LOLOS PENUH** |
+| ora-pg | ✓ 4,4 dtk | 4.558 | ✓ | ✓ 4,8 dtk | 2,5 dtk | ✓ | ✓ 4,4 dtk | 0 | ✓ | **LOLOS PENUH** |
 | pg-ora | ✓ 6,5 dtk | 3.066 | ✓ | ✓ 5,6 dtk | < 1 dtk | ✓ | ✓ 1,1 dtk | 0 | ✓ | **LOLOS PENUH** |
-| ora-my | ✓ 10,5 dtk | 1.905 | ✓ | ✓ 4,6 dtk | 2,9 dtk | ✓ | ✓ 4,6 dtk | 0 | ✓ | **LOLOS PENUH** |
+| ora-my | ✓ 11,4 dtk | 1.756 | ✓ | ✓ 4,4 dtk | 2,7 dtk | ✓ | ✓ 4,4 dtk | 0 | ✓ | **LOLOS PENUH** |
 | my-ora | ✓ 7,4 dtk | 2.689 | ✓ | ✓ 5,1 dtk | 3,0 dtk | ✓ | ✓ 0,8 dtk | 0 | ✓ | **LOLOS PENUH** |
 | ora-mg | ✓ 15,0 dtk | 1.332 | ✓ | ✓ 5,2 dtk | 2,7 dtk | ✓ | ✓ 5,2 dtk | 0 | ✓ | **LOLOS PENUH** |
 | mg-ora | ✓ 5,8 dtk | 3.474 | ✓ | ✓ 1,4 dtk | 2,4 dtk | ✓ | ✓ 5,2 dtk | 0 | ✓ | **LOLOS PENUH** (sebelum perbaikan 12: data identik, penghitung +500) |
-| ora-ora | ✓ 7,9 dtk | 2.543 | ✓ | ✓ 5,7 dtk | 2,1 dtk | ✓ | ✓ 5,3 dtk | 0 | ✓ | **LOLOS PENUH** |
+| ora-ora | ✓ 7,4 dtk | 2.701 | ✓ | ✓ 4,9 dtk | 3,0 dtk | ✓ | ✓ 4,9 dtk | 0 | ✓ | **LOLOS PENUH** |
 
 Pembanding arah lama pada VM yang sama (hasil 30 November): pg-pg 12.853 baris/dtk, my-pg 16.779, pg-my 2.688, pg-mg 3.602; CDC identik 3,6–4,1 dtk. Kecepatan ke MySQL/MongoDB naik-turun menurut beban saat itu; perbandingan yang adil dijalankan bergantian pada waktu yang sama (temuan 13).
 
@@ -71,9 +71,9 @@ Catatan:
 | `ddl_tambah_kolom` — ADD COLUMN di sumber saat CDC | LOLOS (setelah perbaikan 9) | LOLOS |
 | `ddl_truncate` — TRUNCATE sumber saat CDC | LOLOS | LOLOS |
 | `throughput_cdc` — 3.000 transaksi kecil vs 1 transaksi 3.000 baris | LOLOS; identik 2,6–2,8 dtk setelah tulisan terakhir (laju dibatasi commit Oracle di disk lambat: ±55 commit/dtk) | LOLOS; identik 2,6–3,0 dtk |
-| `backlog_setelah_jeda` — 6.000 transaksi tertunda | LOLOS, 28,8 dtk (±208 transaksi/dtk) | LOLOS, 2,6 dtk (±2.306 transaksi/dtk) |
+| `backlog_setelah_jeda` — 6.000 transaksi tertunda | LOLOS, 4,9 dtk (±1.230 transaksi/dtk; sebelum perbaikan 14: 28,8 dtk, ±208/dtk) | LOLOS, 2,6 dtk (±2.306 transaksi/dtk) |
 | `target_mati` — server target restart | LOLOS, pulih 15 dtk | LOLOS (restart Oracle 168 dtk), pulih 3 dtk |
-| `sumber_mati` — server sumber restart (container Oracle `henti` + `mulai`) | LOLOS setelah perbaikan 10 (restart 154 dtk, identik 78 dtk kemudian) | LOLOS |
+| `sumber_mati` — server sumber restart (container Oracle `henti` + `mulai`) | LOLOS setelah perbaikan 10 (run terakhir: restart 227 dtk, identik 9 dtk kemudian) | LOLOS |
 | `putus_replikasi` — sesi CDC diputus paksa (`ALTER SYSTEM KILL SESSION` / terminate walsender) | LOLOS | LOLOS |
 | `api_mati_cdc` — `kill -9` rm-api saat CDC | LOLOS, tanpa hilang/ganda | LOLOS |
 | `api_mati_snapshot` — `kill -9` rm-api saat snapshot | LOLOS | LOLOS |
@@ -102,12 +102,7 @@ Bug yang ditemukan saat uji dan **sudah diperbaiki** di cabang ini:
 | 10 | Sumber Oracle restart: selama 1–2 mnt listener menjawab NJS-518 ("service not registered"), lalu ORA-16331 ("PDB not open"). Job gagal permanen, padahal sumber kembali | Kode-kode itu (dan NJS-511, ORA-01109) dianggap gangguan sementara; job menunggu dan pulih |
 | 11 | Peringatan palsu "CDC macet" 1 dtk setelah CDC dimulai: waktu baca terakhir dihitung dari 0 (1970) sebelum baca pertama | Dihitung dari awal stream (berlaku untuk semua jenis sumber) |
 | 12 | Sumber MongoDB: batch `insertMany` terakhir sebelum job dimulai (satu entri oplog, sampai 500 dokumen) diputar ulang dari change stream setelah snapshot. Di mg-ora `rows_written` `mx_orders` jadi 15.500 untuk 15.000 baris dan 500 baris ditulis dua kali ke target. Data tetap identik karena berupa upsert. Terjadi bila tidak ada tulisan lain di cluster antara seed dan awal job, sehingga arah mg-* lain kebetulan lolos | Titik awal CDC dan titik snapshot dari `operationTime` sekarang eksklusif (`afterPoint`: tick berikutnya). `startAtOperationTime` bersifat inklusif, padahal entri pada `operationTime` sudah terlihat oleh snapshot. Dibuktikan langsung di cluster: 500 event terputar ulang sebelum perbaikan, 0 sesudahnya. Regresi: tes unit, `mongo-cdc-bulk` 5/5, matriks mg-ora/mg-pg/mg-my/mg-mg lolos penuh, ketahanan mg-pg (tulis saat snapshot, kill -9 saat snapshot/CDC, backlog, putus replikasi) lolos |
-
-Temuan **terbuka** (belum diperbaiki):
-
-| # | Temuan | Dampak / catatan |
-|---|---|---|
-| 14 | CDC sumber Oracle untuk backlog banyak transaksi kecil: ±208 transaksi/dtk (sumber PG: ±2.300) | Setiap jendela SCN membuka sesi LogMiner baru, dan baris yang berubah dibaca ulang `AS OF SCN` commit per transaksi. Cukup untuk uji ini, tetapi bisa jadi batas pada sumber sibuk |
+| 14 | CDC sumber Oracle mengejar backlog banyak transaksi kecil hanya ±208 transaksi/dtk (sumber PG ±2.300): baris yang berubah dibaca ulang dengan satu query `AS OF SCN` per transaksi | Transaksi berturut-turut dalam satu jendela LogMiner (sampai 1.000) membaca ulang barisnya sekali, pada SCN commit tertinggi kelompok. Hapus kunci lama tetap per transaksi dari redo. Transaksi dengan DDL (TRUNCATE/ALTER) tetap diproses sendiri, dan posisi resume tetap per transaksi. Yang dilewati hanya keadaan antara di dalam kelompok; target sampai tepat di keadaan sumber pada SCN itu, dan restart di tengah kelompok memutar ulang secara idempoten. Jaring pengaman: baris yang di-insert/update tetapi tidak ada pada SCN kelompok, tanpa delete yang menjelaskannya, membuat transaksi itu dibaca ulang per commit seperti dulu dan dicatat sebagai peringatan. Hasil: backlog 6.000 transaksi **4,9 dtk (±1.230 transaksi/dtk, 5,9×)** |
 
 Temuan yang **diselidiki dan ditutup** (bukan bug aplikasi):
 
@@ -122,6 +117,13 @@ Temuan yang **diselidiki dan ditutup** (bukan bug aplikasi):
   | MongoDB | 2.193 baris/dtk (1.587 saat lambat) | 2.041, 1.332 baris/dtk |
 
 Kesimpulan: tidak ada perlambatan khusus sumber Oracle. Selisih di run awal berasal dari latensi tulis yang berubah-ubah, paling jelas di cluster MongoDB bersama (remote; setiap perintah tulis biasanya 300–700 ms). Run awal itu juga dibandingkan dengan hasil lama tanggal 30 November, bukan run pada waktu yang sama. Kode tidak diubah untuk temuan ini. Penyebab kenaikan latensi cluster pada jam itu tidak bisa dipastikan dari VM ini.
+
+**Satu kegagalan yang tidak terulang (dicatat apa adanya).** Pada run pertama perbaikan 14 (sebelum jaring pengaman), `throughput_cdc` ora-pg sekali GAGAL. Dua insert satu baris (kunci 101393 dan 103704 dari 3.000 transaksi kecil) tidak sampai ke target dan job tidak menandai apa pun. Penyelidikan:
+- Probe 3.000 commit langsung ke stream: 0 hilang. Commit di setiap kelompok berurutan SCN.
+- 7 run ulang skenario yang sama lolos semua (5 biasa, 2 tepat setelah container Oracle dan `rm-api` di-restart, kondisi run yang gagal), dengan diagnosis di kelompok: tidak ada baris yang hilang pada SCN kelompok dan tidak ada transaksi yang dibuang.
+- Penyebab tidak ditemukan, dan tidak bisa dipastikan apakah terkait pengelompokan atau sudah ada sebelumnya (skenario ini baru sekali dijalankan dengan kode lama).
+
+Satu-satunya jalur kehilangan yang ditambahkan pengelompokan (baris tidak terlihat pada SCN kelompok) ditutup oleh jaring pengaman di atas. Setelah itu: ketahanan ora-pg 13/13, 2 run `throughput_cdc` tambahan, matriks ora-pg/ora-ora/ora-my, dan `oracle.test.ts` lolos; jaring pengaman tidak pernah terpicu (0 peringatan).
 
 Catatan lain dari pengujian:
 - **Temuan 15 (skrip uji)**: memutus sesi CDC dengan `ALTER SYSTEM KILL SESSION` gagal bila sesi sudah selesai sendiri (ORA-00030), sehingga `kredensial_diganti` GAGAL di run pertama. Loop kill sekarang toleran.
@@ -143,7 +145,7 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 
 - 20 skenario ketahanan belum diadaptasi untuk arah Oracle. Contoh: DROP/RENAME COLUMN, ubah tipe, perlebar teks, DROP/RENAME/CREATE TABLE saat CDC, DDL saat snapshot, gangguan di target (drop tabel/kolom target, kunci tabel, indeks unik), nilai ekstrem per mesin, tabel tanpa PK, dan nama aneh. Skrip melaporkannya sebagai LEWAT "belum diadaptasi".
 - Ketahanan hanya untuk ora-pg dan pg-ora; arah Oracle ↔ MySQL/MongoDB hanya lewat matriks.
-- Temuan terbuka 14.
+- Kegagalan `throughput_cdc` yang terjadi sekali dan tidak terulang (lihat *Temuan*): perlu dipantau di uji beban panjang.
 - Oracle 19c/21c, RAC, TLS (TCPS) belum diuji di VM (TCPS diimplementasikan, tanpa listener TCPS).
 - Uji beban besar (jutaan baris, sumber sibuk berjam-jam) belum dilakukan.
 - `recovery.test.ts` (jeda saat snapshot MySQL) sesekali timeout saat seluruh suite berjalan di VM 2 CPU; perlu diperiksa terpisah.
