@@ -26,7 +26,7 @@ import oracledb from "oracledb"
 type Eng = "pg" | "my" | "mg" | "ora"
 type Row = Record<string, any>
 const ENG_NAME: Record<Eng, string> = { pg: "PostgreSQL", my: "MySQL", mg: "MongoDB", ora: "Oracle" }
-const DIRS = ["pg-my", "my-pg", "pg-mg", "mg-pg", "my-mg", "mg-my", "pg-pg", "my-my", "mg-mg", "ora-pg", "pg-ora"]
+const DIRS = ["pg-my", "my-pg", "pg-mg", "mg-pg", "my-mg", "mg-my", "pg-pg", "my-my", "mg-mg", "ora-pg", "pg-ora", "ora-my", "my-ora", "ora-mg", "mg-ora"]
 
 const arah = process.argv[2]
 const keep = process.argv.includes("--keep")
@@ -483,7 +483,18 @@ async function readAll(eng: Eng, db: string, table: string): Promise<Row[]> {
     return oraDo("system", async (c) => {
       const name = oraName(table)
       const r = await c.execute<Row>(`SELECT ${await oraSelectList(c, db, name)} FROM ${db}."${name}"`, [], { outFormat: oracledb.OUT_FORMAT_OBJECT })
-      return (r.rows ?? []).map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [oraKey(k), v])))
+      // kolom JSON (CLOB + CHECK IS JSON) dibaca sebagai teks; driver PG/MySQL mengembalikan JSON yang sudah di-parse
+      const js = await c.execute<[string]>(`SELECT column_name FROM all_json_columns WHERE owner = :o AND table_name = :t`, { o: db, t: name })
+      const jsonCols = new Set((js.rows ?? []).map(([n]) => n))
+      const val = (k: string, v: unknown) => {
+        if (!jsonCols.has(k) || typeof v !== "string") return v
+        try {
+          return JSON.parse(v)
+        } catch {
+          return v
+        }
+      }
+      return (r.rows ?? []).map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [oraKey(k), val(k, v)])))
     })
   return (await (await mongo()).db(db).collection(table).find({}).toArray()) as Row[]
 }
@@ -1258,7 +1269,7 @@ const scenarios: Scenario[] = [
     async run() {
       const ctx = await setupJob({})
       if (tgtEng === "mg") await (await mongo()).db(TGT_DB).collection("kt_items").deleteMany({ _id: { $in: range(1, 5) } as any })
-      else await sql(tgtEng, TGT_DB, `DELETE FROM kt_items WHERE ${tgtKey === "_id" ? (tgtEng === "pg" ? `"_id"` : "`_id`") : "id"} IN (1,2,3,4,5)`)
+      else await sql(tgtEng, TGT_DB, `DELETE FROM kt_items WHERE ${tgtKey === "_id" ? (tgtEng === "pg" ? `"_id"` : tgtEng === "ora" ? `"_ID"` : "`_id`") : "id"} IN (1,2,3,4,5)`)
       await updateRows(srcEng, SRC_DB, "kt_items", range(1, 5), (id) => ({ qty: id + 7000 }))
       await churn(10, "tgt-hapus")
       const r = await waitSame("kt_items", ITEM_COLS, 60_000)
@@ -1272,6 +1283,9 @@ const scenarios: Scenario[] = [
     async run() {
       const ctx = await setupJob({})
       if (tgtEng === "mg") await (await mongo()).db(TGT_DB).collection("kt_items").createIndex({ name: 1 }, { unique: true, name: "kt_name_uniq" })
+      else if (tgtEng === "ora")
+        // kolom teks dari MongoDB jadi CLOB di Oracle, dan CLOB tidak bisa diindeks langsung: indeks unik berbasis fungsi
+        await sql("ora", TGT_DB, `CREATE UNIQUE INDEX kt_name_uniq ON KT_ITEMS(NAME)`).catch(() => sql("ora", TGT_DB, `CREATE UNIQUE INDEX kt_name_uniq ON KT_ITEMS(DBMS_LOB.SUBSTR(NAME, 200, 1))`))
       else await sql(tgtEng, TGT_DB, tgtEng === "pg" ? `CREATE UNIQUE INDEX kt_name_uniq ON public.kt_items(name)` : `CREATE UNIQUE INDEX kt_name_uniq ON kt_items(name)`).catch(() => sql(tgtEng, TGT_DB, `CREATE UNIQUE INDEX kt_name_uniq ON kt_items(name(191))`))
       const dup = newIds(1)[0]
       await insertRows(srcEng, SRC_DB, "kt_items", [item(dup, { name: "item-7" })])

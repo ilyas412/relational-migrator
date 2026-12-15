@@ -62,7 +62,7 @@ Catatan:
 - Run awal ora-my/ora-mg tampak 3–8× lebih lambat dari pg-my/pg-mg. Setelah diselidiki, ternyata bukan karena Oracle (temuan 13).
 - Baris "kosmetik decimal" di log matriks: `NUMBER(12,2)` → `numeric(12,2)` / `DECIMAL(12,2)` menampilkan `1.50` vs `1.5`. Nilainya sama, dan validator menganggapnya sama.
 
-## Ketahanan (ora-pg, pg-ora)
+## Ketahanan (6 arah: Oracle ↔ PostgreSQL, MySQL, MongoDB)
 
 `server/scripts/ketahanan.ts <arah> all`. Kategori hasil sama dengan `laporan/ketahanan/LAPORAN.md`. Ke-33 skenario sudah diadaptasi untuk Oracle. Regresi penuh terakhir (setelah perbaikan 16 dan 17): **ora-pg 31 LOLOS + 2 TERTANGANI, pg-ora 29 LOLOS + 4 TERTANGANI, 0 GAGAL**. Semua yang TERTANGANI juga TERTANGANI di arah PG/MySQL; tidak ada yang lebih buruk dari arah lama. Hasil mentah: `laporan/ketahanan/hasil/ora-pg.json`, `pg-ora.json`.
 
@@ -105,6 +105,40 @@ Catatan:
 Run pertama ora-pg (13 skenario): 10 LOLOS, 1 TERTANGANI, 2 GAGAL. Ketiga kasus itu dijalankan ulang setelah perbaikan 9, 10, dan perbaikan skrip uji (temuan 15). Run pertama 20 skenario tambahan: ora-pg 1 GAGAL (`transaksi_terbuka`, temuan 17) dan `ddl_saat_snapshot` gagal (temuan 16); pg-ora 1 GAGAL (`nilai_ekstrem`, perbandingan skrip: `''` vs NULL, lihat di bawah).
 
 Adaptasi skrip: perintah SQL skenario diterjemahkan ke dialek Oracle (`ADD (…)`, `VARCHAR2(n CHAR)`, placeholder `:n`). Tabel sumber yang dibuat di tengah skenario diberi supplemental logging (PK, atau ALL untuk tabel tanpa PK), seperti yang diminta pemeriksaan prasyarat aplikasi. Pembanding hasil menganggap `''` di sumber sama dengan NULL di target Oracle; ini aturan yang sama dengan validator aplikasi (temuan 8). Dari 6 baris pg-ora yang terkena aturan ini, tidak ada yang berbeda selain `''`→NULL.
+
+### Oracle ↔ MySQL dan MongoDB
+
+Ke-33 skenario yang sama dijalankan untuk `ora-my`, `my-ora`, `ora-mg`, `mg-ora` (`ketahanan.ts <arah> all`, satu arah dalam satu waktu):
+
+| Arah | LOLOS | TERTANGANI | LEWAT | GAGAL | Pembanding (arah lama, target/sumber sama) |
+|---|---|---|---|---|---|
+| ora-my | 31 | 2 | 0 | 0 | sama dengan pg-my |
+| my-ora | 30 | 3 | 0 | 0 | sama dengan my-pg |
+| ora-mg | 30 | 1 | 2 | 0 | sama dengan pg-mg |
+| mg-ora | 28 | 2 | 3 | 0 | sama dengan mg-pg |
+
+Isi kolom TERTANGANI dan LEWAT:
+- **TERTANGANI:** kolom target dihapus DBA (job berhenti dengan pesan jelas), tabel target dihapus (job minta "Ulangi snapshot"), dan pada my-ora binlog MySQL terhapus saat jeda (job berhenti dengan pesan).
+- **LEWAT:** target MongoDB tidak punya kolom atau kunci tabel. Pada mg-ora: user dan oplog cluster MongoDB bersama tidak boleh diubah, dan koleksi selalu punya `_id`.
+
+Setiap skenario yang tidak LOLOS mendapat hasil yang persis sama di arah pembandingnya.
+
+Angka utama:
+
+| Skenario | ora-my | my-ora | ora-mg | mg-ora |
+|---|---|---|---|---|
+| `backlog_setelah_jeda` (6.000 transaksi) | 7,0 dtk (±854/dtk) | 2,7 dtk (±2.203/dtk) | 7,2 dtk (±828/dtk) | 5,1 dtk (±1.177/dtk) |
+| `sumber_mati` | identik 22 dtk setelah Oracle kembali (gangguan 220 dtk) | 30 dtk (gangguan 21 dtk) | 59 dtk (gangguan 169 dtk) | 3 dtk (gangguan 45 dtk) |
+| `target_mati` | identik 50 dtk setelah MySQL kembali | 2 dtk setelah Oracle kembali (gangguan 239 dtk) | 2 dtk | 1 dtk (gangguan 165 dtk) |
+| `transaksi_besar` | identik 5 dtk setelah commit | 3 dtk | 6 dtk | 3 dtk |
+
+Backlog Oracle → MySQL/MongoDB (±830–850/dtk) lebih rendah dari Oracle → PG (±1.250/dtk). Ini sejalan dengan latensi tulis target MySQL/MongoDB di VM ini (lihat temuan 13); pembacaan Oracle sama untuk ketiga target.
+
+Run pertama mg-ora: 2 GAGAL, keduanya karena skrip uji, bukan aplikasi. Keduanya diperbaiki dan dijalankan ulang (LOLOS):
+- `nilai_ekstrem`: satu dokumen punya objek di `name`, sehingga kolomnya menjadi JSON. Di Oracle, JSON disimpan sebagai CLOB dengan `CHECK IS JSON`, dan isinya benar (`"item-700001"`). Pembanding skrip membaca teks JSON itu mentah, sedangkan driver PG/MySQL mengembalikan JSON yang sudah di-parse. Sekarang `readAll` mem-parse kolom yang terdaftar di `ALL_JSON_COLUMNS`.
+- `target_bentrok_unik`: teks dari MongoDB menjadi CLOB di Oracle, dan CLOB tidak bisa diberi indeks unik langsung. Skrip kini memakai indeks unik berbasis fungsi `DBMS_LOB.SUBSTR(NAME, 200, 1)`, yang tetap mensimulasikan DBA menambah aturan unik.
+
+Satu run mg-ora terpotong karena salah opsi skrip (`--cleanup` hanya ada di `matrix.ts`). Job, pipeline, dan koneksi sisanya dibatalkan dan dihapus lewat API; database uji dibuat ulang di run berikutnya. Hasil yang tercatat berasal dari run lengkap dan run ulang di atas.
 
 ## Temuan
 
@@ -167,7 +201,7 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 
 ## Yang belum
 
-- Ketahanan hanya untuk ora-pg dan pg-ora; arah Oracle ↔ MySQL/MongoDB hanya lewat matriks.
+- Ketahanan Oracle ↔ Oracle (ora-ora) hanya lewat matriks.
 - Perbaikan 17 memakai transaksi terbuka tertua di seluruh PDB. Jika ada sesi yang lupa commit berjam-jam, job baru akan menambang sejak awal transaksi itu: lebih lambat di awal, atau gagal dengan pesan log arsip hilang bila redo-nya sudah dihapus. Ini belum diuji.
 - Kegagalan `throughput_cdc` yang terjadi sekali dan tidak terulang (lihat *Temuan*): perlu dipantau di uji beban panjang.
 - Oracle 19c/21c, RAC, TLS (TCPS) belum diuji di VM (TCPS diimplementasikan, tanpa listener TCPS).
