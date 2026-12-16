@@ -222,7 +222,7 @@ mongosh --eval 'rs.initiate()'
 
 Di form koneksi MongoDB isi *Replica set* = `rs0` (atau pakai connection string `mongodb+srv://…` untuk Atlas).
 
-**Oracle** (19c ke atas; diuji di Oracle Free 23ai dan Oracle XE 21c; 19c belum diuji, kode tidak memakai fitur khusus 21c/23ai) — lihat [Oracle](#oracle) untuk persiapan lengkap DBA.
+**Oracle** (19c ke atas; diuji di Oracle Free 23ai dan Oracle XE 21c; 19c dan RAC belum diuji, kode tidak memakai fitur khusus 21c/23ai; pada RAC, CDC membaca thread redo semua instance dengan jeda jendela 3,5 dtk) — lihat [Oracle](#oracle) untuk persiapan lengkap DBA.
 
 Halaman **Koneksi → Skema → Prasyarat CDC** dan tombol **Cek rencana** di pipeline memeriksa semua ini dan menampilkan perintah perbaikannya.
 

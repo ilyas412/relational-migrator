@@ -206,6 +206,22 @@ Log listener mencatat koneksi job lewat `PROTOCOL=tcps` ke service CDB (CDC) dan
   - README menjelaskan langkah yang sama. Test unit: `test/unit/oracle-tls.test.ts`.
 - Jalur `NODE_EXTRA_CA_CERTS` diuji ujung ke ujung: drop-in systemd sementara di `rm-api`, lalu matriks TLS di atas. Drop-in itu dihapus lagi setelah uji, dan `rm-api` kembali tanpa CA uji.
 
+### RAC: tidak bisa diuji di VM ini; ditinjau dari kode
+
+Uji RAC terhalang dua hal:
+- **Image.** Image resmi `container-registry.oracle.com/database/rac` dan `database/rac_ru` menolak dengan `authentication required` (perlu akun Oracle). Oracle Free/XE tidak mendukung RAC.
+- **Sumber daya.** RAC butuh Grid Infrastructure dan minimal dua instance dengan storage bersama, jauh di atas batas tugas (Oracle SGA+PGA ≤ 2 GB) dan kapasitas VM (2 CPU, 7,8 GB).
+
+Untuk menguji RAC, dibutuhkan cluster RAC uji yang sudah ada (ARCHIVELOG, user CDC sesuai README), atau host terpisah dengan sumber daya cukup ditambah akun Oracle untuk image RAC.
+
+Sebagai gantinya, jalur kode yang berbeda di RAC ditinjau. Pada RAC, tiap instance menulis *thread* redo sendiri, dan CDC harus membaca semuanya:
+- **Sudah benar:** log online (`V$LOG`) dan arsip (`V$ARCHIVED_LOG`) dari semua thread diambil (dikunci per `thread#:sequence#`), dan semuanya diserahkan ke LogMiner, yang menggabungkan thread menurut SCN. Baca ulang baris `AS OF SCN` dan `CURRENT_SCN` tidak bergantung pada instance.
+- **Temuan 19 (diperbaiki, belum teruji di RAC): pemeriksaan log hilang hanya melihat log paling awal secara keseluruhan.** Bila log thread 2 untuk SCN awal sudah dihapus tetapi thread 1 masih ada, CDC berjalan terus tanpa perubahan dari instance kedua. Kini setiap thread yang punya log di jendela harus menjangkau SCN awal; jika tidak, muncul `ArchiveGoneError` yang menyebut thread-nya ("Ulangi snapshot"). Thread yang baru mulai setelah titik itu (log pertamanya urutan 1, misalnya node baru) tidak dianggap celah. Fungsi murni `threadsMissingStart`, test unit `test/unit/oracle-rac.test.ts`.
+- **Temuan 20 (diperbaiki, belum teruji di RAC): ujung jendela bisa mendahului redo instance lain.** Commit ke tabel `RM_FLUSH` hanya membuat LGWR instance yang tersambung menulis; instance lain bisa masih menyimpan redo yang lebih tua di memori, sehingga perubahan itu terlewat dan tidak pernah ditambang. Kini, bila ada lebih dari satu thread `OPEN` di `V$THREAD` (dicek ulang tiap menit), ujung jendela memakai jeda 3,5 dtk. Ini jalur yang sudah ada untuk database tanpa tabel flush: setiap LGWR menulis paling lambat tiap 3 dtk. Pada instance tunggal (1 thread) perilaku tidak berubah.
+- Regresi instance tunggal (23ai) setelah perubahan ini: matriks ora-pg LOLOS PENUH; ketahanan `log_hilang_saat_jeda`, `throughput_cdc`, `backlog_setelah_jeda` (5,0 dtk), `sumber_mati`, `putus_replikasi`, `api_mati_cdc`, `transaksi_terbuka`, `transaksi_besar` semua LOLOS; `oracle.test.ts` 3/3; test unit 147/147.
+
+Catatan untuk RAC: jeda 3,5 dtk menambah lag CDC sekitar itu. Kedua perbaikan diturunkan dari cara kerja LogMiner/LGWR yang terdokumentasi, bukan dari uji di cluster, jadi **perlu diuji di RAC sungguhan sebelum dipakai di produksi**.
+
 ## Temuan
 
 Bug yang ditemukan saat uji dan **sudah diperbaiki** di cabang ini:
@@ -269,7 +285,7 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 
 - Perbaikan 17 memakai transaksi terbuka tertua di seluruh PDB. Jika ada sesi yang lupa commit berjam-jam, job baru akan menambang sejak awal transaksi itu: lebih lambat di awal, atau gagal dengan pesan log arsip hilang bila redo-nya sudah dihapus. Ini belum diuji.
 - Kegagalan `throughput_cdc` yang terjadi sekali dan tidak terulang (lihat *Temuan*): perlu dipantau di uji beban panjang.
-- Oracle 19c belum diuji: image resmi butuh akun Oracle (lihat *Versi Oracle dan TLS*). RAC belum diuji.
+- Oracle 19c dan RAC belum diuji: image resmi butuh akun Oracle, dan RAC juga melebihi sumber daya VM (lihat *Versi Oracle dan TLS*). Perbaikan RAC (temuan 19, 20) hanya teruji di instance tunggal dan lewat test unit.
 - TLS dua arah (sertifikat klien, `SSL_CLIENT_AUTHENTICATION=TRUE`) tidak didukung konektor dan tidak diuji.
 - Uji beban besar (jutaan baris, sumber sibuk berjam-jam) belum dilakukan.
 - `recovery.test.ts` (jeda saat snapshot MySQL) sesekali timeout saat seluruh suite berjalan di VM 2 CPU; perlu diperiksa terpisah.

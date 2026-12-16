@@ -64,6 +64,20 @@ interface LogFile {
   next: bigint | null
 }
 
+/**
+ * Redo threads whose logs do not reach back to `from` (RAC: one thread per instance; single instance: thread 1).
+ * Every thread with logs in the window must have one starting at or before `from`, else changes of that thread
+ * are gone. A thread whose earliest log is its sequence 1 started after `from` (instance added) and is not a gap.
+ */
+export function threadsMissingStart(files: { thread: string; seq: bigint; first: bigint }[], from: bigint): string[] {
+  const earliest = new Map<string, { seq: bigint; first: bigint }>()
+  for (const f of files) {
+    const e = earliest.get(f.thread)
+    if (!e || f.first < e.first) earliest.set(f.thread, { seq: f.seq, first: f.first })
+  }
+  return [...earliest].filter(([, e]) => e.first > from && e.seq !== 1n).map(([t]) => t).sort()
+}
+
 export interface OracleStreamOptions {
   cfg: ConnectionConfig
   connector: OracleConnector
@@ -138,10 +152,30 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
     return big(r.rows![0].S)
   }
 
+  /**
+   * More than one open redo thread = RAC. The flush commit only makes the connected instance's LGWR write; other
+   * instances may still hold older redo in memory, so the window end then waits UNFLUSHED_MS like without the flush
+   * table (every LGWR writes at least every 3 s). Checked again every minute (instances can start or stop).
+   */
+  let openThreads = 1
+  let threadsCheckedAt = 0
+  async function multiInstance(): Promise<boolean> {
+    if (Date.now() - threadsCheckedAt >= 60_000) {
+      threadsCheckedAt = Date.now()
+      try {
+        const r = await conn.execute<{ N: string }>(`SELECT TO_CHAR(COUNT(*)) AS N FROM v$thread WHERE status = 'OPEN'`, [], QUERY_OPTS)
+        openThreads = Number(r.rows?.[0]?.N ?? 1)
+      } catch {
+        // V$THREAD not readable (SELECT_CATALOG_ROLE missing): keep the last known value
+      }
+    }
+    return openThreads > 1
+  }
+
   /** Window end: every redo record below it is on disk. */
   async function safeEnd(): Promise<bigint> {
     const now = await currentScn()
-    if (flushTable) {
+    if (flushTable && !(await multiInstance())) {
       // the commit makes LGWR write the log buffer, i.e. all redo generated before `now`
       await conn.execute(`UPDATE RM_FLUSH SET scn = :s WHERE id = 1`, { s: now.toString() })
       await conn.commit()
@@ -165,13 +199,13 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
       [],
       QUERY_OPTS
     )
-    const files = new Map<string, LogFile>()
+    const files = new Map<string, LogFile & { thread: string; seq: bigint }>()
     for (const r of online.rows ?? []) {
       if (r.ST === "UNUSED") continue
       const next = r.N === null || big(r.N) > 10n ** 18n ? null : big(r.N)
       if (next !== null && next <= from) continue
       if (big(r.F) >= to) continue
-      files.set(`${r.TH}:${r.SEQ}`, { name: r.NAME, first: big(r.F), next })
+      files.set(`${r.TH}:${r.SEQ}`, { name: r.NAME, first: big(r.F), next, thread: r.TH, seq: big(r.SEQ) })
     }
     const arch = await conn.execute<{ NAME: string; F: string; N: string; SEQ: string; TH: string }>(
       `SELECT name AS NAME, TO_CHAR(first_change#) AS F, TO_CHAR(next_change#) AS N, TO_CHAR(sequence#) AS SEQ, TO_CHAR(thread#) AS TH
@@ -183,9 +217,15 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
     )
     for (const r of arch.rows ?? []) {
       const k = `${r.TH}:${r.SEQ}`
-      if (!files.has(k)) files.set(k, { name: r.NAME, first: big(r.F), next: big(r.N) })
+      if (!files.has(k)) files.set(k, { name: r.NAME, first: big(r.F), next: big(r.N), thread: r.TH, seq: big(r.SEQ) })
     }
     const list = [...files.values()].sort((a, b) => (a.first < b.first ? -1 : a.first > b.first ? 1 : 0))
+    const gaps = threadsMissingStart(list, from)
+    if (list.length && gaps.length) {
+      throw new ArchiveGoneError(
+        `Redo/archived log thread ${gaps.join(", ")} untuk SCN ${from} sudah tidak ada di server (RAC: tiap instance punya thread redo sendiri; dihapus oleh retensi arsip/RMAN). CDC tidak bisa melanjutkan tanpa kehilangan perubahan: pilih "Ulangi snapshot".`
+      )
+    }
     if (!list.length || list[0].first > from) {
       throw new ArchiveGoneError(
         `Redo/archived log untuk SCN ${from} sudah tidak ada di server (dihapus oleh retensi arsip/RMAN). CDC tidak bisa melanjutkan tanpa kehilangan perubahan: pilih "Ulangi snapshot".`
