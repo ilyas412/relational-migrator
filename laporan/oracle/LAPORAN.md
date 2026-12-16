@@ -156,6 +156,56 @@ Sumber dan target adalah dua schema `RM_` di container Oracle yang sama. Akibatn
 | `kredensial_diganti` | masalah autentikasi ditandai; setelah password diperbarui job menyusul tanpa hilang |
 | `log_hilang_saat_jeda` | job snapshot ulang otomatis tanpa kehilangan data |
 
+## Versi Oracle dan TLS
+
+### Oracle XE 21c
+
+Container kedua `oracle-rm-21` (`gvenzl/oracle-xe:21-slim-faststart`, Oracle Database 21c Express Edition 21.3.0.0.0) di 127.0.0.1:1522, service CDB `XE` dan PDB `XEPDB1`. Konfigurasinya sama dengan 23ai: ARCHIVELOG, supplemental logging, SGA 1,2 GB + PGA 300 MB, redo 3 × 200 MB, dan user `C##RM_CDC`. Container dijalankan bergantian dengan 23ai, tidak bersamaan. Caranya: `ORA_VERSI=21 server/scripts/oracle-uji.sh <perintah>`; skrip matriks dan ketahanan membaca variabel yang sama dan menulis hasil ke `<arah>-21c.json`.
+
+| Uji di 21c | Hasil |
+|---|---|
+| Matriks 7 arah (ora-pg, pg-ora, ora-my, my-ora, ora-mg, mg-ora, ora-ora) | semua **LOLOS PENUH** |
+| Ketahanan ora-pg, 33 skenario | 31 LOLOS + 2 TERTANGANI, 0 GAGAL (sama dengan 23ai) |
+| Ketahanan pg-ora, 33 skenario | 29 LOLOS + 4 TERTANGANI, 0 GAGAL (sama dengan 23ai) |
+
+Tidak ada perubahan kode aplikasi yang dibutuhkan untuk 21c. Run pertama ketahanan ora-pg sempat 3 GAGAL (`ORA-00933`). Ketiganya berasal dari skrip uji: data awal skenario memakai `INSERT … VALUES (…), (…)` banyak baris, sintaks yang baru ada sejak 23ai. Skrip sekarang memecahnya per baris, lalu ketiga skenario LOLOS.
+
+### Oracle 19c: tidak bisa diuji di VM ini
+
+Tidak ada edisi gratis 19c. Satu-satunya image resmi, `container-registry.oracle.com/database/enterprise:19.3.0.0`, ditolak dengan `authentication required`: perlu login akun Oracle dan persetujuan lisensi di Oracle Container Registry. Sesuai aturan tugas, tidak dicari jalan pintas (image tidak resmi). Untuk menguji 19c, dibutuhkan salah satu dari:
+- akun Oracle yang sudah menyetujui lisensi image *enterprise* (lalu `podman login container-registry.oracle.com` dengan token akun itu), atau
+- server 19c yang sudah ada dan boleh dipakai untuk uji (ARCHIVELOG, user CDC sesuai README).
+
+SQL konektor sengaja dibatasi pada fitur 19c, dan 21c (generasi sebelum 23ai) lolos semua uji. Tetapi 19c tetap **belum diuji**.
+
+### TLS (TCPS)
+
+`server/scripts/oracle-uji.sh tls` (juga dengan `ORA_VERSI=21`) menyiapkan TCPS di container uji:
+- CA uji `CN=rm-uji-ca` dan sertifikat server `CN=localhost`, dibuat dengan `orapki`. Image `-slim` tidak punya JDK, jadi `orapki` dijalankan sekali di container sementara dari `gvenzl/oracle-free:23-full` dengan volume yang sama (image itu dihapus lagi setelahnya).
+- Wallet auto-login di volume data, endpoint TCPS listener di port 2484 (host: 127.0.0.1:2484 untuk 23ai, 127.0.0.1:2485 untuk 21c).
+- CA disalin ke `~/oracle-rm-ca.pem` / `~/oracle-rm-21-ca.pem`. Isinya bukan rahasia; password wallet acak disimpan di file env dan tidak dicetak.
+
+Hasil:
+
+| Uji | 23ai | 21c |
+|---|---|---|
+| Koneksi `ssl=verify` (host `localhost`, CA dipercaya) | terhubung, `NETWORK_PROTOCOL=tcps` | sama |
+| Koneksi `ssl=require` (host `127.0.0.1`, nama tidak cocok, CA dipercaya) | terhubung | sama |
+| `ssl=verify` ke `127.0.0.1` (nama tidak cocok) | **ditolak** (nama host diperiksa) | ditolak |
+| Matriks ora-pg, pg-ora, ora-ora lewat TCPS + `verify` (`ORA_TLS=1`): snapshot, CDC LogMiner (sesi ke service CDB), jeda/lanjut | **LOLOS PENUH** ketiganya | **LOLOS PENUH** ketiganya |
+
+Log listener mencatat koneksi job lewat `PROTOCOL=tcps` ke service CDB (CDC) dan PDB (snapshot/tulis).
+
+**Temuan 18 (diperbaiki): mode "Wajib TLS" tidak berlaku seperti labelnya untuk Oracle.**
+- Form menyebut mode itu "tanpa cek sertifikat", dan itu benar untuk PG/MySQL/MongoDB. Untuk Oracle, driver `oracledb` thin selalu memverifikasi rantai sertifikat (`rejectUnauthorized: true` tertanam di driver, juga di versi terbaru 26.1); yang dilewati hanya nama host.
+- Akibatnya, server dengan sertifikat dari CA internal atau self-signed gagal tersambung di kedua mode, dengan pesan mentah `NJS-506 TLS handshake failure`.
+- CA tidak bisa diberikan per koneksi: `walletContent` hanya menerima PEM yang juga berisi kunci privat (diuji: PEM berisi CA saja ditolak, `NJS-505`).
+- Perbaikan:
+  - Label form untuk Oracle menjadi "Wajib TLS (cek CA, tanpa cek nama host)".
+  - Kegagalan handshake TLS kini dijelaskan: penyebab, cara memasang CA di server aplikasi (`NODE_EXTRA_CA_CERTS` pada layanan `rm-api`), dan pengingat port TCPS. Terlihat lewat API uji koneksi; kode `NJS-50x` asli tetap di depan pesan.
+  - README menjelaskan langkah yang sama. Test unit: `test/unit/oracle-tls.test.ts`.
+- Jalur `NODE_EXTRA_CA_CERTS` diuji ujung ke ujung: drop-in systemd sementara di `rm-api`, lalu matriks TLS di atas. Drop-in itu dihapus lagi setelah uji, dan `rm-api` kembali tanpa CA uji.
+
 ## Temuan
 
 Bug yang ditemukan saat uji dan **sudah diperbaiki** di cabang ini:
@@ -213,14 +263,14 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 - CDC butuh ARCHIVELOG, supplemental logging (minimal + PK per tabel), dan user umum `C##…` di CDB root untuk database multitenant. Oracle RAC, Data Guard standby sebagai sumber, IOT, tabel bersarang, dan tipe objek tidak didukung atau tidak diuji.
 - Redo posisional setelah `DROP COLUMN`: kunci lama dari redo dapat bergeser. Isi baris tetap dibaca ulang dari tabel.
 - `ALTER TABLE … MOVE/SHRINK` saat CDC tertinggal membuat ROWID lama tidak berlaku.
-- Hanya Oracle 23ai Free yang diuji; 19c/21c belum diuji (SQL yang dipakai sengaja kompatibel 19c).
+- Diuji di Oracle Free 23ai dan Oracle XE 21c; 19c belum diuji (SQL yang dipakai sengaja kompatibel 19c).
 
 ## Yang belum
 
 - Perbaikan 17 memakai transaksi terbuka tertua di seluruh PDB. Jika ada sesi yang lupa commit berjam-jam, job baru akan menambang sejak awal transaksi itu: lebih lambat di awal, atau gagal dengan pesan log arsip hilang bila redo-nya sudah dihapus. Ini belum diuji.
 - Kegagalan `throughput_cdc` yang terjadi sekali dan tidak terulang (lihat *Temuan*): perlu dipantau di uji beban panjang.
-- Oracle 19c/21c, RAC, TLS (TCPS) belum diuji di VM (TCPS diimplementasikan, tanpa listener TCPS).
+- Oracle 19c belum diuji: image resmi butuh akun Oracle (lihat *Versi Oracle dan TLS*). RAC belum diuji.
+- TLS dua arah (sertifikat klien, `SSL_CLIENT_AUTHENTICATION=TRUE`) tidak didukung konektor dan tidak diuji.
 - Uji beban besar (jutaan baris, sumber sibuk berjam-jam) belum dilakukan.
 - `recovery.test.ts` (jeda saat snapshot MySQL) sesekali timeout saat seluruh suite berjalan di VM 2 CPU; perlu diperiksa terpisah.
-- Quadlet `oracle-rm` belum dibuat ulang dengan `SuccessExitStatus=143`, sehingga `oracle-uji.sh henti` membuat systemd mencatat status *failed* walaupun Oracle berhenti normal. Jalankan ulang `oracle-uji.sh pasang` saat sempat.
 - Review kode dan merge ke `main` (cabang ini sengaja tidak di-merge).

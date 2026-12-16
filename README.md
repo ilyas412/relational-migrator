@@ -222,7 +222,7 @@ mongosh --eval 'rs.initiate()'
 
 Di form koneksi MongoDB isi *Replica set* = `rs0` (atau pakai connection string `mongodb+srv://…` untuk Atlas).
 
-**Oracle** (19c ke atas; diuji di Oracle Free 23ai, kode tidak memakai fitur khusus 23ai) — lihat [Oracle](#oracle) untuk persiapan lengkap DBA.
+**Oracle** (19c ke atas; diuji di Oracle Free 23ai dan Oracle XE 21c; 19c belum diuji, kode tidak memakai fitur khusus 21c/23ai) — lihat [Oracle](#oracle) untuk persiapan lengkap DBA.
 
 Halaman **Koneksi → Skema → Prasyarat CDC** dan tombol **Cek rencana** di pipeline memeriksa semua ini dan menampilkan perintah perbaikannya.
 
@@ -234,7 +234,7 @@ Konektor Oracle memakai driver `oracledb` mode *thin* (tanpa Oracle Client). Di 
 - **Service name** = service PDB tempat tabel berada (mis. `FREEPDB1`, `ORCLPDB1`); untuk database non-CDB isi service database;
 - **Service CDB (untuk CDC)** = service `CDB$ROOT` (mis. `FREE`, `ORCLCDB`); kosongkan bila database bukan CDB;
 - **Schema yang dibaca** (opsional) = daftar schema; kosong = semua schema bukan bawaan Oracle;
-- TLS: *Wajib TLS* memakai TCPS (port listener TCPS, biasanya 2484).
+- TLS: kedua mode TLS memakai TCPS (port listener TCPS, biasanya 2484). Driver Oracle **selalu** memeriksa sertifikat server terhadap CA tepercaya; *Wajib TLS* hanya melewati pemeriksaan nama host, sedangkan *verifikasi* juga mewajibkan nama host sama dengan nama di sertifikat. Sertifikat dari CA internal atau self-signed: pasang CA itu di server aplikasi lewat `Environment=NODE_EXTRA_CA_CERTS=/path/ca.pem` pada layanan `rm-api` (`sudo systemctl edit rm-api`), lalu restart. Tanpa itu, uji koneksi menampilkan pesan yang menjelaskan hal ini.
 
 ### Persiapan DBA
 

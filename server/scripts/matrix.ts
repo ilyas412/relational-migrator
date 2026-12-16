@@ -89,11 +89,14 @@ if (srcEng === "mg" || tgtEng === "mg") {
 // Oracle: password SYSTEM (admin PDB) dan C##RM_CDC dari ~/oracle-rm.env (server/scripts/oracle-uji.sh); password
 // pemilik schema uji dibuat acak per jalan
 const oraInvolved = srcEng === "ora" || tgtEng === "ora"
-const ORA = { system: "", cdc: "", host: "127.0.0.1", port: 1521, pdb: "FREEPDB1", cdb: "FREE", owner: {} as Record<string, string> }
+/** ORA_VERSI=21: Oracle XE 21c (container oracle-rm-21, port 1522, ~/oracle-rm-21.env); hasil ditulis ke <arah>-21c.json */
+const ORA21 = process.env.ORA_VERSI === "21"
+const ORA_TLS = process.env.ORA_TLS === "1"
+const ORA = { system: "", cdc: "", host: "127.0.0.1", port: ORA21 ? 1522 : 1521, pdb: ORA21 ? "XEPDB1" : "FREEPDB1", cdb: ORA21 ? "XE" : "FREE", owner: {} as Record<string, string> }
 if (oraInvolved) {
   let raw: string
   try {
-    raw = readFileSync(path.join(home, "oracle-rm.env"), "utf8")
+    raw = readFileSync(path.join(home, ORA21 ? "oracle-rm-21.env" : "oracle-rm.env"), "utf8")
   } catch {
     console.error("~/oracle-rm.env tidak ada: jalankan server/scripts/oracle-uji.sh pasang dulu. Berhenti.")
     process.exit(3)
@@ -1030,8 +1033,12 @@ function connBody(eng: Eng, role: "src" | "tgt", db: string) {
   if (eng === "my") return { name, type: "mysql", host: "127.0.0.1", port: 3306, database: db, username: "root", password: S.myRootPass, options: {}, maxConcurrentJobs: 2 }
   if (eng === "ora") {
     // sumber: user CDC (LogMiner di CDB root, baca tabel AS OF SCN); target: pemilik schema uji
-    if (role === "src") return { name, type: "oracle", host: ORA.host, port: ORA.port, database: ORA.pdb, username: "C##RM_CDC", password: ORA.cdc, options: { cdbService: ORA.cdb, schemas: [db] }, maxConcurrentJobs: 2 }
-    return { name, type: "oracle", host: ORA.host, port: ORA.port, database: ORA.pdb, username: db, password: oraOwnerPass, options: {}, maxConcurrentJobs: 2 }
+    // ORA_TLS=1: koneksi aplikasi lewat TCPS (oracle-uji.sh tls) dengan verifikasi sertifikat penuh; rm-api harus
+    // memercayai CA uji (NODE_EXTRA_CA_CERTS). Pemeriksaan skrip sendiri tetap lewat TCP biasa.
+    const net = ORA_TLS ? { host: "localhost", port: ORA21 ? 2485 : 2484 } : { host: ORA.host, port: ORA.port }
+    const ssl = ORA_TLS ? { ssl: "verify" } : {}
+    if (role === "src") return { name, type: "oracle", ...net, database: ORA.pdb, username: "C##RM_CDC", password: ORA.cdc, options: { cdbService: ORA.cdb, schemas: [db], ...ssl }, maxConcurrentJobs: 2 }
+    return { name, type: "oracle", ...net, database: ORA.pdb, username: db, password: oraOwnerPass, options: { ...ssl }, maxConcurrentJobs: 2 }
   }
   return { name, type: "mongodb", host: "192.168.0.180", port: 27017, database: db, username: mongoUser, password: mongoPass, options: { uri: mongoUriNoCred }, maxConcurrentJobs: 2 }
 }
@@ -1191,7 +1198,7 @@ const ids: { src?: string; tgt?: string; pipeline?: string; job?: string } = {}
 
 function save() {
   result.finishedAt = new Date().toISOString()
-  writeFileSync(path.join(outDir, `${arah}.json`), JSON.stringify(redactDeep(result), null, 2))
+  writeFileSync(path.join(outDir, `${arah}${ORA21 ? "-21c" : ""}${ORA_TLS ? "-tls" : ""}.json`), JSON.stringify(redactDeep(result), null, 2))
 }
 function fail(step: string, err: unknown) {
   const msg = redact((err as Error)?.message ?? String(err))

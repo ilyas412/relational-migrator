@@ -71,8 +71,31 @@ export async function initSession(conn: Conn): Promise<void> {
 }
 
 /** Opens a single connection with the session settings applied. */
+/**
+ * TLS failures explained. node-oracledb (thin) always verifies the server certificate chain against the CAs Node
+ * trusts; "require" only skips matching the certificate name to the host. A certificate from a private CA (or
+ * self-signed) therefore fails in both modes unless that CA is trusted on the worker host.
+ */
+export function explainTlsError(err: unknown, cfg: ConnectionConfig): unknown {
+  const msg = (err as Error)?.message ?? ""
+  if (!(cfg.options.ssl === "require" || cfg.options.ssl === "verify") || !/NJS-50[56]/.test(msg)) return err
+  const e = new Error(
+    `${msg.split("\n")[0]} — handshake TLS ke Oracle gagal. Driver Oracle selalu memeriksa sertifikat server terhadap CA tepercaya, ` +
+      `juga pada mode "Wajib TLS" (yang dilewati hanya kecocokan nama host)${cfg.options.ssl === "verify" ? "; mode verifikasi juga mewajibkan nama host sama dengan nama di sertifikat" : ""}. ` +
+      `Bila sertifikat dari CA internal atau self-signed: pasang CA itu di server aplikasi (NODE_EXTRA_CA_CERTS=/path/ca.pem pada layanan rm-api) lalu restart; ` +
+      `atau pakai sertifikat dari CA publik. Periksa juga bahwa port yang diisi adalah port TCPS listener (umumnya 2484).`
+  )
+  ;(e as { code?: string }).code = (err as { code?: string }).code
+  return e
+}
+
 export async function openOracle(cfg: ConnectionConfig, service?: string): Promise<Conn> {
-  const conn = await oracledb.getConnection(oracleConnectOptions(cfg, service))
+  let conn: Conn
+  try {
+    conn = await oracledb.getConnection(oracleConnectOptions(cfg, service))
+  } catch (err) {
+    throw explainTlsError(err, cfg)
+  }
   try {
     await initSession(conn)
   } catch (err) {
@@ -152,7 +175,12 @@ export class OracleConnector implements SourceConnector, TargetConnector {
 
   /** Runs fn on a pooled connection. */
   async withConn<T>(fn: (c: Conn) => Promise<T>): Promise<T> {
-    const conn = await (await this.getPool()).getConnection()
+    let conn: Conn
+    try {
+      conn = await (await this.getPool()).getConnection()
+    } catch (err) {
+      throw explainTlsError(err, this.cfg)
+    }
     try {
       return await fn(conn)
     } finally {

@@ -442,7 +442,9 @@ function ConnectionFormBody({
               >
                 <option value="disable">Tidak pakai TLS</option>
                 <option value="require">
-                  Wajib TLS (tanpa cek sertifikat)
+                  {isOracle
+                    ? "Wajib TLS (cek CA, tanpa cek nama host)"
+                    : "Wajib TLS (tanpa cek sertifikat)"}
                 </option>
                 <option value="verify">
                   Wajib TLS + verifikasi sertifikat

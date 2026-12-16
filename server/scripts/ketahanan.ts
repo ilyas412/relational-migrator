@@ -84,9 +84,11 @@ if (srcEng === "mg" || tgtEng === "mg") {
 }
 // Oracle (container uji, server/scripts/oracle-uji.sh): password dari ~/oracle-rm.env, tidak pernah dicetak
 const oraInvolved = srcEng === "ora" || tgtEng === "ora"
-const ORA = { system: "", cdc: "", host: "127.0.0.1", port: 1521, pdb: "FREEPDB1", cdb: "FREE" }
+/** ORA_VERSI=21: Oracle XE 21c (container oracle-rm-21, port 1522, ~/oracle-rm-21.env); hasil ditulis ke <arah>-21c.json */
+const ORA21 = process.env.ORA_VERSI === "21"
+const ORA = { system: "", cdc: "", host: "127.0.0.1", port: ORA21 ? 1522 : 1521, pdb: ORA21 ? "XEPDB1" : "FREEPDB1", cdb: ORA21 ? "XE" : "FREE" }
 if (oraInvolved) {
-  const raw = readFileSync(path.join(home, "oracle-rm.env"), "utf8")
+  const raw = readFileSync(path.join(home, ORA21 ? "oracle-rm-21.env" : "oracle-rm.env"), "utf8")
   const env = (k: string) => new RegExp(`^${k}=(.*)$`, "m").exec(raw)?.[1]?.trim() ?? ""
   ORA.system = env("ORACLE_PASSWORD")
   ORA.cdc = env("RM_CDC_PASSWORD")
@@ -454,6 +456,12 @@ function toOracleSql(text: string): string {
 
 async function sql(eng: Eng, db: string, text: string, vals: unknown[] = []) {
   if (eng === "mg") throw new Error("sql() bukan untuk MongoDB")
+  // INSERT ... VALUES (..), (..) dengan banyak baris baru ada sejak Oracle 23ai: dipecah per baris (19c/21c)
+  const multi = eng === "ora" && !vals.length ? /^\s*(INSERT INTO .+? VALUES)\s*\((.*)\)\s*$/is.exec(text) : null
+  if (multi && /\)\s*,\s*\(/.test(multi[2])) {
+    for (const tuple of multi[2].split(/\)\s*,\s*\(/)) await sql(eng, db, `${multi[1]} (${tuple})`)
+    return []
+  }
   if (eng === "ora")
     return oraDo(db, async (c) => {
       const r = await c.execute<Row>(toOracleSql(text), vals as oracledb.BindParameters, { outFormat: oracledb.OUT_FORMAT_OBJECT, autoCommit: true })
@@ -2018,7 +2026,7 @@ const scenarios: Scenario[] = [
 let cleanupUser: (() => Promise<void>) | null = null
 
 // ───────────────────────── jalankan ─────────────────────────
-const outFile = path.join(outDir, `${arah}.json`)
+const outFile = path.join(outDir, `${arah}${ORA21 ? "-21c" : ""}.json`)
 const results: Record<string, Row> = existsSync(outFile) ? JSON.parse(readFileSync(outFile, "utf8")).scenarios ?? {} : {}
 function save() {
   writeFileSync(outFile, JSON.stringify(redactDeep({ arah, sumber: ENG_NAME[srcEng], target: ENG_NAME[tgtEng], updatedAt: new Date().toISOString(), scenarios: results }), null, 2))
