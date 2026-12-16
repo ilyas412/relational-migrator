@@ -26,7 +26,7 @@ Fase 2: notifikasi, jadwal, hak akses selesai; Oracle (cabang `fase2/oracle`) da
   ```
   Migrasi database metadata diterapkan otomatis saat `rm-api` start. Cadangkan dulu dengan `pg_dump universal_migrator` ke `~/cadangan/`.
 - Oracle uji: Oracle Free 23ai di podman (user `dev`, layanan systemd user `oracle-rm`, 127.0.0.1:1521, PDB `FREEPDB1`, CDB `FREE`), dikelola `server/scripts/oracle-uji.sh` (`status`, `mulai`, `henti`, `sql root|pdb`, `url`, `bersihkan-arsip`). Hentikan saat tidak dipakai (`oracle-uji.sh henti`). Password di `~/oracle-rm.env` (chmod 600); `oracle-uji.sh url` menulis `ORACLE_TEST_URL`/`ORACLE_ADMIN_URL` ke `server/.env` untuk `oracle.test.ts`.
-- `rm-api` di VM saat ini menjalankan build cabang `fase2/oracle` (migrasi `007_oracle.sql` sudah terpasang; aman untuk `main`, hanya memperluas constraint tipe koneksi). Untuk kembali ke `main`: `git checkout main && npm run build --prefix server && sudo systemctl restart rm-api`, setelah memastikan tidak ada job aktif.
+- `rm-api` dan `rm-web` di VM saat ini menjalankan build cabang `fase2/oracle` (migrasi `007_oracle.sql` sudah terpasang; aman untuk `main`, hanya memperluas constraint tipe koneksi; UI memuat form koneksi Oracle dan label TLS Oracle). Untuk kembali ke `main`, setelah memastikan tidak ada job aktif: `git checkout main && npm run build:all && sudo systemctl restart rm-api rm-web`.
 - Kredensial ada di `~/rahasia.txt` dan `~/mongo-rm.uri` (chmod 600). Jangan dicetak ke log, chat, atau commit.
 - Uji ujung ke ujung terhadap aplikasi yang berjalan. Semuanya membersihkan sisa ujinya sendiri.
   ```
