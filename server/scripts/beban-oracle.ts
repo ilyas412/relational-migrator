@@ -1,0 +1,682 @@
+/**
+ * Uji beban besar arah Oracle lewat API aplikasi (job sungguhan di rm-api).
+ *
+ *   npx tsx scripts/beban-oracle.ts snap   <ora-pg|pg-ora> --baris=1000000
+ *   npx tsx scripts/beban-oracle.ts tangga <ora-pg|pg-ora> [--laju=250,500,1000,2000] [--menit=3] [--awal=200000]
+ *   npx tsx scripts/beban-oracle.ts soak   <ora-pg|pg-ora> [--laju=300] [--menit=120] [--jeda-pada=60] [--jeda-menit=10]
+ *   npx tsx scripts/beban-oracle.ts bersih <ora-pg|pg-ora>
+ *   opsi umum: --keep (database uji tidak dihapus), --label=x
+ *
+ * - snap: tabel N baris dibuat di sumber (di server: CONNECT BY / generate_series), job snapshot_cdc sampai fase CDC,
+ *   lalu sidik jari agregat penuh + 5.000 baris acak dibandingkan persis.
+ * - tangga: laju tulis sumber dinaikkan bertahap (campuran 60% insert / 30% update / 10% delete, transaksi 20 operasi);
+ *   per anak tangga: laju tulis tercapai, laju terapan job, lag maks/akhir, waktu menyusul.
+ * - soak: sumber sibuk berjam-jam pada laju tetap; opsional job dijeda di tengah (backlog) lalu dilanjutkan; di akhir
+ *   seluruh tabel dibandingkan baris per baris.
+ * Tiap 10 dtk sampel: RSS/CPU rm-api, lag, peristiwa terbaca/terapan, disk kosong; tiap 60 dtk ukuran arsip redo.
+ * Penjaga: berhenti bila disk kosong < 10 GB. Database uji: st_beban_* (PostgreSQL) dan RM_BEBAN_* (Oracle), dihapus
+ * di akhir kecuali --keep. Kredensial dari ~/rahasia.txt dan ~/oracle-rm.env, tidak pernah dicetak.
+ */
+import { execFileSync } from "node:child_process"
+import { mkdirSync, readFileSync, statfsSync, writeFileSync } from "node:fs"
+import os from "node:os"
+import path from "node:path"
+import { randomBytes } from "node:crypto"
+import { fileURLToPath } from "node:url"
+import pg from "pg"
+import oracledb from "oracledb"
+
+type Row = Record<string, any>
+const stage = process.argv[2] ?? ""
+const arah = process.argv[3] ?? ""
+const argv = process.argv.slice(4)
+const opt = (n: string, d?: string) => argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d
+const keep = argv.includes("--keep")
+if (!["snap", "tangga", "soak", "bersih"].includes(stage) || !["ora-pg", "pg-ora"].includes(arah)) {
+  console.error("Pakai: npx tsx scripts/beban-oracle.ts <snap|tangga|soak|bersih> <ora-pg|pg-ora> [opsi]")
+  process.exit(2)
+}
+const oraSrc = arah === "ora-pg"
+
+// ───────────── kredensial (tidak pernah dicetak) ─────────────
+const home = os.homedir()
+const secretsFile = readFileSync(path.join(home, "rahasia.txt"), "utf8")
+const secret = (k: string) => {
+  const line = secretsFile.split("\n").find((l) => l.startsWith(`${k}=`))
+  if (!line) throw new Error(`kunci ${k} tidak ada di ~/rahasia.txt`)
+  return line.slice(k.length + 1).trim()
+}
+const S = {
+  pgUser: secret("postgres_rm_user"),
+  pgPass: secret("postgres_rm_password"),
+  pgSuper: secret("postgres_superuser"),
+  pgSuperPass: secret("postgres_superuser_password"),
+  adminEmail: secret("app_admin_email"),
+  adminPass: secret("app_admin_password"),
+}
+const oraEnv = readFileSync(path.join(home, "oracle-rm.env"), "utf8")
+const oenv = (k: string) => new RegExp(`^${k}=(.*)$`, "m").exec(oraEnv)?.[1]?.trim() ?? ""
+const ORA = { system: oenv("ORACLE_PASSWORD"), cdc: oenv("RM_CDC_PASSWORD"), host: "127.0.0.1", port: 1521, pdb: "FREEPDB1", cdb: "FREE" }
+const ownerPass = "Rm" + randomBytes(9).toString("hex")
+const secrets = [S.pgPass, S.pgSuperPass, S.adminPass, ORA.system, ORA.cdc, ownerPass].filter((v) => v.length >= 4)
+const redact = (s: string) => secrets.reduce((acc, v) => acc.split(v).join("***"), s)
+const t0 = Date.now()
+const say = (m: string) => console.log(redact(`[${stage} ${arah} +${((Date.now() - t0) / 1000).toFixed(0)}s] ${m}`))
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
+oracledb.fetchAsString = [oracledb.NUMBER]
+
+const PG_DB = oraSrc ? "st_beban_tgt" : "st_beban_src"
+const ORA_USER = oraSrc ? "RM_BEBAN_SRC" : "RM_BEBAN_TGT"
+const oraScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "oracle-uji.sh")
+
+// ───────────── koneksi langsung ─────────────
+const pgTypes = { getTypeParser: (oid: number, f?: any) => ([1082, 1114, 1184, 1700, 20].includes(oid) ? (v: string) => v : pg.types.getTypeParser(oid, f)) }
+async function pgDo<T>(db: string, fn: (c: pg.Client) => Promise<T>, superuser = false): Promise<T> {
+  const c = new pg.Client({ host: "127.0.0.1", port: 5432, database: db, user: superuser ? S.pgSuper : S.pgUser, password: superuser ? S.pgSuperPass : S.pgPass, types: pgTypes as any })
+  c.on("error", () => {})
+  await c.connect()
+  try {
+    await c.query("SET TimeZone = 'UTC'")
+    return await fn(c)
+  } finally {
+    await c.end().catch(() => {})
+  }
+}
+async function oraConn(who: "system" | "owner") {
+  const c = await oracledb.getConnection({
+    user: who === "system" ? "SYSTEM" : ORA_USER,
+    password: who === "system" ? ORA.system : ownerPass,
+    connectString: `${ORA.host}:${ORA.port}/${ORA.pdb}`,
+  })
+  await c.execute(`ALTER SESSION SET TIME_ZONE = '+00:00'`)
+  return c
+}
+async function oraDo<T>(who: "system" | "owner", fn: (c: oracledb.Connection) => Promise<T>): Promise<T> {
+  const c = await oraConn(who)
+  try {
+    return await fn(c)
+  } finally {
+    await c.close().catch(() => {})
+  }
+}
+
+// ───────────── API aplikasi ─────────────
+const API = "http://127.0.0.1:4000"
+let cookie = ""
+async function api<T = any>(method: string, url: string, body?: unknown): Promise<T> {
+  const res = await fetch(API + url, {
+    method,
+    headers: method === "GET" || method === "DELETE" ? { cookie } : { "content-type": "application/json", cookie },
+    body: method === "GET" || method === "DELETE" ? undefined : JSON.stringify(body ?? {}),
+  })
+  const sc = res.headers.get("set-cookie")
+  if (sc) cookie = sc.split(";")[0]
+  const text = await res.text()
+  if (!res.ok) throw new Error(redact(`${method} ${url} → ${res.status}: ${text.slice(0, 800)}`))
+  return (text ? JSON.parse(text) : null) as T
+}
+const login = () => api("POST", "/api/auth/login", { email: S.adminEmail, password: S.adminPass })
+const jobDetail = (id: string) => api("GET", `/api/jobs/${id}`)
+
+// ───────────── database uji ─────────────
+async function dropAll() {
+  await pgDo(
+    "postgres",
+    async (c) => {
+      await c.query(`SELECT pg_terminate_backend(active_pid) FROM pg_replication_slots WHERE database = $1 AND active_pid IS NOT NULL`, [PG_DB])
+      await sleep(300)
+      await c.query(`SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE database = $1 AND NOT active`, [PG_DB])
+      await c.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`, [PG_DB])
+      await c.query(`DROP DATABASE IF EXISTS ${PG_DB}`)
+    },
+    true
+  )
+  await oraDo("system", async (c) => {
+    const r = await c.execute<[string]>(`SELECT COUNT(*) FROM dba_users WHERE username = :u`, { u: ORA_USER })
+    if (!Number(r.rows?.[0]?.[0])) return
+    const ses = await c.execute<[string, string]>(`SELECT sid, serial# FROM v$session WHERE username = :u`, { u: ORA_USER })
+    for (const [sid, serial] of ses.rows ?? []) await c.execute(`ALTER SYSTEM KILL SESSION '${sid},${serial}' IMMEDIATE`).catch(() => {})
+    await c.execute(`DROP USER ${ORA_USER} CASCADE`)
+  })
+}
+async function createAll() {
+  await dropAll()
+  await pgDo("postgres", (c) => c.query(`CREATE DATABASE ${PG_DB} OWNER ${S.pgUser}`), true)
+  await oraDo("system", async (c) => {
+    await c.execute(`CREATE USER ${ORA_USER} IDENTIFIED BY "${ownerPass}" QUOTA UNLIMITED ON USERS`)
+    await c.execute(`GRANT CREATE SESSION, CREATE TABLE TO ${ORA_USER}`)
+  })
+}
+
+/** n baris deterministik di sumber, dibuat di server dalam potongan 500 rb */
+async function seed(n: number) {
+  const started = Date.now()
+  if (oraSrc) {
+    await oraDo("owner", async (c) => {
+      await c.execute(`CREATE TABLE BB_ITEMS (ID NUMBER(12) PRIMARY KEY, NAME VARCHAR2(100 CHAR), QTY NUMBER(10), PRICE NUMBER(12,2), NOTE VARCHAR2(400 CHAR), UPDATED_AT TIMESTAMP(6))`)
+      for (let a = 0; a < n; a += 500_000) {
+        const b = Math.min(n, a + 500_000)
+        await c.execute(
+          `INSERT /*+ APPEND */ INTO BB_ITEMS
+           SELECT r, 'item-' || r, MOD(r, 1000), MOD(r * 7919, 1000000) / 100, CASE WHEN MOD(r, 5) = 0 THEN NULL ELSE 'catatan ' || r END,
+                  TIMESTAMP '2021-06-01 00:00:00' + NUMTODSINTERVAL(r, 'SECOND')
+             FROM (SELECT ${a} + LEVEL AS r FROM dual CONNECT BY LEVEL <= ${b - a})`
+        )
+        await c.commit()
+      }
+    })
+    await oraDo("system", (c) => c.execute(`ALTER TABLE ${ORA_USER}.BB_ITEMS ADD SUPPLEMENTAL LOG DATA (PRIMARY KEY) COLUMNS`))
+    await oraDo("system", (c) => c.execute(`BEGIN DBMS_STATS.GATHER_TABLE_STATS('${ORA_USER}', 'BB_ITEMS'); END;`))
+  } else {
+    await pgDo(PG_DB, async (c) => {
+      await c.query(`CREATE TABLE bb_items (id bigint PRIMARY KEY, name varchar(100), qty int, price numeric(12,2), note varchar(400), updated_at timestamp(6))`)
+      for (let a = 0; a < n; a += 500_000) {
+        const b = Math.min(n, a + 500_000)
+        await c.query(
+          `INSERT INTO bb_items SELECT r, 'item-' || r, r % 1000, ((r * 7919) % 1000000) / 100.0, CASE WHEN r % 5 = 0 THEN NULL ELSE 'catatan ' || r END,
+                  timestamp '2021-06-01 00:00:00' + r * interval '1 second' FROM generate_series(${a + 1}::bigint, ${b}::bigint) r`
+        )
+      }
+      await c.query(`ANALYZE bb_items`)
+    })
+  }
+  say(`sumber diisi ${n.toLocaleString("id-ID")} baris dalam ${((Date.now() - started) / 1000).toFixed(0)} dtk`)
+}
+
+// ───────────── job ─────────────
+interface Ctx {
+  job?: string
+  pipeline?: string
+  src?: string
+  tgt?: string
+}
+const ctx: Ctx = {}
+function connBody(role: "src" | "tgt") {
+  const name = `beban ${arah} ${role === "src" ? "sumber" : "target"}`
+  const isOra = (role === "src") === oraSrc
+  if (!isOra) return { name, type: "postgresql", host: "127.0.0.1", port: 5432, database: PG_DB, username: S.pgUser, password: S.pgPass, options: {}, maxConcurrentJobs: 2 }
+  if (role === "src") return { name, type: "oracle", host: ORA.host, port: ORA.port, database: ORA.pdb, username: "C##RM_CDC", password: ORA.cdc, options: { cdbService: ORA.cdb, schemas: [ORA_USER] }, maxConcurrentJobs: 2 }
+  return { name, type: "oracle", host: ORA.host, port: ORA.port, database: ORA.pdb, username: ORA_USER, password: ownerPass, options: {}, maxConcurrentJobs: 2 }
+}
+async function startJob(settings: Row = {}) {
+  for (const role of ["src", "tgt"] as const) {
+    const { connection } = await api("POST", "/api/connections", connBody(role))
+    ctx[role] = connection.id
+    const t = await api("POST", `/api/connections/${connection.id}/test`)
+    if (!t.ok) throw new Error(`tes koneksi ${role} gagal: ${t.error}`)
+  }
+  const table = oraSrc ? `${ORA_USER}.BB_ITEMS` : "public.bb_items"
+  await api("GET", `/api/connections/${ctx.src}/schema?tables=${encodeURIComponent(table)}&refresh=1`)
+  const draft = await api("POST", "/api/pipelines/draft", { sourceConnectionId: ctx.src, targetConnectionId: ctx.tgt, tables: [table], targetNamespace: oraSrc ? "public" : ORA_USER })
+  const { pipeline } = await api("POST", "/api/pipelines", { name: `beban ${arah} ${stage}`, sourceConnectionId: ctx.src, targetConnectionId: ctx.tgt, definition: draft.definition })
+  ctx.pipeline = pipeline.id
+  const created = await api("POST", "/api/jobs", { name: `beban ${arah} ${stage}`, pipelineId: pipeline.id, mode: "snapshot_cdc", start: true, settings: { autoValidate: "none", ...settings } })
+  ctx.job = created.job.id
+  return ctx.job as string
+}
+async function waitCdc(id: string, timeoutMs: number) {
+  const until = Date.now() + timeoutMs
+  for (;;) {
+    const d = await jobDetail(id)
+    if (d.job.status === "failed") throw new Error(`job gagal: ${d.job.error}`)
+    if (d.job.snapshotCompletedAt && d.job.phase === "cdc" && d.job.status === "running") return d
+    if (Date.now() > until) throw new Error("snapshot tidak selesai dalam batas waktu")
+    await sleep(2000)
+  }
+}
+async function teardown() {
+  try {
+    await login()
+    if (ctx.job) {
+      const st = (await jobDetail(ctx.job)).job.status
+      if (["running", "queued", "paused", "retrying"].includes(st)) {
+        await api("POST", `/api/jobs/${ctx.job}/cancel`).catch(() => {})
+        for (let k = 0; k < 60; k++) {
+          if (["completed", "failed", "cancelled"].includes((await jobDetail(ctx.job)).job.status)) break
+          await sleep(2000)
+        }
+      }
+      await api("DELETE", `/api/jobs/${ctx.job}`).catch((e) => say(`hapus job: ${e.message}`))
+    }
+    if (ctx.pipeline) await api("DELETE", `/api/pipelines/${ctx.pipeline}`).catch(() => {})
+    for (const r of ["src", "tgt"] as const) if (ctx[r]) await api("DELETE", `/api/connections/${ctx[r]}`).catch(() => {})
+  } catch (err) {
+    say(`teardown: ${(err as Error).message}`)
+  }
+  if (!keep) {
+    await dropAll().catch((e) => say(`hapus database uji: ${e.message}`))
+    try {
+      execFileSync("bash", [oraScript, "bersihkan-arsip", "0"], { stdio: "ignore" })
+    } catch {
+      say("pembersihan arsip redo gagal (tidak fatal)")
+    }
+  }
+}
+
+// ───────────── sampel sumber daya ─────────────
+interface Sample {
+  t: number
+  rssMb: number | null
+  cpuPct: number | null
+  lagMs: number | null
+  read: number | null
+  applied: number | null
+  status: string
+  diskFreeGb: number
+  archMb?: number | null
+  written: number
+}
+const samples: Sample[] = []
+let lastCpu: { t: number; ticks: number } | null = null
+function apiProc(): { rssMb: number | null; cpuPct: number | null } {
+  try {
+    const pid = Number(execFileSync("systemctl", ["show", "-p", "MainPID", "--value", "rm-api"], { encoding: "utf8" }).trim())
+    const rss = Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0) / 1024
+    const st = readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1].split(" ")
+    const ticks = Number(st[11]) + Number(st[12])
+    const now = Date.now()
+    let cpu: number | null = null
+    if (lastCpu) cpu = ((ticks - lastCpu.ticks) / 100 / ((now - lastCpu.t) / 1000)) * 100
+    lastCpu = { t: now, ticks }
+    return { rssMb: Math.round(rss), cpuPct: cpu === null ? null : Math.round(cpu) }
+  } catch {
+    return { rssMb: null, cpuPct: null }
+  }
+}
+const diskFreeGb = () => {
+  const s = statfsSync("/")
+  return Math.round(((s.bavail * s.bsize) / 1024 ** 3) * 10) / 10
+}
+function archMb(): number | null {
+  try {
+    const out = execFileSync("podman", ["exec", "oracle-rm", "du", "-sm", "/opt/oracle/oradata/FREE/arch"], { encoding: "utf8", env: { ...process.env, XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR ?? `/run/user/${process.getuid?.()}` } })
+    return Number(out.split(/\s+/)[0])
+  } catch {
+    return null
+  }
+}
+let written = 0
+let guard: string | null = null
+let sampler: NodeJS.Timeout | null = null
+function startSampler(jobId: string) {
+  let n = 0
+  const tick = async () => {
+    const d = await jobDetail(jobId).catch(() => null)
+    const p = apiProc()
+    const s: Sample = {
+      t: Math.round((Date.now() - t0) / 1000),
+      ...p,
+      lagMs: d?.metrics?.cdc?.lagMs ?? d?.job?.lagMs ?? null,
+      read: d?.metrics?.cdc?.reader?.events ?? null,
+      applied: d?.metrics?.cdc?.writer?.events ?? null,
+      status: d?.job?.status ?? "?",
+      diskFreeGb: diskFreeGb(),
+      written,
+    }
+    if (n++ % 6 === 0) s.archMb = archMb()
+    samples.push(s)
+    if (s.diskFreeGb < 10 && !guard) guard = `disk kosong ${s.diskFreeGb} GB (< 10 GB)`
+  }
+  void tick()
+  sampler = setInterval(() => void tick(), 10_000)
+}
+
+// ───────────── penulis beban di sumber ─────────────
+/** campuran 60% insert / 30% update / 10% delete, transaksi `txSize` operasi; laju dalam operasi (baris) per detik */
+class Writer {
+  private stopFlag = false
+  private nextId: number
+  constructor(
+    private readonly maxStart: number,
+    private readonly sessions = 2,
+    private readonly txSize = 20
+  ) {
+    this.nextId = 50_000_000
+  }
+  rate = 0
+  async run() {
+    const conns = await Promise.all(Array.from({ length: this.sessions }, () => (oraSrc ? oraConn("owner") : this.pgConn())))
+    try {
+      await Promise.all(conns.map((c, w) => this.loop(c, w)))
+    } finally {
+      for (const c of conns) await ((c as any).close?.() ?? (c as any).end?.()).catch?.(() => {})
+    }
+  }
+  stop() {
+    this.stopFlag = true
+  }
+  private async pgConn() {
+    const c = new pg.Client({ host: "127.0.0.1", port: 5432, database: PG_DB, user: S.pgUser, password: S.pgPass })
+    c.on("error", () => {})
+    await c.connect()
+    return c
+  }
+  private rnd(n: number) {
+    return 1 + Math.floor(Math.random() * n)
+  }
+  private async loop(c: any, w: number) {
+    let budgetStart = Date.now()
+    let doneInSecond = 0
+    while (!this.stopFlag && !guard) {
+      const perSession = this.rate / this.sessions
+      if (perSession <= 0) {
+        await sleep(200)
+        continue
+      }
+      const now = Date.now()
+      if (now - budgetStart >= 1000) {
+        budgetStart = now
+        doneInSecond = 0
+      }
+      if (doneInSecond >= perSession) {
+        await sleep(Math.max(5, 1000 - (now - budgetStart)))
+        continue
+      }
+      const ops: ("i" | "u" | "d")[] = Array.from({ length: this.txSize }, () => {
+        const x = Math.random()
+        return x < 0.6 ? "i" : x < 0.9 ? "u" : "d"
+      })
+      const ins = ops.filter((o) => o === "i").map(() => this.nextId++)
+      const upd = ops.filter((o) => o === "u").map(() => this.rnd(this.maxStart))
+      const del = ops.filter((o) => o === "d").map(() => this.rnd(this.maxStart))
+      const tag = `w${w}-${Date.now() % 100000}`
+      try {
+        if (oraSrc) {
+          if (ins.length)
+            await c.executeMany(
+              `INSERT INTO BB_ITEMS VALUES (:1, :2, :3, :4, :5, SYSTIMESTAMP)`,
+              ins.map((id) => [id, `baru-${id}`, id % 1000, (id % 100000) / 100, `beban ${tag}`])
+            )
+          for (const id of upd) await c.execute(`UPDATE BB_ITEMS SET QTY = QTY + 1, NOTE = :n, UPDATED_AT = SYSTIMESTAMP WHERE ID = :id`, { n: `ubah ${tag}`, id })
+          if (del.length) await c.executeMany(`DELETE FROM BB_ITEMS WHERE ID = :1`, del.map((id) => [id]))
+          await c.commit()
+        } else {
+          await c.query("BEGIN")
+          if (ins.length)
+            await c.query(
+              `INSERT INTO bb_items SELECT x, 'baru-' || x, x % 1000, (x % 100000) / 100.0, $2, now() FROM unnest($1::bigint[]) x`,
+              [ins, `beban ${tag}`]
+            )
+          if (upd.length) await c.query(`UPDATE bb_items SET qty = qty + 1, note = $2, updated_at = now() WHERE id = ANY($1::bigint[])`, [upd, `ubah ${tag}`])
+          if (del.length) await c.query(`DELETE FROM bb_items WHERE id = ANY($1::bigint[])`, [del])
+          await c.query("COMMIT")
+        }
+        written += this.txSize
+        doneInSecond += this.txSize
+      } catch (err) {
+        say(`penulis ${w}: ${(err as Error).message.split("\n")[0]}`)
+        if (!oraSrc) await c.query("ROLLBACK").catch(() => {})
+        else await c.rollback().catch(() => {})
+        await sleep(500)
+      }
+    }
+  }
+}
+
+// ───────────── perbandingan ─────────────
+const tsNorm = (v: unknown) => (v === null || v === undefined ? "∅" : String(v).replace("T", " ").replace(/Z$/, "").padEnd(26, "0").slice(0, 26))
+const decNorm = (v: unknown) => (v === null || v === undefined ? "∅" : Number(v).toFixed(2))
+const rowKey = (r: Row) => [String(r.id), r.name ?? "∅", String(r.qty ?? "∅"), decNorm(r.price), r.note ?? "∅", tsNorm(r.updated_at)].join("|")
+const ORA_SEL = `TO_CHAR(ID) AS "id", NAME AS "name", TO_CHAR(QTY) AS "qty", TO_CHAR(PRICE) AS "price", NOTE AS "note", TO_CHAR(UPDATED_AT, 'YYYY-MM-DD HH24:MI:SS.FF6') AS "updated_at"`
+const PG_SEL = `id::text AS id, name, qty::text AS qty, price::text AS price, note, to_char(updated_at, 'YYYY-MM-DD HH24:MI:SS.US') AS updated_at`
+
+async function oraRange(c: oracledb.Connection, from: number, to: number): Promise<Row[]> {
+  const r = await c.execute<Row>(`SELECT ${ORA_SEL} FROM ${ORA_USER}.BB_ITEMS WHERE ID > :a AND ID <= :b ORDER BY ID`, { a: from, b: to }, { outFormat: oracledb.OUT_FORMAT_OBJECT, fetchArraySize: 5000 })
+  return r.rows ?? []
+}
+const pgRange = (c: pg.Client, from: number, to: number) => c.query(`SELECT ${PG_SEL} FROM bb_items WHERE id > $1 AND id <= $2 ORDER BY id`, [from, to]).then((r) => r.rows)
+
+/** seluruh tabel, potongan per rentang kunci; sumber dan target dibaca bergantian */
+async function compareAll(): Promise<{ same: boolean; sourceCount: number; targetCount: number; missing: number; extra: number; diffs: number; examples: unknown[] }> {
+  const oc = await oraConn("system")
+  const pc = new pg.Client({ host: "127.0.0.1", port: 5432, database: PG_DB, user: S.pgUser, password: S.pgPass, types: pgTypes as any })
+  await pc.connect()
+  await pc.query("SET TimeZone = 'UTC'")
+  try {
+    // kunci awal 1..N, kunci baru dari penulis mulai 50.000.000: dua rentang, tanpa ratusan potongan kosong di antaranya
+    const maxOf = async (lo: number, hi: number) =>
+      Math.max(
+        Number((await oc.execute<[string]>(`SELECT NVL(MAX(ID), 0) FROM ${ORA_USER}.BB_ITEMS WHERE ID > :a AND ID <= :b`, { a: lo, b: hi })).rows?.[0]?.[0] ?? 0),
+        Number((await pc.query(`SELECT COALESCE(MAX(id), 0) AS m FROM bb_items WHERE id > $1 AND id <= $2`, [lo, hi])).rows[0].m)
+      )
+    const maxLow = await maxOf(0, 49_999_999)
+    const maxHigh = await maxOf(49_999_999, 9e15)
+    const out = { same: true, sourceCount: 0, targetCount: 0, missing: 0, extra: 0, diffs: 0, examples: [] as unknown[] }
+    const ranges: [number, number][] = []
+    for (let a = 0; a < maxLow; a += 100_000) ranges.push([a, a + 100_000])
+    for (let a = 49_999_999; a < maxHigh; a += 100_000) ranges.push([a, a + 100_000])
+    for (const [a, b] of ranges) {
+      const [o, p] = await Promise.all([oraRange(oc, a, b), pgRange(pc, a, b)])
+      const src = oraSrc ? o : p
+      const tgt = new Map((oraSrc ? p : o).map((r) => [String(r.id), r]))
+      out.sourceCount += src.length
+      out.targetCount += tgt.size
+      for (const s of src) {
+        const t = tgt.get(String(s.id))
+        if (!t) {
+          out.missing++
+          if (out.examples.length < 10) out.examples.push({ id: s.id, masalah: "tidak ada di target" })
+          continue
+        }
+        tgt.delete(String(s.id))
+        if (rowKey(s) !== rowKey(t)) {
+          out.diffs++
+          if (out.examples.length < 10) out.examples.push({ id: s.id, sumber: rowKey(s), target: rowKey(t) })
+        }
+      }
+      out.extra += tgt.size
+      for (const id of [...tgt.keys()].slice(0, 3)) if (out.examples.length < 10) out.examples.push({ id, masalah: "hanya ada di target" })
+    }
+    out.same = out.missing === 0 && out.extra === 0 && out.diffs === 0
+    return out
+  } finally {
+    await oc.close().catch(() => {})
+    await pc.end().catch(() => {})
+  }
+}
+/** sidik jari agregat (jumlah, jumlah kunci, qty, harga, panjang teks, NULL) + 5.000 baris acak persis */
+async function fingerprint(n: number) {
+  const agg = {
+    ora: await oraDo("system", async (c) => (await c.execute(`SELECT COUNT(*), SUM(ID), SUM(QTY), SUM(PRICE), SUM(LENGTH(NAME)), COUNT(NOTE) FROM ${ORA_USER}.BB_ITEMS`)).rows?.[0]),
+    pg: await pgDo(PG_DB, async (c) => Object.values((await c.query(`SELECT COUNT(*)::text AS a, SUM(id)::text AS b, SUM(qty)::text AS c, SUM(price)::text AS d, SUM(length(name))::text AS e, COUNT(note)::text AS f FROM bb_items`)).rows[0])),
+  }
+  const norm = (a: unknown[]) => (a as unknown[]).map((x) => (x === null ? "∅" : String(Number(x))))
+  const aggSame = JSON.stringify(norm(agg.ora as unknown[])) === JSON.stringify(norm(agg.pg as unknown[]))
+  const ids = Array.from({ length: 5000 }, () => 1 + Math.floor(Math.random() * n))
+  const o = await oraDo("system", async (c) => {
+    const rows: Row[] = []
+    for (let i = 0; i < ids.length; i += 1000) {
+      const part = ids.slice(i, i + 1000)
+      const r = await c.execute<Row>(`SELECT ${ORA_SEL} FROM ${ORA_USER}.BB_ITEMS WHERE ID IN (${part.join(",")})`, [], { outFormat: oracledb.OUT_FORMAT_OBJECT })
+      rows.push(...(r.rows ?? []))
+    }
+    return new Map(rows.map((r) => [String(r.id), rowKey(r)]))
+  })
+  const p = await pgDo(PG_DB, async (c) => new Map((await c.query(`SELECT ${PG_SEL} FROM bb_items WHERE id = ANY($1::bigint[])`, [ids])).rows.map((r: Row) => [String(r.id), rowKey(r)])))
+  let sampleBad = 0
+  for (const id of new Set(ids.map(String))) if (o.get(id) !== p.get(id)) sampleBad++
+  return { aggSame, agg, sample: { rows: new Set(ids).size, bad: sampleBad } }
+}
+
+// ───────────── tahap ─────────────
+const outDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "laporan", "stres", "hasil")
+mkdirSync(outDir, { recursive: true })
+const result: Row = { tahap: stage, arah, mulai: new Date().toISOString(), opsi: argv.filter((a) => a !== "--keep") }
+function save() {
+  result.selesai = new Date().toISOString()
+  result.guard = guard
+  result.samples = samples
+  const rss = samples.map((s) => s.rssMb).filter((x): x is number => typeof x === "number")
+  result.rssMb = rss.length ? { awal: rss[0], maks: Math.max(...rss), akhir: rss.at(-1) } : null
+  const arch = samples.map((s) => s.archMb).filter((x): x is number => typeof x === "number")
+  result.arsipRedoMb = arch.length ? { awal: arch[0], maks: Math.max(...arch), akhir: arch.at(-1) } : null
+  const label = opt("label")
+  const file = path.join(outDir, `oracle-${stage}-${arah}${label ? `-${label}` : ""}.json`)
+  writeFileSync(file, redact(JSON.stringify(result, null, 2)))
+  say(`hasil: ${path.relative(path.resolve(outDir, "..", "..", ".."), file)}`)
+}
+const appliedNow = async (id: string) => {
+  const d = await jobDetail(id)
+  return { applied: Number(d.metrics?.cdc?.writer?.events ?? 0), lagMs: d.metrics?.cdc?.lagMs ?? null, status: d.job.status, error: d.job.error }
+}
+/** menunggu job menyusul: lag ≤ 2 dtk dan peristiwa terapan tidak bertambah lagi selama 10 dtk */
+async function drain(id: string, timeoutMs: number): Promise<number | null> {
+  const s = Date.now()
+  let last = -1
+  let stableSince = Date.now()
+  while (Date.now() - s < timeoutMs) {
+    const a = await appliedNow(id)
+    if (a.status === "failed") throw new Error(`job gagal: ${a.error}`)
+    if (a.applied !== last) {
+      last = a.applied
+      stableSince = Date.now()
+    }
+    if (a.lagMs !== null && a.lagMs <= 2000 && Date.now() - stableSince >= 10_000) return Math.round((Date.now() - s - 10_000) / 1000)
+    await sleep(2000)
+  }
+  return null
+}
+
+async function stageSnap() {
+  const n = Number(opt("baris", "1000000"))
+  await createAll()
+  await seed(n)
+  await login()
+  const started = Date.now()
+  const id = await startJob({ readersPerTable: 4 })
+  startSampler(id)
+  const d = await waitCdc(id, 4 * 3600_000)
+  const secs = (Date.now() - started) / 1000
+  const t = d.tables?.[0] ?? {}
+  result.snapshot = { baris: n, detik: Math.round(secs), barisPerDetik: Math.round(n / secs), rowsWritten: t.rowsWritten, rowsError: t.rowsError ?? 0 }
+  say(`snapshot ${n.toLocaleString("id-ID")} baris: ${secs.toFixed(0)} dtk (${Math.round(n / secs).toLocaleString("id-ID")} baris/dtk)`)
+  result.pembanding = await fingerprint(n)
+  say(`sidik jari agregat ${result.pembanding.aggSame ? "sama" : "BEDA"}; sampel ${result.pembanding.sample.rows} baris, beda ${result.pembanding.sample.bad}`)
+  result.lolos = result.pembanding.aggSame && result.pembanding.sample.bad === 0 && !guard
+}
+
+async function stageTangga() {
+  const rates = (opt("laju", "250,500,1000,2000") as string).split(",").map(Number)
+  const minutes = Number(opt("menit", "3"))
+  const base = Number(opt("awal", "200000"))
+  await createAll()
+  await seed(base)
+  await login()
+  const id = await startJob()
+  await waitCdc(id, 30 * 60_000)
+  startSampler(id)
+  const w = new Writer(base)
+  const running = w.run()
+  result.tangga = []
+  for (const rate of rates) {
+    if (guard) break
+    w.rate = rate
+    const a0 = await appliedNow(id)
+    const w0 = written
+    const s0 = Date.now()
+    const lags: number[] = []
+    while (Date.now() - s0 < minutes * 60_000 && !guard) {
+      await sleep(5000)
+      const a = await appliedNow(id)
+      if (a.status === "failed") throw new Error(`job gagal: ${a.error}`)
+      if (a.lagMs !== null) lags.push(a.lagMs)
+    }
+    const a1 = await appliedNow(id)
+    const secs = (Date.now() - s0) / 1000
+    w.rate = 0
+    const drainS = await drain(id, 10 * 60_000)
+    const step = {
+      lajuDiminta: rate,
+      lajuTulis: Math.round((written - w0) / secs),
+      lajuTerapan: Math.round((a1.applied - a0.applied) / secs),
+      lagMaksDtk: lags.length ? Math.round(Math.max(...lags) / 100) / 10 : null,
+      lagAkhirDtk: lags.length ? Math.round((lags.at(-1) as number) / 100) / 10 : null,
+      menyusulDtk: drainS,
+    }
+    result.tangga.push(step)
+    say(`laju ${rate}/dtk: tulis ${step.lajuTulis}/dtk, terapan ${step.lajuTerapan}/dtk, lag maks ${step.lagMaksDtk} dtk, menyusul ${drainS ?? "> 600"} dtk`)
+    save()
+  }
+  w.stop()
+  await running
+  result.perbandingan = await compareAll()
+  say(`perbandingan penuh: ${result.perbandingan.same ? "identik" : "BEDA"} (${result.perbandingan.sourceCount} vs ${result.perbandingan.targetCount})`)
+  result.lolos = result.perbandingan.same && !guard
+}
+
+async function stageSoak() {
+  const rate = Number(opt("laju", "300"))
+  const minutes = Number(opt("menit", "120"))
+  const pauseAt = Number(opt("jeda-pada", "0"))
+  const pauseMin = Number(opt("jeda-menit", "10"))
+  const base = Number(opt("awal", "200000"))
+  await createAll()
+  await seed(base)
+  await login()
+  const id = await startJob()
+  await waitCdc(id, 30 * 60_000)
+  startSampler(id)
+  const w = new Writer(base)
+  w.rate = rate
+  const running = w.run()
+  const s0 = Date.now()
+  result.jeda = null
+  let paused = false
+  while (Date.now() - s0 < minutes * 60_000 && !guard) {
+    await sleep(10_000)
+    const el = (Date.now() - s0) / 60_000
+    if (pauseAt > 0 && !paused && el >= pauseAt) {
+      paused = true
+      await api("POST", `/api/jobs/${id}/pause`)
+      const w0 = written
+      say(`job dijeda ${pauseMin} mnt; sumber tetap ditulis ${rate}/dtk`)
+      await sleep(pauseMin * 60_000)
+      const backlog = written - w0
+      const r0 = Date.now()
+      await api("POST", `/api/jobs/${id}/resume`)
+      // menyusul selagi sumber tetap ditulis: sampai lag ≤ 5 dtk lagi
+      let caught: number | null = null
+      while (Date.now() - r0 < 30 * 60_000) {
+        await sleep(5000)
+        const a = await appliedNow(id)
+        if (a.status === "running" && a.lagMs !== null && a.lagMs <= 5000 && Date.now() - r0 > 15_000) {
+          caught = Math.round((Date.now() - r0) / 1000)
+          break
+        }
+      }
+      result.jeda = { menit: pauseMin, backlogOperasi: backlog, menyusulDtk: caught, sambilDitulis: rate }
+      say(`backlog ${backlog.toLocaleString("id-ID")} operasi tersusul dalam ${caught ?? "> 1800"} dtk (sumber tetap ditulis)`)
+    }
+    if (Math.round(el * 6) % 60 === 0) save()
+  }
+  w.stop()
+  await running
+  const drainS = await drain(id, 30 * 60_000)
+  const totalMin = (Date.now() - s0) / 60_000
+  const lags = samples.map((s) => s.lagMs).filter((x): x is number => typeof x === "number")
+  result.soak = { lajuDiminta: rate, menit: Math.round(totalMin), operasiDitulis: written, lajuTulisRata: Math.round(written / ((Date.now() - s0) / 1000)), lagMaksDtk: lags.length ? Math.max(...lags) / 1000 : null, menyusulAkhirDtk: drainS }
+  result.perbandingan = await compareAll()
+  say(`soak ${result.soak.menit} mnt, ${written.toLocaleString("id-ID")} operasi; perbandingan penuh: ${result.perbandingan.same ? "identik" : "BEDA"} (${result.perbandingan.sourceCount} vs ${result.perbandingan.targetCount})`)
+  result.lolos = result.perbandingan.same && !guard
+}
+
+try {
+  await login()
+  if (stage !== "bersih") {
+    const active = ((await api("GET", "/api/jobs?status=running,queued,paused")).jobs as Row[]).filter((j) => ["running", "queued", "paused"].includes(j.status))
+    if (active.length) throw new Error(`ada job lain aktif: ${active.map((j) => j.name).join(", ")}`)
+    if (diskFreeGb() < 15) throw new Error(`disk kosong ${diskFreeGb()} GB; butuh ≥ 15 GB`)
+  }
+  if (stage === "snap") await stageSnap()
+  if (stage === "tangga") await stageTangga()
+  if (stage === "soak") await stageSoak()
+} catch (err) {
+  result.error = redact((err as Error).message)
+  result.lolos = false
+  say(`GAGAL: ${result.error}`)
+} finally {
+  if (sampler) clearInterval(sampler)
+  if (stage !== "bersih") save()
+  await teardown()
+  say(stage === "bersih" ? "database uji dan arsip redo dibersihkan" : `selesai: ${result.lolos ? "LOLOS" : "TIDAK LOLOS"}`)
+}

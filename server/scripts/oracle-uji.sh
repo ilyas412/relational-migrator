@@ -239,9 +239,20 @@ SQL
 
 cmd_bersihkan_arsip() {
   local jam="${1:-6}"
-  podman exec -i "$NAME" bash -lc "rman target / <<EOF
-DELETE NOPROMPT ARCHIVELOG ALL COMPLETED BEFORE 'SYSDATE-${jam}/24';
-EOF" | grep -E "Deleted|deleted|no archived" || true
+  # Image slim tidak membawa rman: berkas arsip dihapus langsung dari folder log_archive_dest_1 (container uji saja).
+  # Entri v$archived_log tetap ada; job CDC baru mulai dari SCN sekarang sehingga tidak membutuhkannya.
+  # (Dulu galat "rman: command not found" tertutup "|| true", sehingga arsip tidak pernah terhapus.)
+  podman exec -i -e JAM="$jam" "$NAME" bash -s <<'SKRIP'
+set -euo pipefail
+if command -v rman >/dev/null; then
+  printf "DELETE NOPROMPT ARCHIVELOG ALL COMPLETED BEFORE 'SYSDATE-%s/24';\n" "$JAM" | rman target / | grep -E 'Deleted|deleted|no archived' || true
+  exit 0
+fi
+dest=$(printf "SET HEADING OFF FEEDBACK OFF PAGESIZE 0\nSELECT REGEXP_REPLACE(value, '^LOCATION=', '', 1, 1, 'i') FROM v\$parameter WHERE name = 'log_archive_dest_1';\n" | sqlplus -s / as sysdba | tr -d '[:space:]')
+[ -n "$dest" ] && [ -d "$dest" ] || { echo "oracle-uji: folder arsip tidak ditemukan: '$dest'" >&2; exit 1; }
+n=$(find "$dest" -maxdepth 1 -type f -name '*.dbf' -mmin +$((JAM * 60)) -print -delete | wc -l)
+echo "arsip dihapus: $n berkas (lebih tua dari $JAM jam) di $dest"
+SKRIP
 }
 
 cmd_url() {
