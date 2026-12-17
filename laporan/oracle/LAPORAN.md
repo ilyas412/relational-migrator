@@ -9,7 +9,7 @@ Tanggal: 2026-12-14 (uji beban besar 2026-12-17) · cabang `fase2/oracle` (**dal
 | Matriks 7 arah × 6 langkah | **7 arah lolos penuh** (mg-ora lolos penuh setelah perbaikan temuan 12) |
 | Ketahanan ora-pg (13 skenario) | **13 LOLOS** |
 | Ketahanan pg-ora (13 skenario) | **12 LOLOS, 1 TERTANGANI** (slot PostgreSQL dihapus saat jeda: job berhenti dengan pesan jelas, perilaku yang sama seperti arah pg-* lain) |
-| Uji beban besar ora-pg / pg-ora | snapshot 1 jt dan 5 jt baris identik; soak 500 op/dtk selama 2 jam (ora-pg) dan 1 jam (pg-ora), termasuk jeda 10 mnt: tabel identik baris per baris, lag ≤ 3,2 dtk di luar jeda, RSS datar |
+| Uji beban besar Oracle ↔ PostgreSQL / MySQL | 4 arah: snapshot 1 jt dan 5 jt baris identik; soak 500 op/dtk selama 2 jam (ora-pg, ora-my) dan 1 jam (pg-ora, my-ora), termasuk jeda 10 mnt: tabel identik baris per baris, lag ≤ 4,2 dtk di luar jeda, RSS datar. Laju snapshot ke Oracle dibatasi checkpoint/redo instance uji |
 | Tes unit | baru: parser SQL_REDO, dekoder format internal Oracle (NUMBER, DATE, TIMESTAMP, BINARY_FLOAT/DOUBLE, NVARCHAR), galat sementara Oracle, nama kolom hasil evolusi skema |
 | Tes integrasi (`test/integration/oracle.test.ts`) | PG → Oracle dan Oracle → PG lewat API: snapshot, validasi penuh, CDC, jeda/lanjut, lag kembali ≤ 2 dtk saat sumber sepi, selesai, sesi LogMiner bersih (dilewati bila `ORACLE_TEST_URL` tidak ada) |
 | Tes lama | `npm run typecheck` ✓, `npm run lint` ✓; `TEST_SLOW_FACTOR=4 npm test` (43 mnt): 239/240 lolos. Satu gagal: `recovery.test.ts` › *MySQL source: pause during snapshot…* (timeout menunggu status `paused`, tidak menyentuh kode Oracle). Saat file itu dijalankan ulang sendiri: 3/3 lolos, jadi dicatat sebagai tes yang tidak stabil di bawah beban VM. |
@@ -225,6 +225,8 @@ Catatan untuk RAC: jeda 3,5 dtk menambah lag CDC sekitar itu. Kedua perbaikan di
 
 ## Uji beban besar (16–17 Desember 2026)
 
+### Oracle ↔ PostgreSQL
+
 Skrip: `server/scripts/beban-oracle.ts`. Uji berjalan lewat API aplikasi dengan job `snapshot_cdc` sungguhan di `rm-api` (build `fase2/oracle`, satu worker) dan Oracle Free 23ai. Hasil mentah (tersensor, sampel tiap 10 dtk: RSS/CPU `rm-api`, lag, peristiwa terbaca/terapan, disk, ukuran arsip redo) ada di `laporan/stres/hasil/oracle-*.json`.
 - **Data uji**: tabel 6 kolom (NUMBER/bigint kunci, VARCHAR2, NUMBER, NUMBER(12,2), teks dengan 20 % NULL, TIMESTAMP(6)).
 - **Beban tulis**: 2 sesi, transaksi 20 operasi, campuran 60 % insert / 30 % update / 10 % delete.
@@ -252,6 +254,35 @@ Catatan:
 - **Snapshot ke target Oracle melambat seiring ukuran**: 12,3 rb baris/dtk pada 1 jt, 4,4 rb pada 5 jt. Pola ini sama dengan PG → MySQL di uji stres lama (12,5 rb → 7,8 rb). Selama snapshot 5 jt itu arsip redo bertambah ±3,2 GB, karena insert biasa ke tabel ber-PK di database ARCHIVELOG ditulis penuh ke redo dan disk VM ber-fsync lambat. Penyebab pastinya belum diprofilkan; untuk tabel sangat besar ke Oracle, perkirakan ±4–5 rb baris/dtk di perangkat keras sekelas ini.
 - **Arsip redo** bertambah ±170 MB per 30 mnt pada 500 op/dtk (ora-pg). Di produksi, retensi arsip harus lebih lama dari jeda terpanjang yang mungkin dialami job (bandingkan temuan 17 dan *Batasan*).
 - **Temuan 21 (skrip uji, bukan aplikasi)**: `oracle-uji.sh bersihkan-arsip` tidak pernah menghapus apa pun. Image slim tidak membawa `rman`, dan galat `rman: command not found` tertutup oleh `|| true`. Arsip menumpuk sampai 10,3 GB selama seluruh pengujian Oracle. Sekarang, bila `rman` tidak ada, berkas arsip yang lebih tua dari N jam dihapus langsung dari `log_archive_dest_1`. Ini hanya di container uji; entri `v$archived_log` tetap ada, dan job baru mulai dari SCN saat ini. Galat sekarang tidak lagi tersembunyi. Setelah pembersihan (106 berkas, 10 GB), CDC ora-pg diuji ulang: lolos dan identik.
+
+### Oracle ↔ MySQL (17 Desember 2026)
+
+Skrip dan pemeriksaan sama seperti di atas. Target/sumber MySQL 8.0 memakai database `st_beban_*`; tabel MySQL memakai `bigint`, `varchar`, `int`, `decimal(12,2)`, `datetime(6)`.
+
+| Uji | ora-my | my-ora |
+|---|---|---|
+| Snapshot 1 jt baris | 115 dtk · **8.698 baris/dtk** · identik | 420 dtk · **2.381 baris/dtk** · identik |
+| Snapshot 5 jt baris | 807 dtk · **6.194 baris/dtk** · identik | 1.418 dtk · **3.527 baris/dtk** · identik |
+| Tangga CDC 250 → 2.000 op/dtk | terapan 258 / 386 / 459 / 431 op/dtk (penulis Oracle jenuh di ±470 op/dtk); lag maks 3,0 dtk; menyusul ≤ 4 dtk; identik (345.646 baris) | terapan 272 / 484 / 912 / 1.643 op/dtk; lag maks 2,1 dtk; menyusul ≤ 4 dtk; identik (529.668 baris) |
+| Soak | **120 mnt**, 3.275.080 operasi (rata-rata 453 op/dtk dari 500 yang diminta); identik (2.002.533 baris) | **60 mnt** 500 op/dtk, 1.830.820 operasi; identik (1.179.216 baris) |
+| Lag selama soak (di luar jeda) | maks 4,2 dtk · median 1,8 dtk | maks 2,2 dtk · median 0,8 dtk |
+| Jeda 10 mnt di tengah soak (sumber tetap ditulis) | backlog 303.520 operasi tersusul dalam **126 dtk** | backlog 304.020 operasi tersusul dalam **67 dtk** |
+| RSS `rm-api` | 454 → ±280 MB datar; puncak 644 MB saat menyusul backlog | ±332 MB datar |
+
+Semua uji lolos: 0 error records, 0 baris hilang, lebih, atau beda.
+
+**Mengapa snapshot ke Oracle lambat dan naik-turun (diselidiki).** Snapshot my-ora 1 jt hanya 2.381 baris/dtk, sedangkan pg-ora 1 jt di awal sesi 12.323 baris/dtk.
+- Selama snapshot my-ora 5 jt, `v$sql` menunjukkan MERGE target menghabiskan 3.862 dtk waktu berlalu tetapi hanya 187 dtk CPU. Waktu tunggu teratas di instance: `log file switch (checkpoint incomplete)` 3.967 dtk dan `free buffer waits` 2.185 dtk. Penulisnya menunggu checkpoint dan DBWR di disk ber-fsync lambat, bukan aplikasi.
+- Uji A/B 1 jt baris, bergantian di keadaan instance yang sama:
+
+  | Putaran | pg-ora | my-ora |
+  |---|---|---|
+  | 1 | 4.766 baris/dtk | 3.529 |
+  | 2 | 2.759 | 2.469 |
+
+  Tiap run menunggu `checkpoint incomplete` 459–634 dtk. Laju turun dari run ke run di kedua arah, mengikuti beban checkpoint yang menumpuk, jadi jenis sumber bukan penentunya. Selisih my-ora terhadap pg-ora di putaran yang sama (11–26 %) lebih kecil dari pergeseran antarrun, dan urutannya selalu pg-ora lebih dulu, sehingga tidak bisa dipisahkan dari pergeseran itu. Tidak ada tanda masalah khusus sumber MySQL.
+- Penulis uji di sisi Oracle (ora-my) juga hanya mencapai ±460 op/dtk, sedangkan di ora-pg pagi harinya 1.130 op/dtk. Penyebabnya sama: commit Oracle menunggu `log file sync` dan pergantian log.
+- **Saran untuk target/sumber Oracle produksi**: redo log yang lebih besar (instance uji: 3 × 200 MB) atau lebih banyak grup, serta disk redo yang cepat. Di instance uji ini redo tidak diubah, karena batas memori dan disk tugas.
 
 ## Temuan
 
@@ -318,6 +349,6 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 - Kegagalan `throughput_cdc` yang terjadi sekali dan tidak terulang (lihat *Temuan*): tidak muncul dalam ±5,5 juta operasi CDC di uji beban besar, penyebabnya tetap tidak diketahui.
 - Oracle 19c dan RAC belum diuji: image resmi butuh akun Oracle, dan RAC juga melebihi sumber daya VM (lihat *Versi Oracle dan TLS*). Perbaikan RAC (temuan 19, 20) hanya teruji di instance tunggal dan lewat test unit.
 - TLS dua arah (sertifikat klien, `SSL_CLIENT_AUTHENTICATION=TRUE`) tidak didukung konektor dan tidak diuji.
-- Uji beban besar hanya untuk ora-pg dan pg-ora (target/sumber MongoDB dibatasi 20 rb dokumen di cluster bersama; MySQL belum). Batas laju CDC Oracle → PG belum tercapai karena penulis uji yang lebih dulu jenuh.
+- Uji beban besar mencakup ora-pg, pg-ora, ora-my, my-ora; arah MongoDB tidak (batas 20 rb dokumen di cluster bersama). Batas laju CDC dengan sumber Oracle belum tercapai karena penulis uji yang lebih dulu jenuh; snapshot ke Oracle belum diuji dengan redo log yang lebih besar.
 - `recovery.test.ts` (jeda saat snapshot MySQL) sesekali timeout saat seluruh suite berjalan di VM 2 CPU; perlu diperiksa terpisah.
 - Review kode dan merge ke `main` (cabang ini sengaja tidak di-merge).

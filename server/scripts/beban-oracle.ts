@@ -1,10 +1,10 @@
 /**
  * Uji beban besar arah Oracle lewat API aplikasi (job sungguhan di rm-api).
  *
- *   npx tsx scripts/beban-oracle.ts snap   <ora-pg|pg-ora> --baris=1000000
- *   npx tsx scripts/beban-oracle.ts tangga <ora-pg|pg-ora> [--laju=250,500,1000,2000] [--menit=3] [--awal=200000]
- *   npx tsx scripts/beban-oracle.ts soak   <ora-pg|pg-ora> [--laju=300] [--menit=120] [--jeda-pada=60] [--jeda-menit=10]
- *   npx tsx scripts/beban-oracle.ts bersih <ora-pg|pg-ora>
+ *   npx tsx scripts/beban-oracle.ts snap   <ora-pg|pg-ora|ora-my|my-ora> --baris=1000000
+ *   npx tsx scripts/beban-oracle.ts tangga <ora-pg|pg-ora|ora-my|my-ora> [--laju=250,500,1000,2000] [--menit=3] [--awal=200000]
+ *   npx tsx scripts/beban-oracle.ts soak   <ora-pg|pg-ora|ora-my|my-ora> [--laju=300] [--menit=120] [--jeda-pada=60] [--jeda-menit=10]
+ *   npx tsx scripts/beban-oracle.ts bersih <ora-pg|pg-ora|ora-my|my-ora>
  *   opsi umum: --keep (database uji tidak dihapus), --label=x
  *
  * - snap: tabel N baris dibuat di sumber (di server: CONNECT BY / generate_series), job snapshot_cdc sampai fase CDC,
@@ -14,7 +14,7 @@
  * - soak: sumber sibuk berjam-jam pada laju tetap; opsional job dijeda di tengah (backlog) lalu dilanjutkan; di akhir
  *   seluruh tabel dibandingkan baris per baris.
  * Tiap 10 dtk sampel: RSS/CPU rm-api, lag, peristiwa terbaca/terapan, disk kosong; tiap 60 dtk ukuran arsip redo.
- * Penjaga: berhenti bila disk kosong < 10 GB. Database uji: st_beban_* (PostgreSQL) dan RM_BEBAN_* (Oracle), dihapus
+ * Penjaga: berhenti bila disk kosong < 10 GB. Database uji: st_beban_* (PostgreSQL/MySQL) dan RM_BEBAN_* (Oracle), dihapus
  * di akhir kecuali --keep. Kredensial dari ~/rahasia.txt dan ~/oracle-rm.env, tidak pernah dicetak.
  */
 import { execFileSync } from "node:child_process"
@@ -24,6 +24,7 @@ import path from "node:path"
 import { randomBytes } from "node:crypto"
 import { fileURLToPath } from "node:url"
 import pg from "pg"
+import mysql from "mysql2/promise"
 import oracledb from "oracledb"
 
 type Row = Record<string, any>
@@ -32,11 +33,13 @@ const arah = process.argv[3] ?? ""
 const argv = process.argv.slice(4)
 const opt = (n: string, d?: string) => argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d
 const keep = argv.includes("--keep")
-if (!["snap", "tangga", "soak", "bersih"].includes(stage) || !["ora-pg", "pg-ora"].includes(arah)) {
-  console.error("Pakai: npx tsx scripts/beban-oracle.ts <snap|tangga|soak|bersih> <ora-pg|pg-ora> [opsi]")
+if (!["snap", "tangga", "soak", "bersih"].includes(stage) || !["ora-pg", "pg-ora", "ora-my", "my-ora"].includes(arah)) {
+  console.error("Pakai: npx tsx scripts/beban-oracle.ts <snap|tangga|soak|bersih> <ora-pg|pg-ora|ora-my|my-ora> [opsi]")
   process.exit(2)
 }
-const oraSrc = arah === "ora-pg"
+const oraSrc = arah.startsWith("ora-")
+/** mitra Oracle: PostgreSQL atau MySQL */
+const isMy = arah.includes("my")
 
 // ───────────── kredensial (tidak pernah dicetak) ─────────────
 const home = os.homedir()
@@ -53,19 +56,20 @@ const S = {
   pgSuperPass: secret("postgres_superuser_password"),
   adminEmail: secret("app_admin_email"),
   adminPass: secret("app_admin_password"),
+  myRootPass: secret("mysql_root_password").split(/\s+/)[0],
 }
 const oraEnv = readFileSync(path.join(home, "oracle-rm.env"), "utf8")
 const oenv = (k: string) => new RegExp(`^${k}=(.*)$`, "m").exec(oraEnv)?.[1]?.trim() ?? ""
 const ORA = { system: oenv("ORACLE_PASSWORD"), cdc: oenv("RM_CDC_PASSWORD"), host: "127.0.0.1", port: 1521, pdb: "FREEPDB1", cdb: "FREE" }
 const ownerPass = "Rm" + randomBytes(9).toString("hex")
-const secrets = [S.pgPass, S.pgSuperPass, S.adminPass, ORA.system, ORA.cdc, ownerPass].filter((v) => v.length >= 4)
+const secrets = [S.pgPass, S.pgSuperPass, S.adminPass, S.myRootPass, ORA.system, ORA.cdc, ownerPass].filter((v) => v.length >= 4)
 const redact = (s: string) => secrets.reduce((acc, v) => acc.split(v).join("***"), s)
 const t0 = Date.now()
 const say = (m: string) => console.log(redact(`[${stage} ${arah} +${((Date.now() - t0) / 1000).toFixed(0)}s] ${m}`))
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 oracledb.fetchAsString = [oracledb.NUMBER]
 
-const PG_DB = oraSrc ? "st_beban_tgt" : "st_beban_src"
+const X_DB = oraSrc ? "st_beban_tgt" : "st_beban_src"
 const ORA_USER = oraSrc ? "RM_BEBAN_SRC" : "RM_BEBAN_TGT"
 const oraScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "oracle-uji.sh")
 
@@ -100,6 +104,33 @@ async function oraDo<T>(who: "system" | "owner", fn: (c: oracledb.Connection) =>
   }
 }
 
+/** koneksi mitra (PG/MySQL) dengan satu bentuk: q(sql, params) → baris; placeholder $n (PG) atau ? (MySQL) */
+interface XConn {
+  q(sql: string, params?: unknown[]): Promise<Row[]>
+  end(): Promise<void>
+}
+async function xConn(db: string | null = X_DB, admin = false): Promise<XConn> {
+  if (isMy) {
+    const c = await mysql.createConnection({ host: "127.0.0.1", port: 3306, user: "root", password: S.myRootPass, database: db ?? undefined, dateStrings: true, supportBigNumbers: true, bigNumberStrings: true, multipleStatements: false })
+    c.on("error", () => {})
+    await c.query("SET time_zone = '+00:00'")
+    return { q: async (sql, params) => ((await c.query(sql, params))[0] as Row[]), end: () => c.end().catch(() => {}) }
+  }
+  const c = new pg.Client({ host: "127.0.0.1", port: 5432, database: db ?? "postgres", user: admin ? S.pgSuper : S.pgUser, password: admin ? S.pgSuperPass : S.pgPass, types: pgTypes as any })
+  c.on("error", () => {})
+  await c.connect()
+  await c.query("SET TimeZone = 'UTC'")
+  return { q: async (sql, params) => (await c.query(sql, params as any[])).rows, end: () => c.end().catch(() => {}) }
+}
+async function xDo<T>(db: string | null, fn: (c: XConn) => Promise<T>, admin = false): Promise<T> {
+  const c = await xConn(db, admin)
+  try {
+    return await fn(c)
+  } finally {
+    await c.end()
+  }
+}
+
 // ───────────── API aplikasi ─────────────
 const API = "http://127.0.0.1:4000"
 let cookie = ""
@@ -120,14 +151,15 @@ const jobDetail = (id: string) => api("GET", `/api/jobs/${id}`)
 
 // ───────────── database uji ─────────────
 async function dropAll() {
-  await pgDo(
+  if (isMy) await xDo(null, (c) => c.q(`DROP DATABASE IF EXISTS \`${X_DB}\``))
+  else await pgDo(
     "postgres",
     async (c) => {
-      await c.query(`SELECT pg_terminate_backend(active_pid) FROM pg_replication_slots WHERE database = $1 AND active_pid IS NOT NULL`, [PG_DB])
+      await c.query(`SELECT pg_terminate_backend(active_pid) FROM pg_replication_slots WHERE database = $1 AND active_pid IS NOT NULL`, [X_DB])
       await sleep(300)
-      await c.query(`SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE database = $1 AND NOT active`, [PG_DB])
-      await c.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`, [PG_DB])
-      await c.query(`DROP DATABASE IF EXISTS ${PG_DB}`)
+      await c.query(`SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE database = $1 AND NOT active`, [X_DB])
+      await c.query(`SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`, [X_DB])
+      await c.query(`DROP DATABASE IF EXISTS ${X_DB}`)
     },
     true
   )
@@ -141,7 +173,8 @@ async function dropAll() {
 }
 async function createAll() {
   await dropAll()
-  await pgDo("postgres", (c) => c.query(`CREATE DATABASE ${PG_DB} OWNER ${S.pgUser}`), true)
+  if (isMy) await xDo(null, (c) => c.q(`CREATE DATABASE \`${X_DB}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`))
+  else await pgDo("postgres", (c) => c.query(`CREATE DATABASE ${X_DB} OWNER ${S.pgUser}`), true)
   await oraDo("system", async (c) => {
     await c.execute(`CREATE USER ${ORA_USER} IDENTIFIED BY "${ownerPass}" QUOTA UNLIMITED ON USERS`)
     await c.execute(`GRANT CREATE SESSION, CREATE TABLE TO ${ORA_USER}`)
@@ -167,8 +200,23 @@ async function seed(n: number) {
     })
     await oraDo("system", (c) => c.execute(`ALTER TABLE ${ORA_USER}.BB_ITEMS ADD SUPPLEMENTAL LOG DATA (PRIMARY KEY) COLUMNS`))
     await oraDo("system", (c) => c.execute(`BEGIN DBMS_STATS.GATHER_TABLE_STATS('${ORA_USER}', 'BB_ITEMS'); END;`))
+  } else if (isMy) {
+    await xDo(X_DB, async (c) => {
+      await c.q(`CREATE TABLE bb_items (id bigint PRIMARY KEY, name varchar(100), qty int, price decimal(12,2), note varchar(400), updated_at datetime(6))`)
+      await c.q(`SET SESSION cte_max_recursion_depth = 1000000`)
+      for (let a = 0; a < n; a += 500_000) {
+        const b = Math.min(n, a + 500_000)
+        await c.q(
+          `INSERT INTO bb_items
+           WITH RECURSIVE g(r) AS (SELECT ${a + 1} UNION ALL SELECT r + 1 FROM g WHERE r < ${b})
+           SELECT r, CONCAT('item-', r), r % 1000, ((r * 7919) % 1000000) / 100, CASE WHEN r % 5 = 0 THEN NULL ELSE CONCAT('catatan ', r) END,
+                  TIMESTAMP '2021-06-01 00:00:00' + INTERVAL r SECOND FROM g`
+        )
+      }
+      await c.q(`ANALYZE TABLE bb_items`)
+    })
   } else {
-    await pgDo(PG_DB, async (c) => {
+    await pgDo(X_DB, async (c) => {
       await c.query(`CREATE TABLE bb_items (id bigint PRIMARY KEY, name varchar(100), qty int, price numeric(12,2), note varchar(400), updated_at timestamp(6))`)
       for (let a = 0; a < n; a += 500_000) {
         const b = Math.min(n, a + 500_000)
@@ -194,7 +242,8 @@ const ctx: Ctx = {}
 function connBody(role: "src" | "tgt") {
   const name = `beban ${arah} ${role === "src" ? "sumber" : "target"}`
   const isOra = (role === "src") === oraSrc
-  if (!isOra) return { name, type: "postgresql", host: "127.0.0.1", port: 5432, database: PG_DB, username: S.pgUser, password: S.pgPass, options: {}, maxConcurrentJobs: 2 }
+  if (!isOra && isMy) return { name, type: "mysql", host: "127.0.0.1", port: 3306, database: X_DB, username: "root", password: S.myRootPass, options: {}, maxConcurrentJobs: 2 }
+  if (!isOra) return { name, type: "postgresql", host: "127.0.0.1", port: 5432, database: X_DB, username: S.pgUser, password: S.pgPass, options: {}, maxConcurrentJobs: 2 }
   if (role === "src") return { name, type: "oracle", host: ORA.host, port: ORA.port, database: ORA.pdb, username: "C##RM_CDC", password: ORA.cdc, options: { cdbService: ORA.cdb, schemas: [ORA_USER] }, maxConcurrentJobs: 2 }
   return { name, type: "oracle", host: ORA.host, port: ORA.port, database: ORA.pdb, username: ORA_USER, password: ownerPass, options: {}, maxConcurrentJobs: 2 }
 }
@@ -205,9 +254,9 @@ async function startJob(settings: Row = {}) {
     const t = await api("POST", `/api/connections/${connection.id}/test`)
     if (!t.ok) throw new Error(`tes koneksi ${role} gagal: ${t.error}`)
   }
-  const table = oraSrc ? `${ORA_USER}.BB_ITEMS` : "public.bb_items"
+  const table = oraSrc ? `${ORA_USER}.BB_ITEMS` : isMy ? `${X_DB}.bb_items` : "public.bb_items"
   await api("GET", `/api/connections/${ctx.src}/schema?tables=${encodeURIComponent(table)}&refresh=1`)
-  const draft = await api("POST", "/api/pipelines/draft", { sourceConnectionId: ctx.src, targetConnectionId: ctx.tgt, tables: [table], targetNamespace: oraSrc ? "public" : ORA_USER })
+  const draft = await api("POST", "/api/pipelines/draft", { sourceConnectionId: ctx.src, targetConnectionId: ctx.tgt, tables: [table], targetNamespace: oraSrc ? (isMy ? X_DB : "public") : ORA_USER })
   const { pipeline } = await api("POST", "/api/pipelines", { name: `beban ${arah} ${stage}`, sourceConnectionId: ctx.src, targetConnectionId: ctx.tgt, definition: draft.definition })
   ctx.pipeline = pipeline.id
   const created = await api("POST", "/api/jobs", { name: `beban ${arah} ${stage}`, pipelineId: pipeline.id, mode: "snapshot_cdc", start: true, settings: { autoValidate: "none", ...settings } })
@@ -335,7 +384,7 @@ class Writer {
   }
   rate = 0
   async run() {
-    const conns = await Promise.all(Array.from({ length: this.sessions }, () => (oraSrc ? oraConn("owner") : this.pgConn())))
+    const conns = await Promise.all(Array.from({ length: this.sessions }, () => (oraSrc ? oraConn("owner") : isMy ? xConn() : this.pgConn())))
     try {
       await Promise.all(conns.map((c, w) => this.loop(c, w)))
     } finally {
@@ -346,7 +395,7 @@ class Writer {
     this.stopFlag = true
   }
   private async pgConn() {
-    const c = new pg.Client({ host: "127.0.0.1", port: 5432, database: PG_DB, user: S.pgUser, password: S.pgPass })
+    const c = new pg.Client({ host: "127.0.0.1", port: 5432, database: X_DB, user: S.pgUser, password: S.pgPass })
     c.on("error", () => {})
     await c.connect()
     return c
@@ -390,6 +439,13 @@ class Writer {
           for (const id of upd) await c.execute(`UPDATE BB_ITEMS SET QTY = QTY + 1, NOTE = :n, UPDATED_AT = SYSTIMESTAMP WHERE ID = :id`, { n: `ubah ${tag}`, id })
           if (del.length) await c.executeMany(`DELETE FROM BB_ITEMS WHERE ID = :1`, del.map((id) => [id]))
           await c.commit()
+        } else if (isMy) {
+          const x = c as XConn
+          await x.q("START TRANSACTION")
+          if (ins.length) await x.q(`INSERT INTO bb_items VALUES ?`, [ins.map((id) => [id, `baru-${id}`, id % 1000, ((id % 100000) / 100).toFixed(2), `beban ${tag}`, new Date().toISOString().slice(0, 23).replace("T", " ")])])
+          if (upd.length) await x.q(`UPDATE bb_items SET qty = qty + 1, note = ?, updated_at = NOW(6) WHERE id IN (?)`, [`ubah ${tag}`, upd])
+          if (del.length) await x.q(`DELETE FROM bb_items WHERE id IN (?)`, [del])
+          await x.q("COMMIT")
         } else {
           await c.query("BEGIN")
           if (ins.length)
@@ -405,7 +461,8 @@ class Writer {
         doneInSecond += this.txSize
       } catch (err) {
         say(`penulis ${w}: ${(err as Error).message.split("\n")[0]}`)
-        if (!oraSrc) await c.query("ROLLBACK").catch(() => {})
+        if (isMy && !oraSrc) await (c as XConn).q("ROLLBACK").catch(() => {})
+        else if (!oraSrc) await c.query("ROLLBACK").catch(() => {})
         else await c.rollback().catch(() => {})
         await sleep(500)
       }
@@ -424,20 +481,21 @@ async function oraRange(c: oracledb.Connection, from: number, to: number): Promi
   const r = await c.execute<Row>(`SELECT ${ORA_SEL} FROM ${ORA_USER}.BB_ITEMS WHERE ID > :a AND ID <= :b ORDER BY ID`, { a: from, b: to }, { outFormat: oracledb.OUT_FORMAT_OBJECT, fetchArraySize: 5000 })
   return r.rows ?? []
 }
-const pgRange = (c: pg.Client, from: number, to: number) => c.query(`SELECT ${PG_SEL} FROM bb_items WHERE id > $1 AND id <= $2 ORDER BY id`, [from, to]).then((r) => r.rows)
+const MY_SEL = `CAST(id AS CHAR) AS id, name, CAST(qty AS CHAR) AS qty, CAST(price AS CHAR) AS price, note, DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s.%f') AS updated_at`
+const X_SEL = isMy ? MY_SEL : PG_SEL
+const ph = (i: number) => (isMy ? "?" : `$${i}`)
+const xRange = (c: XConn, from: number, to: number) => c.q(`SELECT ${X_SEL} FROM bb_items WHERE id > ${ph(1)} AND id <= ${ph(2)} ORDER BY id`, [from, to])
 
 /** seluruh tabel, potongan per rentang kunci; sumber dan target dibaca bergantian */
 async function compareAll(): Promise<{ same: boolean; sourceCount: number; targetCount: number; missing: number; extra: number; diffs: number; examples: unknown[] }> {
   const oc = await oraConn("system")
-  const pc = new pg.Client({ host: "127.0.0.1", port: 5432, database: PG_DB, user: S.pgUser, password: S.pgPass, types: pgTypes as any })
-  await pc.connect()
-  await pc.query("SET TimeZone = 'UTC'")
+  const pc = await xConn()
   try {
     // kunci awal 1..N, kunci baru dari penulis mulai 50.000.000: dua rentang, tanpa ratusan potongan kosong di antaranya
     const maxOf = async (lo: number, hi: number) =>
       Math.max(
         Number((await oc.execute<[string]>(`SELECT NVL(MAX(ID), 0) FROM ${ORA_USER}.BB_ITEMS WHERE ID > :a AND ID <= :b`, { a: lo, b: hi })).rows?.[0]?.[0] ?? 0),
-        Number((await pc.query(`SELECT COALESCE(MAX(id), 0) AS m FROM bb_items WHERE id > $1 AND id <= $2`, [lo, hi])).rows[0].m)
+        Number((await pc.q(`SELECT COALESCE(MAX(id), 0) AS m FROM bb_items WHERE id > ${ph(1)} AND id <= ${ph(2)}`, [lo, hi]))[0].m)
       )
     const maxLow = await maxOf(0, 49_999_999)
     const maxHigh = await maxOf(49_999_999, 9e15)
@@ -446,7 +504,7 @@ async function compareAll(): Promise<{ same: boolean; sourceCount: number; targe
     for (let a = 0; a < maxLow; a += 100_000) ranges.push([a, a + 100_000])
     for (let a = 49_999_999; a < maxHigh; a += 100_000) ranges.push([a, a + 100_000])
     for (const [a, b] of ranges) {
-      const [o, p] = await Promise.all([oraRange(oc, a, b), pgRange(pc, a, b)])
+      const [o, p] = await Promise.all([oraRange(oc, a, b), xRange(pc, a, b)])
       const src = oraSrc ? o : p
       const tgt = new Map((oraSrc ? p : o).map((r) => [String(r.id), r]))
       out.sourceCount += src.length
@@ -471,17 +529,23 @@ async function compareAll(): Promise<{ same: boolean; sourceCount: number; targe
     return out
   } finally {
     await oc.close().catch(() => {})
-    await pc.end().catch(() => {})
+    await pc.end()
   }
 }
 /** sidik jari agregat (jumlah, jumlah kunci, qty, harga, panjang teks, NULL) + 5.000 baris acak persis */
 async function fingerprint(n: number) {
   const agg = {
     ora: await oraDo("system", async (c) => (await c.execute(`SELECT COUNT(*), SUM(ID), SUM(QTY), SUM(PRICE), SUM(LENGTH(NAME)), COUNT(NOTE) FROM ${ORA_USER}.BB_ITEMS`)).rows?.[0]),
-    pg: await pgDo(PG_DB, async (c) => Object.values((await c.query(`SELECT COUNT(*)::text AS a, SUM(id)::text AS b, SUM(qty)::text AS c, SUM(price)::text AS d, SUM(length(name))::text AS e, COUNT(note)::text AS f FROM bb_items`)).rows[0])),
+    mitra: await xDo(X_DB, async (c) =>
+      Object.values(
+        (await c.q(isMy
+          ? `SELECT CAST(COUNT(*) AS CHAR) AS a, CAST(SUM(id) AS CHAR) AS b, CAST(SUM(qty) AS CHAR) AS c, CAST(SUM(price) AS CHAR) AS d, CAST(SUM(CHAR_LENGTH(name)) AS CHAR) AS e, CAST(COUNT(note) AS CHAR) AS f FROM bb_items`
+          : `SELECT COUNT(*)::text AS a, SUM(id)::text AS b, SUM(qty)::text AS c, SUM(price)::text AS d, SUM(length(name))::text AS e, COUNT(note)::text AS f FROM bb_items`))[0]
+      )
+    ),
   }
   const norm = (a: unknown[]) => (a as unknown[]).map((x) => (x === null ? "∅" : String(Number(x))))
-  const aggSame = JSON.stringify(norm(agg.ora as unknown[])) === JSON.stringify(norm(agg.pg as unknown[]))
+  const aggSame = JSON.stringify(norm(agg.ora as unknown[])) === JSON.stringify(norm(agg.mitra as unknown[]))
   const ids = Array.from({ length: 5000 }, () => 1 + Math.floor(Math.random() * n))
   const o = await oraDo("system", async (c) => {
     const rows: Row[] = []
@@ -492,7 +556,9 @@ async function fingerprint(n: number) {
     }
     return new Map(rows.map((r) => [String(r.id), rowKey(r)]))
   })
-  const p = await pgDo(PG_DB, async (c) => new Map((await c.query(`SELECT ${PG_SEL} FROM bb_items WHERE id = ANY($1::bigint[])`, [ids])).rows.map((r: Row) => [String(r.id), rowKey(r)])))
+  const p = await xDo(X_DB, async (c) =>
+    new Map((await c.q(isMy ? `SELECT ${MY_SEL} FROM bb_items WHERE id IN (?)` : `SELECT ${PG_SEL} FROM bb_items WHERE id = ANY($1::bigint[])`, [ids])).map((r: Row) => [String(r.id), rowKey(r)]))
+  )
   let sampleBad = 0
   for (const id of new Set(ids.map(String))) if (o.get(id) !== p.get(id)) sampleBad++
   return { aggSame, agg, sample: { rows: new Set(ids).size, bad: sampleBad } }
