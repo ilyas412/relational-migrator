@@ -1,0 +1,403 @@
+{
+  "tahap": "snap",
+  "arah": "pg-ora",
+  "mulai": "2026-12-18T07:34:07.107Z",
+  "opsi": [
+    "--baris=1000000",
+    "--label=redo200-2"
+  ],
+  "snapshot": {
+    "baris": 1000000,
+    "detik": 303,
+    "barisPerDetik": 3295,
+    "rowsWritten": 1000000,
+    "rowsError": 0
+  },
+  "pembanding": {
+    "aggSame": true,
+    "agg": {
+      "ora": [
+        "1000000",
+        "500000500000",
+        "499500000",
+        "4999995000",
+        "10888896",
+        "800000"
+      ],
+      "mitra": [
+        "1000000",
+        "500000500000",
+        "499500000",
+        "4999995000.00",
+        "10888896",
+        "800000"
+      ]
+    },
+    "sample": {
+      "rows": 4989,
+      "bad": 0
+    }
+  },
+  "lolos": true,
+  "selesai": "2026-12-18T07:39:24.262Z",
+  "guard": null,
+  "samples": [
+    {
+      "t": 10,
+      "rssMb": 274,
+      "cpuPct": null,
+      "lagMs": null,
+      "read": null,
+      "applied": null,
+      "status": "queued",
+      "diskFreeGb": 16.9,
+      "written": 0,
+      "archMb": 0
+    },
+    {
+      "t": 20,
+      "rssMb": 328,
+      "cpuPct": 29,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.7,
+      "written": 0
+    },
+    {
+      "t": 30,
+      "rssMb": 328,
+      "cpuPct": 37,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.7,
+      "written": 0
+    },
+    {
+      "t": 40,
+      "rssMb": 424,
+      "cpuPct": 33,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.5,
+      "written": 0
+    },
+    {
+      "t": 50,
+      "rssMb": 461,
+      "cpuPct": 29,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.5,
+      "written": 0
+    },
+    {
+      "t": 60,
+      "rssMb": 468,
+      "cpuPct": 37,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.5,
+      "written": 0
+    },
+    {
+      "t": 70,
+      "rssMb": 468,
+      "cpuPct": 10,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.5,
+      "written": 0,
+      "archMb": 371
+    },
+    {
+      "t": 80,
+      "rssMb": 468,
+      "cpuPct": 0,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.5,
+      "written": 0
+    },
+    {
+      "t": 90,
+      "rssMb": 468,
+      "cpuPct": 1,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.5,
+      "written": 0
+    },
+    {
+      "t": 100,
+      "rssMb": 468,
+      "cpuPct": 0,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.5,
+      "written": 0
+    },
+    {
+      "t": 110,
+      "rssMb": 275,
+      "cpuPct": 3,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.5,
+      "written": 0
+    },
+    {
+      "t": 120,
+      "rssMb": 276,
+      "cpuPct": 1,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.5,
+      "written": 0
+    },
+    {
+      "t": 130,
+      "rssMb": 313,
+      "cpuPct": 9,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0,
+      "archMb": 512
+    },
+    {
+      "t": 140,
+      "rssMb": 340,
+      "cpuPct": 26,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0
+    },
+    {
+      "t": 150,
+      "rssMb": 457,
+      "cpuPct": 39,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0
+    },
+    {
+      "t": 160,
+      "rssMb": 457,
+      "cpuPct": 0,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0
+    },
+    {
+      "t": 170,
+      "rssMb": 458,
+      "cpuPct": 9,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0
+    },
+    {
+      "t": 180,
+      "rssMb": 458,
+      "cpuPct": 3,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0
+    },
+    {
+      "t": 190,
+      "rssMb": 458,
+      "cpuPct": 1,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0,
+      "archMb": 567
+    },
+    {
+      "t": 200,
+      "rssMb": 458,
+      "cpuPct": 0,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0
+    },
+    {
+      "t": 210,
+      "rssMb": 274,
+      "cpuPct": 2,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0
+    },
+    {
+      "t": 220,
+      "rssMb": 275,
+      "cpuPct": 1,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0
+    },
+    {
+      "t": 230,
+      "rssMb": 276,
+      "cpuPct": 1,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0
+    },
+    {
+      "t": 240,
+      "rssMb": 276,
+      "cpuPct": 1,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0
+    },
+    {
+      "t": 250,
+      "rssMb": 276,
+      "cpuPct": 1,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0,
+      "archMb": 567
+    },
+    {
+      "t": 260,
+      "rssMb": 276,
+      "cpuPct": 0,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0
+    },
+    {
+      "t": 270,
+      "rssMb": 276,
+      "cpuPct": 1,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.4,
+      "written": 0
+    },
+    {
+      "t": 280,
+      "rssMb": 276,
+      "cpuPct": 1,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.3,
+      "written": 0
+    },
+    {
+      "t": 290,
+      "rssMb": 276,
+      "cpuPct": 1,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.3,
+      "written": 0
+    },
+    {
+      "t": 300,
+      "rssMb": 276,
+      "cpuPct": 1,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.3,
+      "written": 0
+    },
+    {
+      "t": 310,
+      "rssMb": 315,
+      "cpuPct": 10,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 16.1,
+      "written": 0,
+      "archMb": 762
+    }
+  ],
+  "rssMb": {
+    "awal": 274,
+    "maks": 468,
+    "akhir": 315
+  },
+  "arsipRedoMb": {
+    "awal": 0,
+    "maks": 762,
+    "akhir": 762
+  }
+}

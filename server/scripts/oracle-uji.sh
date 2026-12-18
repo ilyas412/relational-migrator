@@ -5,6 +5,7 @@
 #   server/scripts/oracle-uji.sh mulai|henti|status
 #   server/scripts/oracle-uji.sh sql [root|pdb] < perintah.sql   # SQL*Plus sebagai SYSDBA (root = CDB$ROOT)
 #   server/scripts/oracle-uji.sh bersihkan-arsip [jam]           # hapus archived log lebih tua dari N jam (bawaan 6)
+#   server/scripts/oracle-uji.sh redo <MB> [grup]                # ganti grup redo menjadi <grup> x <MB> (bawaan 3); uji ukuran redo
 #   server/scripts/oracle-uji.sh url [user]                      # tulis ORACLE_TEST_URL/ORACLE_ADMIN_URL ke server/.env (tidak dicetak)
 #   server/scripts/oracle-uji.sh hapus                           # hentikan dan hapus container + volume data
 #   server/scripts/oracle-uji.sh tls                             # TCPS: CA uji + sertifikat server (CN=localhost), listener TCPS
@@ -255,6 +256,54 @@ echo "arsip dihapus: $n berkas (lebih tua dari $JAM jam) di $dest"
 SKRIP
 }
 
+# Ganti semua grup redo (thread 1) menjadi <grup> × <MB>. Grup baru ditambah dulu, lalu log diganti sampai grup lama
+# INACTIVE dan bisa dihapus; berkasnya dihapus setelah grupnya hilang dari v$logfile. Dipakai untuk uji ukuran redo.
+cmd_redo() {
+  local mb="${1:?ukuran MB}" groups="${2:-3}" bytes old
+  bytes=$((mb * 1024 * 1024))
+  old=$(echo "SELECT LISTAGG(group#, ' ') FROM v\$log WHERE bytes <> $bytes;" | sql root | tr -d '\n' | xargs)
+  local have
+  have=$(echo "SELECT COUNT(*) FROM v\$log WHERE bytes = $bytes;" | sql root | tr -d '[:space:]')
+  if [ "$have" -lt "$groups" ]; then
+    sql root <<SQL
+DECLARE g NUMBER; n NUMBER := $groups - $have;
+BEGIN
+  FOR i IN 1 .. n LOOP
+    SELECT NVL(MAX(group#), 0) + 1 INTO g FROM v\$log;
+    EXECUTE IMMEDIATE 'ALTER DATABASE ADD LOGFILE GROUP ' || g || ' (''$DATA/redo' || g || '_${mb}m.log'') SIZE ${mb}M REUSE';
+  END LOOP;
+END;
+/
+SQL
+  fi
+  [ -z "$old" ] && { echo "redo sudah $groups x $mb MB"; return; }
+  local files
+  files=$(echo "SELECT LISTAGG(member, ' ') FROM v\$logfile WHERE group# IN (SELECT group# FROM v\$log WHERE bytes <> $bytes);" | sql root | tr -d '\n' | xargs)
+  for _ in $(seq 1 12); do
+    left=$(echo "SELECT COUNT(*) FROM v\$log WHERE bytes <> $bytes;" | sql root | tr -d '[:space:]')
+    [ "$left" = 0 ] && break
+    sql root <<SQL >/dev/null || true
+ALTER SYSTEM SWITCH LOGFILE;
+ALTER SYSTEM ARCHIVE LOG CURRENT;
+ALTER SYSTEM CHECKPOINT GLOBAL;
+BEGIN
+  FOR g IN (SELECT group# FROM v\$log WHERE bytes <> $bytes AND status IN ('INACTIVE', 'UNUSED')) LOOP
+    EXECUTE IMMEDIATE 'ALTER DATABASE DROP LOGFILE GROUP ' || g.group#;
+  END LOOP;
+END;
+/
+SQL
+    sleep 2
+  done
+  left=$(echo "SELECT COUNT(*) FROM v\$log WHERE bytes <> $bytes;" | sql root | tr -d '[:space:]')
+  [ "$left" = 0 ] || die "grup redo lama belum bisa dihapus (masih $left); ulangi perintah"
+  for f in $files; do
+    case "$f" in "$DATA"/redo*.log) podman exec "$NAME" rm -f "$f" ;; esac
+  done
+  echo "redo sekarang:"
+  echo "SELECT group#, bytes/1024/1024 AS mb, status FROM v\$log ORDER BY group#;" | sql root
+}
+
 cmd_url() {
   need_env
   local user="${1:-C##RM_CDC}" var pw envf="$HERE/../.env"
@@ -350,6 +399,7 @@ case "${1:-}" in
   status) systemctl --user is-active "$NAME.service" || true; podman ps --filter name="$NAME" --format '{{.Names}} {{.Status}}' ;;
   sql) shift; sql "${1:-root}" ;;
   bersihkan-arsip) shift; cmd_bersihkan_arsip "${1:-6}" ;;
+  redo) shift; cmd_redo "$@" ;;
   url) shift; cmd_url "${1:-C##RM_CDC}" ;;
   hapus) systemctl --user stop "$NAME.service" || true; rm -f "$UNIT_DIR/$NAME.container"; systemctl --user daemon-reload; podman volume rm -f "$VOL" ;;
   *) sed -n '2,12p' "$0"; exit 1 ;;

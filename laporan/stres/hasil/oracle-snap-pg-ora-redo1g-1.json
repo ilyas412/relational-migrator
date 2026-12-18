@@ -1,0 +1,135 @@
+{
+  "tahap": "snap",
+  "arah": "pg-ora",
+  "mulai": "2026-12-18T08:27:00.704Z",
+  "opsi": [
+    "--baris=1000000",
+    "--label=redo1g-1"
+  ],
+  "snapshot": {
+    "baris": 1000000,
+    "detik": 62,
+    "barisPerDetik": 16152,
+    "rowsWritten": 1000000,
+    "rowsError": 0
+  },
+  "pembanding": {
+    "aggSame": true,
+    "agg": {
+      "ora": [
+        "1000000",
+        "500000500000",
+        "499500000",
+        "4999995000",
+        "10888896",
+        "800000"
+      ],
+      "mitra": [
+        "1000000",
+        "500000500000",
+        "499500000",
+        "4999995000.00",
+        "10888896",
+        "800000"
+      ]
+    },
+    "sample": {
+      "rows": 4989,
+      "bad": 0
+    }
+  },
+  "lolos": true,
+  "selesai": "2026-12-18T08:28:14.690Z",
+  "guard": null,
+  "samples": [
+    {
+      "t": 10,
+      "rssMb": 273,
+      "cpuPct": null,
+      "lagMs": null,
+      "read": null,
+      "applied": null,
+      "status": "queued",
+      "diskFreeGb": 13.8,
+      "written": 0,
+      "archMb": 23
+    },
+    {
+      "t": 20,
+      "rssMb": 391,
+      "cpuPct": 43,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 13.8,
+      "written": 0
+    },
+    {
+      "t": 30,
+      "rssMb": 454,
+      "cpuPct": 39,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 13.8,
+      "written": 0
+    },
+    {
+      "t": 40,
+      "rssMb": 457,
+      "cpuPct": 48,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 13.8,
+      "written": 0
+    },
+    {
+      "t": 50,
+      "rssMb": 459,
+      "cpuPct": 48,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 13.8,
+      "written": 0
+    },
+    {
+      "t": 60,
+      "rssMb": 459,
+      "cpuPct": 43,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 13.8,
+      "written": 0
+    },
+    {
+      "t": 70,
+      "rssMb": 468,
+      "cpuPct": 21,
+      "lagMs": 0,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 13.8,
+      "written": 0,
+      "archMb": 23
+    }
+  ],
+  "rssMb": {
+    "awal": 273,
+    "maks": 468,
+    "akhir": 468
+  },
+  "arsipRedoMb": {
+    "awal": 23,
+    "maks": 23,
+    "akhir": 23
+  }
+}

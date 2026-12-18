@@ -731,7 +731,7 @@ try {
   if (stage !== "bersih") {
     const active = ((await api("GET", "/api/jobs?status=running,queued,paused")).jobs as Row[]).filter((j) => ["running", "queued", "paused"].includes(j.status))
     if (active.length) throw new Error(`ada job lain aktif: ${active.map((j) => j.name).join(", ")}`)
-    if (diskFreeGb() < 15) throw new Error(`disk kosong ${diskFreeGb()} GB; butuh ≥ 15 GB`)
+    if (diskFreeGb() < 12) throw new Error(`disk kosong ${diskFreeGb()} GB; butuh ≥ 12 GB (penjaga berhenti di < 10 GB)`)
   }
   if (stage === "snap") await stageSnap()
   if (stage === "tangga") await stageTangga()

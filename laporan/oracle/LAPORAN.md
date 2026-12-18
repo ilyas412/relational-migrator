@@ -1,6 +1,6 @@
 # Konektor Oracle: snapshot + CDC LogMiner, dua arah dengan PostgreSQL, MySQL, MongoDB
 
-Tanggal: 2026-12-14 (uji beban besar 2026-12-17) · cabang `fase2/oracle` (**dalam review, belum di-merge ke `main`**) · VM uji RHEL 9 (2 CPU, 7,8 GB RAM, disk dengan fsync lambat)
+Tanggal: 2026-12-14 (uji beban besar 2026-12-17, uji redo 2026-12-18) · cabang `fase2/oracle` (**dalam review, belum di-merge ke `main`**) · VM uji RHEL 9 (2 CPU, 7,8 GB RAM, disk dengan fsync lambat)
 
 ## Ringkasan
 
@@ -23,7 +23,7 @@ Tanggal: 2026-12-14 (uji beban besar 2026-12-17) · cabang `fase2/oracle` (**dal
 - Password dibuat acak, disimpan di `~/oracle-rm.env` (chmod 600), tidak dicetak dan tidak di-commit.
 - Driver `oracledb` 6.10 mode *thin* (tanpa Oracle Instant Client).
 - Volume data ±4,1 GB, image ±5,1 GB.
-- Semua langkah dapat diulang dengan `server/scripts/oracle-uji.sh` (`pasang`, `konfigurasi`, `mulai`, `henti`, `status`, `sql root|pdb`, `bersihkan-arsip`, `url`, `hapus`).
+- Semua langkah dapat diulang dengan `server/scripts/oracle-uji.sh` (`pasang`, `konfigurasi`, `mulai`, `henti`, `status`, `sql root|pdb`, `bersihkan-arsip`, `redo`, `url`, `hapus`).
 - Aplikasi yang diuji: build cabang `fase2/oracle` dipasang di `rm-api` (migrasi `007_oracle.sql`: tipe koneksi `oracle`).
 
 ## Cara kerja singkat
@@ -284,6 +284,52 @@ Semua uji lolos: 0 error records, 0 baris hilang, lebih, atau beda.
 - Penulis uji di sisi Oracle (ora-my) juga hanya mencapai ±460 op/dtk, sedangkan di ora-pg pagi harinya 1.130 op/dtk. Penyebabnya sama: commit Oracle menunggu `log file sync` dan pergantian log.
 - **Saran untuk target/sumber Oracle produksi**: redo log yang lebih besar (instance uji: 3 × 200 MB) atau lebih banyak grup, serta disk redo yang cepat. Di instance uji ini redo tidak diubah, karena batas memori dan disk tugas.
 
+### Redo log lebih besar untuk snapshot ke Oracle (18 Desember 2026)
+
+Pertanyaannya: apakah snapshot ke target Oracle lebih cepat bila redo log diperbesar, dan apakah sumber MySQL memang lebih lambat daripada sumber PostgreSQL. Ukuran redo diubah dengan perintah baru `oracle-uji.sh redo <MB> [grup]`: grup baru ditambahkan, log diganti sampai grup lama INACTIVE lalu dihapus, kemudian berkasnya dihapus. Perintah ini diuji dua arah, 200 MB → 1 GB → 200 MB.
+
+Urutan uji yang sama dijalankan di instance yang baru dinyalakan: 1 jt baris pg-ora, my-ora, pg-ora, my-ora, lalu 5 jt baris pg-ora. Perubahan waktu tunggu instance dicatat per run.
+
+| Run | 3 × 200 MB | 3 × 1 GB |
+|---|---|---|
+| pg-ora 1 jt (1) | 4.276 baris/dtk · tunggu checkpoint 806 dtk | **16.152** · 0 dtk |
+| my-ora 1 jt (1) | 2.567 · 406 dtk | 2.140 · 0 dtk (`log file sync` 284 dtk) |
+| pg-ora 1 jt (2) | 3.295 · 824 dtk | 4.813 · 0 dtk (`free buffer waits` 468 dtk) |
+| my-ora 1 jt (2) | 3.105 · 560 dtk | 4.938 · 0 dtk |
+| pg-ora 5 jt | 3.524 · 3.909 dtk (+ `free buffer waits` 1.132 dtk) | **2.069** · 0 dtk, tetapi `free buffer waits` **7.854 dtk** |
+
+("tunggu checkpoint" = `log file switch (checkpoint incomplete)`.)
+
+Kesimpulan:
+- **Redo 1 GB menghapus tunggu checkpoint sama sekali**, dan lonjakan pendek di instance yang segar jauh lebih cepat (1 jt: 16 rb baris/dtk, sebelumnya 4,3 rb).
+- **Untuk tulis besar yang berkelanjutan, redo 1 GB tidak membantu.** Hambatan pindah ke DBWR: blok data kotor tidak bisa ditulis ke disk ber-fsync lambat secepat datangnya (`free buffer waits`). Pada 5 jt baris laju malah lebih rendah daripada dengan 200 MB (2.069 dan 3.524 baris/dtk), karena checkpoint yang jarang menumpuk lebih banyak blok kotor sekaligus.
+- Batas sebenarnya di VM ini adalah bandwidth tulis disk, bukan ukuran redo.
+- **Data tetap benar**: semua run identik menurut sidik jari agregat dan 5.000 baris acak.
+  - Run 5 jt dengan 1 GB tercatat "TIDAK LOLOS" hanya karena penjaga disk terpicu (9,9 GB kosong; arsip redo 3,7 GB) di akhir run, saat sidik jari diambil.
+  - Agregat dan sampelnya identik.
+  - Batas mulai skrip diturunkan dari 15 ke 12 GB; penjaga berhenti tetap di < 10 GB.
+
+**Sumber MySQL vs PostgreSQL (diukur per run, redo 1 GB).** Empat run 1 jt baris bergantian (pg → my → my → pg) dengan statistik instance:
+
+| Run | Laju | Commit | Redo | Eksekusi MERGE | Waktu MERGE total / waktu dinding |
+|---|---|---|---|---|---|
+| pg-ora | 8.195 | 1.015 | 618 MB | 1.004 (996 baris/eksekusi) | 223 / 122 dtk (±1,8 penulis paralel) |
+| my-ora | 3.389 | 1.011 | 617 MB | 1.004 | 266 / 295 dtk (±0,9) |
+| my-ora | 2.702 | 1.068 | 629 MB | 1.004 | 758 / 370 dtk (±2,0; `free buffer waits` 724 dtk) |
+| pg-ora | 6.564 | 1.012 | 617 MB | 1.004 | 313 / 152 dtk (±2,1) |
+
+- Pekerjaan di sisi Oracle sama persis untuk kedua sumber: jumlah commit, ukuran redo, dan ukuran batch MERGE.
+- Pada satu run my-ora, penulis hanya ±0,9 paralel. Untuk memastikan, satu run my-ora lagi disampel tiap detik: rata-rata 2,76 dari 4 sesi penulis Oracle aktif, dan kueri baca MySQL hampir tidak pernah tertangkap aktif. Run itu mencapai 5.142 baris/dtk.
+- Sesi penulis aktif menunggu `log file sync` (commit, 324 detik-sesi) dan `free buffer waits` (185), sedangkan CPU hanya 58.
+- Rentang laju my-ora (2.140–5.142) dan pg-ora (3.295–16.152) bertumpang-tindih, dan bergeser mengikuti keadaan I/O instance. **Tidak ada masalah khusus sumber MySQL di aplikasi**; kedua arah dibatasi I/O tulis Oracle.
+
+**Saran untuk target Oracle produksi**:
+- redo yang cukup besar supaya tidak ada `checkpoint incomplete` (cek `v$system_event`);
+- disk data dan redo yang cepat, karena `free buffer waits` dan `log file sync` menandakan disk yang lambat;
+- untuk muatan awal besar, batas laju tulis (kuota koneksi) atau jendela waktu sepi.
+
+Instance uji dikembalikan ke 3 × 200 MB (pengaturan terdokumentasi, menghemat 2,4 GB disk). Hasil mentah: `laporan/stres/hasil/oracle-snap-*-redo200-*.json` dan `*-redo1g-*.json`.
+
 ## Temuan
 
 Bug yang ditemukan saat uji dan **sudah diperbaiki** di cabang ini:
@@ -349,6 +395,6 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 - Kegagalan `throughput_cdc` yang terjadi sekali dan tidak terulang (lihat *Temuan*): tidak muncul dalam ±5,5 juta operasi CDC di uji beban besar, penyebabnya tetap tidak diketahui.
 - Oracle 19c dan RAC belum diuji: image resmi butuh akun Oracle, dan RAC juga melebihi sumber daya VM (lihat *Versi Oracle dan TLS*). Perbaikan RAC (temuan 19, 20) hanya teruji di instance tunggal dan lewat test unit.
 - TLS dua arah (sertifikat klien, `SSL_CLIENT_AUTHENTICATION=TRUE`) tidak didukung konektor dan tidak diuji.
-- Uji beban besar mencakup ora-pg, pg-ora, ora-my, my-ora; arah MongoDB tidak (batas 20 rb dokumen di cluster bersama). Batas laju CDC dengan sumber Oracle belum tercapai karena penulis uji yang lebih dulu jenuh; snapshot ke Oracle belum diuji dengan redo log yang lebih besar.
+- Uji beban besar mencakup ora-pg, pg-ora, ora-my, my-ora; arah MongoDB tidak (batas 20 rb dokumen di cluster bersama). Batas laju CDC dengan sumber Oracle belum tercapai karena penulis uji yang lebih dulu jenuh; redo log 1 GB sudah diuji (menghapus tunggu checkpoint, tidak menaikkan laju tulis besar berkelanjutan di disk VM ini).
 - `recovery.test.ts` (jeda saat snapshot MySQL) sesekali timeout saat seluruh suite berjalan di VM 2 CPU; perlu diperiksa terpisah.
 - Review kode dan merge ke `main` (cabang ini sengaja tidak di-merge).
