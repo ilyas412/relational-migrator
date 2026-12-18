@@ -5,6 +5,7 @@
  *   npx tsx scripts/beban-oracle.ts tangga <ora-pg|pg-ora|ora-my|my-ora> [--laju=250,500,1000,2000] [--menit=3] [--awal=200000]
  *   npx tsx scripts/beban-oracle.ts soak   <ora-pg|pg-ora|ora-my|my-ora> [--laju=300] [--menit=120] [--jeda-pada=60] [--jeda-menit=10]
  *   npx tsx scripts/beban-oracle.ts bersih <ora-pg|pg-ora|ora-my|my-ora>
+ *   opsi tangga/soak: --sesi=2 (sesi penulis) --tx=20 (operasi per transaksi)
  *   opsi umum: --keep (database uji tidak dihapus), --label=x
  *
  * - snap: tabel N baris dibuat di sumber (di server: CONNECT BY / generate_series), job snapshot_cdc sampai fase CDC,
@@ -436,7 +437,8 @@ class Writer {
               `INSERT INTO BB_ITEMS VALUES (:1, :2, :3, :4, :5, SYSTIMESTAMP)`,
               ins.map((id) => [id, `baru-${id}`, id % 1000, (id % 100000) / 100, `beban ${tag}`])
             )
-          for (const id of upd) await c.execute(`UPDATE BB_ITEMS SET QTY = QTY + 1, NOTE = :n, UPDATED_AT = SYSTIMESTAMP WHERE ID = :id`, { n: `ubah ${tag}`, id })
+          // satu round trip untuk semua update transaksi (dulu satu per baris: penulis jenuh di ±1.100 op/dtk)
+          if (upd.length) await c.executeMany(`UPDATE BB_ITEMS SET QTY = QTY + 1, NOTE = :1, UPDATED_AT = SYSTIMESTAMP WHERE ID = :2`, upd.map((id) => [`ubah ${tag}`, id]))
           if (del.length) await c.executeMany(`DELETE FROM BB_ITEMS WHERE ID = :1`, del.map((id) => [id]))
           await c.commit()
         } else if (isMy) {
@@ -631,7 +633,7 @@ async function stageTangga() {
   const id = await startJob()
   await waitCdc(id, 30 * 60_000)
   startSampler(id)
-  const w = new Writer(base)
+  const w = new Writer(base, Number(opt("sesi", "2")), Number(opt("tx", "20")))
   const running = w.run()
   result.tangga = []
   for (const rate of rates) {
@@ -682,7 +684,7 @@ async function stageSoak() {
   const id = await startJob()
   await waitCdc(id, 30 * 60_000)
   startSampler(id)
-  const w = new Writer(base)
+  const w = new Writer(base, Number(opt("sesi", "2")), Number(opt("tx", "20")))
   w.rate = rate
   const running = w.run()
   const s0 = Date.now()

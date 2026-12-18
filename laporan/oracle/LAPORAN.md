@@ -1,6 +1,6 @@
 # Konektor Oracle: snapshot + CDC LogMiner, dua arah dengan PostgreSQL, MySQL, MongoDB
 
-Tanggal: 2026-12-14 (uji beban besar 2026-12-17, uji redo 2026-12-18) · cabang `fase2/oracle` (**dalam review, belum di-merge ke `main`**) · VM uji RHEL 9 (2 CPU, 7,8 GB RAM, disk dengan fsync lambat)
+Tanggal: 2026-12-14 (uji beban besar 2026-12-17, uji redo dan CDC penulis cepat 2026-12-18) · cabang `fase2/oracle` (**dalam review, belum di-merge ke `main`**) · VM uji RHEL 9 (2 CPU, 7,8 GB RAM, disk dengan fsync lambat)
 
 ## Ringkasan
 
@@ -330,6 +330,42 @@ Kesimpulan:
 
 Instance uji dikembalikan ke 3 × 200 MB (pengaturan terdokumentasi, menghemat 2,4 GB disk). Hasil mentah: `laporan/stres/hasil/oracle-snap-*-redo200-*.json` dan `*-redo1g-*.json`.
 
+### CDC Oracle dengan penulis lebih cepat (18 Desember 2026)
+
+Di uji sebelumnya batas CDC dengan sumber Oracle belum tercapai, karena penulis uji jenuh di ±1.100 op/dtk (ora-pg) dan ±460 op/dtk (ora-my): update dikirim satu per satu, 2 sesi, dan 20 operasi per transaksi. Penulis sekarang:
+- mengirim semua update satu transaksi dalam satu `executeMany`;
+- memakai 4 sesi dan 200 operasi per transaksi (opsi baru `--sesi`, `--tx`).
+
+Dengan itu sisi Oracle mencapai ±6.100 op/dtk, yaitu batas commit instance uji di disk ini.
+
+Cara membaca angka di bawah:
+- "Op ditulis" menghitung setiap UPDATE/DELETE, termasuk yang mengenai kunci yang sudah terhapus (0 baris, tidak menghasilkan redo).
+- Ukuran beban yang sebenarnya adalah **peristiwa redo yang dibaca job**. Angka ini sama dengan peristiwa yang diterapkan di setiap anak tangga, jadi tidak ada antrean di dalam job.
+- Laju dihitung dari penghitung job pada jendela tulis 180 dtk tiap anak tangga.
+
+| Anak tangga | ora-pg: op ditulis → peristiwa diterapkan | lag maks · menyusul | ora-my: op ditulis → peristiwa diterapkan | lag maks · menyusul |
+|---|---|---|---|---|
+| 1.000 | 1.564 → **1.506**/dtk | 3,3 dtk · 4 dtk | 1.572 → **1.511**/dtk | 4,7 dtk · 2 dtk |
+| 2.000 | 2.351 → **2.148** | 1,5 · 4 | 2.331 → **2.118** | 9,2 · 4 |
+| 4.000 | 3.900 → **3.215** | 3,6 · 4 | 3.798 → **2.762** | **29,5 · 23** |
+| 6.000 | 6.125 → **4.627** | 3,9 · 5 | 5.109 → 3.340 | 49,6 · 26 |
+| 8.000 (penulis jenuh) | 6.093 → 4.220 | 25,6 (sesaat; akhir 3,0) · 2 | 6.014 → 3.999 | 23,8 · 13 |
+| Perbandingan penuh | identik (2.215.432 baris) | | identik (2.090.128 baris) | |
+
+CPU `rm-api` 9–22 % (1 inti = 100 %). RSS puncak 590 MB (ora-pg) dan 852 MB (ora-my), lalu turun ke ±260 MB.
+
+Kesimpulan:
+- **Oracle → PostgreSQL** mengikuti semua yang bisa dihasilkan sumber: ±4.600 perubahan/dtk dengan lag < 4 dtk dan menyusul ≤ 5 dtk. Batas CDC aplikasi untuk arah ini **belum tercapai**; yang membatasi adalah kapasitas commit Oracle di VM ini. Lag sesaat 25,6 dtk di anak tangga terakhir turun sendiri ke 3 dtk.
+- **Oracle → MySQL** mulai tertinggal di ±2.800 perubahan/dtk (lag naik ke 30–50 dtk, menyusul 23–26 dtk), tetapi tetap pulih dan identik. Ini setara batas PG → MySQL di uji stres lama (±2.000/dtk); hambatannya penerapan ke MySQL, bukan pembacaan LogMiner.
+- Sebagai pembanding: PG → PG ±2.000/dtk dan MySQL → PG ≥ 5.000/dtk di uji stres lama (mesin yang sama). Pembaca LogMiner tidak menjadi titik lemah.
+
+**Soak 30 mnt ora-pg pada 4.000 op/dtk** (4 sesi, 200 op/transaksi):
+- **Beban**: 7.067.000 operasi; job menerapkan **2.772 perubahan/dtk** secara berkelanjutan (sama dengan yang dibaca).
+- **Lag**: median 1,6 dtk, p99 dan maks 3,6 dtk; menyusul akhir 2 dtk.
+- **Data**: perbandingan penuh identik (4.244.346 baris).
+- **Sumber daya**: CPU `rm-api` rata-rata 15 %; arsip redo bertambah ±1 GB.
+- **RSS**: naik dari 303 ke 486 MB di 5 menit pertama (bufer saat laju tinggi), lalu merambat pelan ke 502 MB di menit ke-30, yaitu +16 MB dalam 25 menit. Terlalu pendek untuk menyebutnya kebocoran. Soak 2 jam pada 500 op/dtk datar di ±300 MB. Soak lebih lama pada laju tinggi diperlukan untuk memastikan.
+
 ## Temuan
 
 Bug yang ditemukan saat uji dan **sudah diperbaiki** di cabang ini:
@@ -395,6 +431,6 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 - Kegagalan `throughput_cdc` yang terjadi sekali dan tidak terulang (lihat *Temuan*): tidak muncul dalam ±5,5 juta operasi CDC di uji beban besar, penyebabnya tetap tidak diketahui.
 - Oracle 19c dan RAC belum diuji: image resmi butuh akun Oracle, dan RAC juga melebihi sumber daya VM (lihat *Versi Oracle dan TLS*). Perbaikan RAC (temuan 19, 20) hanya teruji di instance tunggal dan lewat test unit.
 - TLS dua arah (sertifikat klien, `SSL_CLIENT_AUTHENTICATION=TRUE`) tidak didukung konektor dan tidak diuji.
-- Uji beban besar mencakup ora-pg, pg-ora, ora-my, my-ora; arah MongoDB tidak (batas 20 rb dokumen di cluster bersama). Batas laju CDC dengan sumber Oracle belum tercapai karena penulis uji yang lebih dulu jenuh; redo log 1 GB sudah diuji (menghapus tunggu checkpoint, tidak menaikkan laju tulis besar berkelanjutan di disk VM ini).
+- Uji beban besar mencakup ora-pg, pg-ora, ora-my, my-ora; arah MongoDB tidak (batas 20 rb dokumen di cluster bersama). Batas CDC Oracle → PG belum tercapai bahkan dengan penulis cepat (sumber Oracle jenuh di ±6.100 op/dtk; job menerapkan ±4.600 perubahan/dtk dengan lag < 4 dtk); Oracle → MySQL mulai tertinggal di ±2.800/dtk. RSS pada laju tinggi perlu soak lebih lama untuk memastikan tidak ada kenaikan pelan; redo log 1 GB sudah diuji (menghapus tunggu checkpoint, tidak menaikkan laju tulis besar berkelanjutan di disk VM ini).
 - `recovery.test.ts` (jeda saat snapshot MySQL) sesekali timeout saat seluruh suite berjalan di VM 2 CPU; perlu diperiksa terpisah.
 - Review kode dan merge ke `main` (cabang ini sengaja tidak di-merge).
