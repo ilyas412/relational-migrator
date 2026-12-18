@@ -364,7 +364,39 @@ Kesimpulan:
 - **Lag**: median 1,6 dtk, p99 dan maks 3,6 dtk; menyusul akhir 2 dtk.
 - **Data**: perbandingan penuh identik (4.244.346 baris).
 - **Sumber daya**: CPU `rm-api` rata-rata 15 %; arsip redo bertambah ±1 GB.
-- **RSS**: naik dari 303 ke 486 MB di 5 menit pertama (bufer saat laju tinggi), lalu merambat pelan ke 502 MB di menit ke-30, yaitu +16 MB dalam 25 menit. Terlalu pendek untuk menyebutnya kebocoran. Soak 2 jam pada 500 op/dtk datar di ±300 MB. Soak lebih lama pada laju tinggi diperlukan untuk memastikan.
+- **RSS**: naik dari 303 ke 486 MB di 5 menit pertama (bufer saat laju tinggi), lalu merambat pelan ke 502 MB di menit ke-30, yaitu +16 MB dalam 25 menit. Terlalu pendek untuk menyebutnya kebocoran; soak 2 jam pada laju tinggi di bawah memastikan tidak ada kebocoran.
+
+**Soak 2 jam ora-pg pada laju tinggi untuk memeriksa RSS (18 Desember 2026).**
+
+Persiapan:
+- `rm-api` di-restart dulu supaya garis dasarnya bersih.
+- Beban: 4.000 op/dtk, 4 sesi × 200 op/transaksi, tabel awal 1 jt baris.
+- Campuran 10 % insert / 80 % update / 10 % delete (opsi baru `--campuran`). Delete menghapus baris yang disisipkan sesi itu sendiri, jadi ukuran tabel tetap dan setiap operasi adalah perubahan nyata.
+- Arsip redo yang lebih tua dari 1 jam dibersihkan tiap 30 menit selama soak (`--arsip-tiap`; 6 berkas).
+- Selain RSS, `RssAnon` (heap + malloc, tanpa berkas yang dipetakan) juga disampel.
+
+Dua perbaikan di penulis uji (bukan aplikasi):
+- Tiap sesi hanya menyentuh kunci miliknya (`id % sesi`), terurut. Sebelumnya 4 sesi saling deadlock (ORA-00060).
+- Delete mengambil baris sisipan sendiri. Sebelumnya kunci awal habis terhapus dalam soak panjang.
+
+| Jendela | RSS min / median / maks | RssAnon min / maks |
+|---|---|---|
+| menit 0–30 | 157 / 351 / 441 MB | 99 / 383 MB |
+| menit 30–60 | 192 / 319 / 477 MB | 134 / 419 MB |
+| menit 60–90 | 194 / 407 / 427 MB | 136 / 369 MB |
+| menit 90–120 | 198 / 338 / 437 MB | 140 / 380 MB |
+
+- **Tidak ada kebocoran.** Puncak per 30 menit datar (427–477 MB). Setiap kali beban berhenti, memori kembali ke ±200 MB; ini terjadi ±20 kali dan titik terendahnya mendatar di 192–198 MB sejak menit ke-30. Di akhir 260 MB. Kenaikan +16 MB pada soak 30 menit sebelumnya adalah bagian dari fase pemanasan ini, bukan pertumbuhan terus-menerus.
+- **Data**: 7.652.400 operasi, perbandingan penuh identik (1.001.565 baris).
+- **Instance Oracle uji membeku berulang kali.** Ada ±20 jeda 2–4 menit; total sumber aktif hanya 78 dari 121 menit. Di `v$active_session_history`, semua sesi (penulis uji, sesi CDC, proses latar Oracle) menunggu `log file switch (checkpoint incomplete)`. DBWR (`db file async I/O submit`) tidak bisa menyelesaikan checkpoint di disk ber-fsync lambat, sehingga Oracle menahan semua tulis sampai grup redo bisa dipakai ulang.
+  - Muatan update-acak membuat jauh lebih banyak blok kotor daripada muatan insert. Pada soak 30 menit dengan campuran 60/30/10 hal ini tidak terjadi.
+  - Laju efektif saat sumber aktif 1.638 op/dtk, diterapkan 1.660 perubahan/dtk; lag saat aktif median 2,7 dtk, p95 14,8 dtk.
+- **Perilaku aplikasi saat sumber membeku sudah benar**:
+  - job mencatat peringatan "CDC macet: sumber punya perubahan baru tetapi tidak ada yang terbaca";
+  - checkpoint SCN tidak maju sampai jendela selesai diterapkan, jadi tidak ada perubahan yang hilang;
+  - dalam beberapa detik setelah Oracle berjalan lagi lag kembali ke 1–3 dtk;
+  - memori dilepas selama jeda.
+- Saran yang sama berlaku untuk sumber Oracle produksi dengan beban update tinggi: redo cukup besar dan disk data cepat, supaya tidak ada `checkpoint incomplete`. Ini masalah instance sumber, tetapi CDC akan terlihat "macet" selama itu.
 
 ## Temuan
 
@@ -431,6 +463,6 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 - Kegagalan `throughput_cdc` yang terjadi sekali dan tidak terulang (lihat *Temuan*): tidak muncul dalam ±5,5 juta operasi CDC di uji beban besar, penyebabnya tetap tidak diketahui.
 - Oracle 19c dan RAC belum diuji: image resmi butuh akun Oracle, dan RAC juga melebihi sumber daya VM (lihat *Versi Oracle dan TLS*). Perbaikan RAC (temuan 19, 20) hanya teruji di instance tunggal dan lewat test unit.
 - TLS dua arah (sertifikat klien, `SSL_CLIENT_AUTHENTICATION=TRUE`) tidak didukung konektor dan tidak diuji.
-- Uji beban besar mencakup ora-pg, pg-ora, ora-my, my-ora; arah MongoDB tidak (batas 20 rb dokumen di cluster bersama). Batas CDC Oracle → PG belum tercapai bahkan dengan penulis cepat (sumber Oracle jenuh di ±6.100 op/dtk; job menerapkan ±4.600 perubahan/dtk dengan lag < 4 dtk); Oracle → MySQL mulai tertinggal di ±2.800/dtk. RSS pada laju tinggi perlu soak lebih lama untuk memastikan tidak ada kenaikan pelan; redo log 1 GB sudah diuji (menghapus tunggu checkpoint, tidak menaikkan laju tulis besar berkelanjutan di disk VM ini).
+- Uji beban besar mencakup ora-pg, pg-ora, ora-my, my-ora; arah MongoDB tidak (batas 20 rb dokumen di cluster bersama). Batas CDC Oracle → PG belum tercapai bahkan dengan penulis cepat (sumber Oracle jenuh di ±6.100 op/dtk; job menerapkan ±4.600 perubahan/dtk dengan lag < 4 dtk); Oracle → MySQL mulai tertinggal di ±2.800/dtk. RSS pada laju tinggi sudah dicek dengan soak 2 jam: tidak ada kebocoran; redo log 1 GB sudah diuji (menghapus tunggu checkpoint, tidak menaikkan laju tulis besar berkelanjutan di disk VM ini).
 - `recovery.test.ts` (jeda saat snapshot MySQL) sesekali timeout saat seluruh suite berjalan di VM 2 CPU; perlu diperiksa terpisah.
 - Review kode dan merge ke `main` (cabang ini sengaja tidak di-merge).

@@ -5,7 +5,8 @@
  *   npx tsx scripts/beban-oracle.ts tangga <ora-pg|pg-ora|ora-my|my-ora> [--laju=250,500,1000,2000] [--menit=3] [--awal=200000]
  *   npx tsx scripts/beban-oracle.ts soak   <ora-pg|pg-ora|ora-my|my-ora> [--laju=300] [--menit=120] [--jeda-pada=60] [--jeda-menit=10]
  *   npx tsx scripts/beban-oracle.ts bersih <ora-pg|pg-ora|ora-my|my-ora>
- *   opsi tangga/soak: --sesi=2 (sesi penulis) --tx=20 (operasi per transaksi)
+ *   opsi tangga/soak: --sesi=2 (sesi penulis) --tx=20 (operasi per transaksi) --campuran=60,30,10 (insert,update,delete %)
+ *   opsi soak: --arsip-tiap=N (tiap N menit hapus arsip redo > 1 jam)
  *   opsi umum: --keep (database uji tidak dihapus), --label=x
  *
  * - snap: tabel N baris dibuat di sumber (di server: CONNECT BY / generate_series), job snapshot_cdc sampai fase CDC,
@@ -307,6 +308,7 @@ async function teardown() {
 interface Sample {
   t: number
   rssMb: number | null
+  rssAnonMb?: number | null
   cpuPct: number | null
   lagMs: number | null
   read: number | null
@@ -318,19 +320,22 @@ interface Sample {
 }
 const samples: Sample[] = []
 let lastCpu: { t: number; ticks: number } | null = null
-function apiProc(): { rssMb: number | null; cpuPct: number | null } {
+function apiProc(): { rssMb: number | null; rssAnonMb: number | null; cpuPct: number | null } {
   try {
     const pid = Number(execFileSync("systemctl", ["show", "-p", "MainPID", "--value", "rm-api"], { encoding: "utf8" }).trim())
-    const rss = Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${pid}/status`, "utf8"))?.[1] ?? 0) / 1024
+    const status = readFileSync(`/proc/${pid}/status`, "utf8")
+    const rss = Number(/VmRSS:\s+(\d+)/.exec(status)?.[1] ?? 0) / 1024
+    // RssAnon: heap V8 + memori native (malloc); tanpa berkas yang dipetakan
+    const anon = Number(/RssAnon:\s+(\d+)/.exec(status)?.[1] ?? 0) / 1024
     const st = readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1].split(" ")
     const ticks = Number(st[11]) + Number(st[12])
     const now = Date.now()
     let cpu: number | null = null
     if (lastCpu) cpu = ((ticks - lastCpu.ticks) / 100 / ((now - lastCpu.t) / 1000)) * 100
     lastCpu = { t: now, ticks }
-    return { rssMb: Math.round(rss), cpuPct: cpu === null ? null : Math.round(cpu) }
+    return { rssMb: Math.round(rss), rssAnonMb: Math.round(anon), cpuPct: cpu === null ? null : Math.round(cpu) }
   } catch {
-    return { rssMb: null, cpuPct: null }
+    return { rssMb: null, rssAnonMb: null, cpuPct: null }
   }
 }
 const diskFreeGb = () => {
@@ -373,6 +378,12 @@ function startSampler(jobId: string) {
 
 // ───────────── penulis beban di sumber ─────────────
 /** campuran 60% insert / 30% update / 10% delete, transaksi `txSize` operasi; laju dalam operasi (baris) per detik */
+/** --campuran=insert,update,delete dalam persen (bawaan 60,30,10) */
+const MIX = (() => {
+  const [i, u, d] = (opt("campuran", "60,30,10") as string).split(",").map(Number)
+  if (![i, u, d].every((v) => v >= 0) || Math.abs(i + u + d - 100) > 0.001) throw new Error("--campuran harus tiga persen berjumlah 100, mis. 10,80,10")
+  return [i / 100, u / 100, d / 100]
+})()
 class Writer {
   private stopFlag = false
   private nextId: number
@@ -405,6 +416,9 @@ class Writer {
     return 1 + Math.floor(Math.random() * n)
   }
   private async loop(c: any, w: number) {
+    // delete mengambil baris yang disisipkan sesi ini sendiri (terlama dulu): tiap delete nyata, kunci awal tetap utuh,
+    // sehingga campuran insert = delete menjaga ukuran tabel selama soak panjang
+    const pool: number[] = []
     let budgetStart = Date.now()
     let doneInSecond = 0
     while (!this.stopFlag && !guard) {
@@ -424,11 +438,20 @@ class Writer {
       }
       const ops: ("i" | "u" | "d")[] = Array.from({ length: this.txSize }, () => {
         const x = Math.random()
-        return x < 0.6 ? "i" : x < 0.9 ? "u" : "d"
+        return x < MIX[0] ? "i" : x < MIX[0] + MIX[1] ? "u" : "d"
       })
       const ins = ops.filter((o) => o === "i").map(() => this.nextId++)
-      const upd = ops.filter((o) => o === "u").map(() => this.rnd(this.maxStart))
-      const del = ops.filter((o) => o === "d").map(() => this.rnd(this.maxStart))
+      // tiap sesi hanya menyentuh kunci awal miliknya (id % sesi = w), terurut: tanpa deadlock antarsesi (ORA-00060)
+      const mine = () => {
+        const k = this.rnd(this.maxStart)
+        const id = k - (k % this.sessions) + w
+        return id >= 1 && id <= this.maxStart ? id : w + this.sessions
+      }
+      const upd = ops.filter((o) => o === "u").map(mine).sort((a, b) => a - b)
+      const del = ops
+        .filter((o) => o === "d")
+        .map(() => pool.shift() ?? mine())
+        .sort((a, b) => a - b)
       const tag = `w${w}-${Date.now() % 100000}`
       try {
         if (oraSrc) {
@@ -459,6 +482,7 @@ class Writer {
           if (del.length) await c.query(`DELETE FROM bb_items WHERE id = ANY($1::bigint[])`, [del])
           await c.query("COMMIT")
         }
+        pool.push(...ins)
         written += this.txSize
         doneInSecond += this.txSize
       } catch (err) {
@@ -576,6 +600,8 @@ function save() {
   result.samples = samples
   const rss = samples.map((s) => s.rssMb).filter((x): x is number => typeof x === "number")
   result.rssMb = rss.length ? { awal: rss[0], maks: Math.max(...rss), akhir: rss.at(-1) } : null
+  const anon = samples.map((s) => s.rssAnonMb).filter((x): x is number => typeof x === "number")
+  result.rssAnonMb = anon.length ? { awal: anon[0], maks: Math.max(...anon), akhir: anon.at(-1) } : null
   const arch = samples.map((s) => s.archMb).filter((x): x is number => typeof x === "number")
   result.arsipRedoMb = arch.length ? { awal: arch[0], maks: Math.max(...arch), akhir: arch.at(-1) } : null
   const label = opt("label")
@@ -690,9 +716,22 @@ async function stageSoak() {
   const s0 = Date.now()
   result.jeda = null
   let paused = false
+  // --arsip-tiap=N: tiap N menit hapus arsip redo > 1 jam (sudah lama dibaca job; lag hanya detik) supaya soak panjang muat di disk
+  const archEvery = Number(opt("arsip-tiap", "0"))
+  let lastArch = Date.now()
+  result.arsipDibersihkan = 0
   while (Date.now() - s0 < minutes * 60_000 && !guard) {
     await sleep(10_000)
     const el = (Date.now() - s0) / 60_000
+    if (archEvery > 0 && Date.now() - lastArch >= archEvery * 60_000) {
+      lastArch = Date.now()
+      try {
+        const out = execFileSync("bash", [oraScript, "bersihkan-arsip", "1"], { encoding: "utf8" })
+        result.arsipDibersihkan += Number(/(\d+) berkas/.exec(out)?.[1] ?? 0)
+      } catch {
+        say("pembersihan arsip di tengah soak gagal (tidak fatal)")
+      }
+    }
     if (pauseAt > 0 && !paused && el >= pauseAt) {
       paused = true
       await api("POST", `/api/jobs/${id}/pause`)
