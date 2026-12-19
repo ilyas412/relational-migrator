@@ -148,7 +148,7 @@ describe.skipIf(!hasSqlServer)("SQL Server (CDC bawaan)", () => {
       pipelineId: pipeline.id,
       mode: "snapshot_cdc",
       start: true,
-      settings: { batchSize: 500, readersPerTable: 2, autoValidate: "none" },
+      settings: { batchSize: 500, readersPerTable: 4, tableParallelism: 2, autoValidate: "none" },
     })
     ids.jobMsPg = job.id
     await new Promise((r) => setTimeout(r, 2000))

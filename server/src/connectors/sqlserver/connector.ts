@@ -113,7 +113,8 @@ export function sqlErrorNumbers(err: unknown): number[] {
 export class SqlServerConnector implements SourceConnector, TargetConnector {
   readonly type = "sqlserver" as const
   private poolPromise: Promise<Pool> | null = null
-  private readerPoolPromise: Promise<Pool> | null = null
+  /** Pools of the open snapshot table readers (one each, see openTableReader). */
+  private readerPools = new Set<Pool>()
   private readonly targetPlans = new Map<string, TargetTablePlan>()
   private readonly targetMeta = new Map<string, Promise<{ identity: Set<string>; skip: Set<string> }>>()
   private offsetMinutes: number | null = null
@@ -145,17 +146,6 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     }
   }
 
-  /** Snapshot readers hold one transaction each for the whole read: their own pool (see the MySQL connector). */
-  async getReaderPool(): Promise<Pool> {
-    this.readerPoolPromise ??= this.connectPool(this.poolLimit + 1)
-    try {
-      return await this.readerPoolPromise
-    } catch (err) {
-      this.readerPoolPromise = null
-      throw err
-    }
-  }
-
   async query<T = Row>(text: string, params: { type: unknown; value: unknown }[] = []): Promise<T[]> {
     const req = (await this.getPool()).request()
     params.forEach((p, i) => req.input(`p${i}`, p.type as sql.ISqlType, p.value))
@@ -164,10 +154,11 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
   }
 
   async close(): Promise<void> {
-    const pools = [this.poolPromise, this.readerPoolPromise]
+    const main = this.poolPromise
     this.poolPromise = null
-    this.readerPoolPromise = null
-    await Promise.all(pools.map(async (p) => (await p?.catch(() => null))?.close().catch(() => {})))
+    const readers = [...this.readerPools]
+    this.readerPools.clear()
+    await Promise.all([(async () => (await main?.catch(() => null))?.close().catch(() => {}))(), ...readers.map((p) => p.close().catch(() => {}))])
   }
 
   async cancelRunning(): Promise<void> {
@@ -622,13 +613,19 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
    * upserts by key. A table without a key cannot repeat changes (rows would be duplicated): the snapshot fails.
    */
   async openTableReader(table: TableSchema, keyColumns: string[], opts: { consistent: boolean; readers: number }): Promise<TableReader> {
-    const pool = await this.getReaderPool()
     const ref = qualifiedMs(table.namespace, table.name)
     const count = Math.max(1, Math.min(opts.readers, this.poolLimit))
+    // every table reader has its own pool: its readers hold a transaction each for the whole read, plus the control
+    // transaction of the snapshot point. A pool shared by the tables read in parallel deadlocks (each table holds
+    // some connections and waits for more; seen in the sql-pg matrix). maxParallelReaders stays a per-table limit.
+    const pool = await this.connectPool(count + 1)
+    this.readerPools.add(pool)
     const txs: sql.Transaction[] = []
     let point: SnapshotPoint | null = null
     const closeAll = async () => {
       for (const tx of txs.splice(0)) await tx.rollback().catch(() => {})
+      this.readerPools.delete(pool)
+      await pool.close().catch(() => {})
     }
     if (opts.consistent) {
       try {
