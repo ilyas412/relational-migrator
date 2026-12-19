@@ -6,7 +6,7 @@
  *   npx tsx scripts/beban-oracle.ts soak   <ora-pg|pg-ora|ora-my|my-ora> [--laju=300] [--menit=120] [--jeda-pada=60] [--jeda-menit=10]
  *   npx tsx scripts/beban-oracle.ts bersih <ora-pg|pg-ora|ora-my|my-ora>
  *   opsi tangga/soak: --sesi=2 (sesi penulis) --tx=20 (operasi per transaksi) --campuran=60,30,10 (insert,update,delete %)
- *   opsi soak: --arsip-tiap=N (tiap N menit hapus arsip redo > 1 jam)
+ *   opsi soak: --arsip-tiap=N --arsip-umur=M (tiap N menit hapus arsip redo lebih tua dari M menit, bawaan 60)
  *   opsi umum: --keep (database uji tidak dihapus), --label=x
  *
  * - snap: tabel N baris dibuat di sumber (di server: CONNECT BY / generate_series), job snapshot_cdc sampai fase CDC,
@@ -726,7 +726,7 @@ async function stageSoak() {
     if (archEvery > 0 && Date.now() - lastArch >= archEvery * 60_000) {
       lastArch = Date.now()
       try {
-        const out = execFileSync("bash", [oraScript, "bersihkan-arsip", "1"], { encoding: "utf8" })
+        const out = execFileSync("bash", [oraScript, "bersihkan-arsip", `${opt("arsip-umur", "60")}m`], { encoding: "utf8" })
         result.arsipDibersihkan += Number(/(\d+) berkas/.exec(out)?.[1] ?? 0)
       } catch {
         say("pembersihan arsip di tengah soak gagal (tidak fatal)")

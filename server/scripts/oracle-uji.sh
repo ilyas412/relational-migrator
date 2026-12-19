@@ -4,7 +4,7 @@
 #   server/scripts/oracle-uji.sh pasang      # sekali: password acak, container, ARCHIVELOG, supplemental log, user
 #   server/scripts/oracle-uji.sh mulai|henti|status
 #   server/scripts/oracle-uji.sh sql [root|pdb] < perintah.sql   # SQL*Plus sebagai SYSDBA (root = CDB$ROOT)
-#   server/scripts/oracle-uji.sh bersihkan-arsip [jam]           # hapus archived log lebih tua dari N jam (bawaan 6)
+#   server/scripts/oracle-uji.sh bersihkan-arsip [jam|Nm]        # hapus archived log lebih tua dari N jam (bawaan 6) atau N menit ("20m")
 #   server/scripts/oracle-uji.sh redo <MB> [grup]                # ganti grup redo menjadi <grup> x <MB> (bawaan 3); uji ukuran redo
 #   server/scripts/oracle-uji.sh url [user]                      # tulis ORACLE_TEST_URL/ORACLE_ADMIN_URL ke server/.env (tidak dicetak)
 #   server/scripts/oracle-uji.sh hapus                           # hentikan dan hapus container + volume data
@@ -239,20 +239,26 @@ SQL
 }
 
 cmd_bersihkan_arsip() {
-  local jam="${1:-6}"
+  # umur dalam jam ("6") atau menit ("20m")
+  local umur="${1:-6}" menit
+  [[ "$umur" =~ ^[0-9]+m?$ ]] || die "umur arsip tidak sah: $umur (contoh: 6 atau 20m)"
+  case "$umur" in
+    *m) menit="${umur%m}" ;;
+    *) menit=$((umur * 60)) ;;
+  esac
   # Image slim tidak membawa rman: berkas arsip dihapus langsung dari folder log_archive_dest_1 (container uji saja).
   # Entri v$archived_log tetap ada; job CDC baru mulai dari SCN sekarang sehingga tidak membutuhkannya.
   # (Dulu galat "rman: command not found" tertutup "|| true", sehingga arsip tidak pernah terhapus.)
-  podman exec -i -e JAM="$jam" "$NAME" bash -s <<'SKRIP'
+  podman exec -i -e MENIT="$menit" "$NAME" bash -s <<'SKRIP'
 set -euo pipefail
 if command -v rman >/dev/null; then
-  printf "DELETE NOPROMPT ARCHIVELOG ALL COMPLETED BEFORE 'SYSDATE-%s/24';\n" "$JAM" | rman target / | grep -E 'Deleted|deleted|no archived' || true
+  printf "DELETE NOPROMPT ARCHIVELOG ALL COMPLETED BEFORE 'SYSDATE-%s/1440';\n" "$MENIT" | rman target / | grep -E 'Deleted|deleted|no archived' || true
   exit 0
 fi
 dest=$(printf "SET HEADING OFF FEEDBACK OFF PAGESIZE 0\nSELECT REGEXP_REPLACE(value, '^LOCATION=', '', 1, 1, 'i') FROM v\$parameter WHERE name = 'log_archive_dest_1';\n" | sqlplus -s / as sysdba | tr -d '[:space:]')
 [ -n "$dest" ] && [ -d "$dest" ] || { echo "oracle-uji: folder arsip tidak ditemukan: '$dest'" >&2; exit 1; }
-n=$(find "$dest" -maxdepth 1 -type f -name '*.dbf' -mmin +$((JAM * 60)) -print -delete | wc -l)
-echo "arsip dihapus: $n berkas (lebih tua dari $JAM jam) di $dest"
+n=$(find "$dest" -maxdepth 1 -type f -name '*.dbf' -mmin +"$MENIT" -print -delete | wc -l)
+echo "arsip dihapus: $n berkas (lebih tua dari $MENIT menit) di $dest"
 SKRIP
 }
 

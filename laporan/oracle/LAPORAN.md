@@ -1,6 +1,6 @@
 # Konektor Oracle: snapshot + CDC LogMiner, dua arah dengan PostgreSQL, MySQL, MongoDB
 
-Tanggal: 2026-12-14 (uji beban besar 2026-12-17, uji redo dan CDC penulis cepat 2026-12-18) · cabang `fase2/oracle` (**dalam review, belum di-merge ke `main`**) · VM uji RHEL 9 (2 CPU, 7,8 GB RAM, disk dengan fsync lambat)
+Tanggal: 2026-12-14 (uji beban besar 2026-12-17, uji redo dan CDC penulis cepat 2026-12-18, soak redo 1 GB 2026-12-19) · cabang `fase2/oracle` (**dalam review, belum di-merge ke `main`**) · VM uji RHEL 9 (2 CPU, 7,8 GB RAM, disk dengan fsync lambat)
 
 ## Ringkasan
 
@@ -160,6 +160,8 @@ Sumber dan target adalah dua schema `RM_` di container Oracle yang sama. Akibatn
 ## Versi Oracle dan TLS
 
 ### Oracle XE 21c
+
+*(19 Desember 2026: volume data container 21c dihapus untuk ruang disk uji beban; image masih ada, dibuat ulang dengan `ORA_VERSI=21 oracle-uji.sh pasang`, `konfigurasi`, `tls`.)*
 
 Container kedua `oracle-rm-21` (`gvenzl/oracle-xe:21-slim-faststart`, Oracle Database 21c Express Edition 21.3.0.0.0) di 127.0.0.1:1522, service CDB `XE` dan PDB `XEPDB1`. Konfigurasinya sama dengan 23ai: ARCHIVELOG, supplemental logging, SGA 1,2 GB + PGA 300 MB, redo 3 × 200 MB, dan user `C##RM_CDC`. Container dijalankan bergantian dengan 23ai, tidak bersamaan. Caranya: `ORA_VERSI=21 server/scripts/oracle-uji.sh <perintah>`; skrip matriks dan ketahanan membaca variabel yang sama dan menulis hasil ke `<arah>-21c.json`.
 
@@ -397,6 +399,26 @@ Dua perbaikan di penulis uji (bukan aplikasi):
   - dalam beberapa detik setelah Oracle berjalan lagi lag kembali ke 1–3 dtk;
   - memori dilepas selama jeda.
 - Saran yang sama berlaku untuk sumber Oracle produksi dengan beban update tinggi: redo cukup besar dan disk data cepat, supaya tidak ada `checkpoint incomplete`. Ini masalah instance sumber, tetapi CDC akan terlihat "macet" selama itu.
+
+**Soak 2 jam yang sama dengan redo 3 × 1 GB (19 Desember 2026).** Pengaturan sama persis dengan soak di atas (4.000 op/dtk, 10/80/10, 1 jt baris, `rm-api` di-restart dulu). Arsip yang lebih tua dari 20 menit dibersihkan tiap 10 menit (`--arsip-umur=20`; `bersihkan-arsip` kini juga menerima umur dalam menit, mis. `20m`). Untuk ruang disk, volume data container 21c dihapus (image dipertahankan).
+
+| | redo 3 × 200 MB | redo 3 × 1 GB |
+|---|---|---|
+| Operasi / perbandingan penuh | 7.652.400 · identik (1.001.565 baris) | 8.528.000 · identik (997.370 baris) |
+| Sumber membeku (`checkpoint incomplete`) | 20 kali, maks 231 dtk, total 40 mnt | 51 kali, maks 60 dtk, total 24 mnt |
+| Sumber aktif | 78 dari 121 mnt | **93 dari 121 mnt** |
+| Perubahan diterapkan, rata-rata 2 jam | 1.077/dtk | **1.195/dtk** |
+| RSS setelah menit ke-30 | naik-turun 192–477 MB | **datar 238–248 MB** |
+| Arsip redo puncak | 2,5 GB | 0,9 GB (pembersihan 20 menit) |
+
+Kesimpulan:
+- **Memori: tidak ada kebocoran.** Dengan aliran yang lebih rata, RSS datar di ±240 MB selama 90 menit (maks 248 MB). Naik-turun di soak 200 MB berasal dari penyusulan setelah tiap beku panjang, bukan pertumbuhan.
+- **Redo 1 GB tidak menghilangkan beku**, hanya memendekkannya. Total waktu beku turun dari 40 ke 24 menit dan throughput 2 jam naik ±11 %. Batas dasarnya tetap DBWR di disk lambat.
+- **Lag sepenuhnya mengikuti beku sumber.** Saat sumber membeku, tidak ada yang terbaca atau diterapkan (CPU `rm-api` 0 %), dan lag naik 10 dtk per 10 dtk. Begitu Oracle menerima tulis lagi, lag langsung kembali ke 0–7 dtk.
+  - Di setiap sampel, peristiwa terbaca = diterapkan (selisih median 0).
+  - Sesi CDC hanya aktif di Oracle ±7 % waktu menurut ASH; membaca redo total ±1,5 menit dalam 100 menit. Penambangan log online yang lebih besar tidak menjadi hambatan.
+  - Statistik lag tidak bisa dibandingkan antarkonfigurasi: dengan 1 GB, beku terjadi hampir tiap menit, sehingga hampir setiap sampel berada di dalam atau tepat setelah beku.
+- Instance uji dikembalikan ke 3 × 200 MB.
 
 ## Temuan
 
