@@ -15,6 +15,7 @@ import {
 } from "../../src/connectors/sqlserver/types.js"
 import { compareSqlServerPoints, describeSqlServerPosition } from "../../src/connectors/sqlserver/cdc.js"
 import { middleTime, sqlServerConfig } from "../../src/connectors/sqlserver/connector.js"
+import { isTransientError } from "../../src/connectors/registry.js"
 
 const col = (dataType: string, maxLength = 0, precision = 0, scale = 0) => sqlServerToCanonical({ dataType, maxLength, precision, scale })
 
@@ -132,5 +133,22 @@ describe("SQL Server connection config", () => {
     expect(req.options).toMatchObject({ encrypt: true, trustServerCertificate: true })
     const ver = sqlServerConfig({ ...base, host: "db1", options: { ssl: "verify" } })
     expect(ver.options).toMatchObject({ encrypt: true, trustServerCertificate: false })
+  })
+})
+
+describe("SQL Server transient errors", () => {
+  it("retries a login refused while the server starts, socket errors and deadlocks", () => {
+    expect(isTransientError(Object.assign(new Error("Login failed for user 'rm_cdc'."), { code: "ELOGIN" }))).toBe(true)
+    expect(isTransientError(Object.assign(new Error("Connection lost - read ECONNRESET"), { code: "ESOCKET" }))).toBe(true)
+    expect(isTransientError(new Error("Transaction (Process ID 61) was deadlocked on lock resources with another process and has been chosen as the deadlock victim."))).toBe(true)
+    expect(isTransientError(new Error("Violation of PRIMARY KEY constraint 'PK_x'. Cannot insert duplicate key in object 'dbo.x'."))).toBe(false)
+  })
+})
+
+describe("SQL Server bind values", () => {
+  it("names PostgreSQL infinity timestamps instead of a conversion failure", () => {
+    expect(() => toSqlServerBind("infinity", "timestamp", "datetime2(6)")).toThrow(/tak hingga/)
+    expect(() => toSqlServerBind("-infinity", "date", "date")).toThrow(/-infinity/)
+    expect(toSqlServerBind("2024-02-29 12:00:00.5", "timestamp", "datetime2(6)")).toBe("2024-02-29T12:00:00.500000")
   })
 })

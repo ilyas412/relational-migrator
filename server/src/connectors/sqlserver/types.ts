@@ -384,6 +384,11 @@ export function toSqlServerBind(value: unknown, type?: CanonicalType, nativeType
     return JSON.stringify(toPlainJson(value))
   }
   if (typeof value === "string") {
+    // PostgreSQL infinity/-infinity dates and timestamps: SQL Server has no such value (named here instead of
+    // SQL Server's "Conversion failed when converting date and/or time from character string")
+    if ((type === "timestamp" || type === "timestamptz" || type === "date") && /^[+-]?infinity$/i.test(value.trim())) {
+      throw new ConversionError(`SQL Server tidak bisa menyimpan tanggal/waktu ${value.trim()} (tidak ada nilai tak hingga di datetime2/date)`)
+    }
     if (type === "timestamp") return toCanonicalTimestamp(value)
     if (type === "timestamptz") return toCanonicalTimestamptz(value).replace(/Z$/, "+00:00")
     if (type === "date") return value.slice(0, 10)

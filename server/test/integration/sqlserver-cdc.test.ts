@@ -188,13 +188,37 @@ describe.skipIf(!hasSqlServer)("SQL Server CDC: DDL, retensi, restart", () => {
     await waitJob(api, job, ["completed"], slow(120_000))
   })
 
-  it("table renamed in the source while CDC runs: the job stops with what to do", async () => {
+  it("table renamed in the source while CDC runs: changes keep coming through the same capture instance, the rename is logged", async () => {
     onTestFailed(() => console.log(server.logs().slice(-6000)))
     const job = await startJob("Rename", ["dbo.t_ren"])
     await msExec(MS, [`EXEC sp_rename 'dbo.t_ren', 't_ren_baru'`])
-    await msExec(MS, [`UPDATE dbo.t_ren_baru SET a = N'setelah ganti nama' WHERE id = 1`])
-    const failed = await waitJob(api, job, ["failed"], slow(120_000))
-    expect(failed.error).toMatch(/diganti nama menjadi dbo\.t_ren_baru/)
+    await msExec(MS, [`UPDATE dbo.t_ren_baru SET a = N'setelah ganti nama' WHERE id = 1`, `DELETE dbo.t_ren_baru WHERE id = 2`])
+    await waitFor(async () => (await pg(`SELECT a FROM t_ren WHERE id = 1`))[0]?.a === "setelah ganti nama", slow(120_000), "perubahan setelah ganti nama")
+    await waitFor(async () => (await pg(`SELECT count(*)::int n FROM t_ren WHERE id = 2`))[0].n === 0, slow(60_000), "delete setelah ganti nama")
+    expect((await api.get(`/api/jobs/${job}`)).job.status).toBe("running")
+    await waitFor(async () => /diganti nama \(sp_rename\): dbo\.t_ren → dbo\.t_ren_baru/.test(await logsOf(job)), slow(90_000), "ganti nama dicatat di log job")
+    await api.post(`/api/jobs/${job}/stop`)
+    await waitJob(api, job, ["completed"], slow(120_000))
     await waitFor(async () => (await msSessions(reader(), MS)) === 0, slow(60_000), "tidak ada sesi tertinggal")
+  })
+
+  it("another table of the pipeline dropped in the source while CDC runs: the other tables go on, the drop is logged", async () => {
+    onTestFailed(() => console.log(server.logs().slice(-6000)))
+    await msExec(MS, [
+      `CREATE TABLE dbo.t_keep (id int PRIMARY KEY, a nvarchar(20) NULL)`,
+      `CREATE TABLE dbo.t_drop (id int PRIMARY KEY, a nvarchar(20) NULL)`,
+      `INSERT dbo.t_keep VALUES (1, N'k1'), (2, N'k2')`,
+      `INSERT dbo.t_drop VALUES (1, N'd1')`,
+    ])
+    for (const t of ["t_keep", "t_drop"]) await enableTableCdc(MS, "dbo", t)
+    const job = await startJob("Drop", ["dbo.t_keep", "dbo.t_drop"])
+    await msExec(MS, [`UPDATE dbo.t_drop SET a = N'sebelum drop' WHERE id = 1`])
+    await msExec(MS, [`DROP TABLE dbo.t_drop`])
+    await msExec(MS, [`UPDATE dbo.t_keep SET a = N'setelah drop' WHERE id = 1`, `INSERT dbo.t_keep VALUES (3, N'k3')`])
+    await waitFor(async () => (await pg(`SELECT count(*)::int n FROM t_keep WHERE a = 'setelah drop' OR id = 3`))[0].n === 2, slow(120_000), "tabel lain tetap tereplikasi")
+    expect((await api.get(`/api/jobs/${job}`)).job.status).toBe("running")
+    await waitFor(async () => /Tabel sumber tidak ada lagi \(DROP TABLE atau sp_rename\): dbo\.t_drop/.test(await logsOf(job)), slow(90_000), "DROP TABLE dicatat di log job")
+    await api.post(`/api/jobs/${job}/stop`)
+    await waitJob(api, job, ["completed"], slow(120_000))
   })
 })

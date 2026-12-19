@@ -2,7 +2,10 @@ import sql from "mssql"
 import type { ColumnDef, Row, TableSchema } from "../../core/canonical.js"
 import type { CdcBacklog, CdcPosition, CdcResources, CdcStream, CdcTransaction, ChangeEvent, SnapshotPoint } from "../types.js"
 import type { SqlServerConnector } from "./connector.js"
-import { canonicalSqlServerValue, compareLsn, describeLsn, isMaxType, lsnHex, quoteMs, sqlServerSelectExpr, updateMaskHas } from "./types.js"
+import { canonicalSqlServerValue, compareLsn, describeLsn, isMaxType, lsnHex, qualifiedMs, quoteMs, sqlServerSelectExpr, updateMaskHas } from "./types.js"
+
+/** "schema.table" → [schema, table] (the schema is the part before the first dot, as the connector writes keys) */
+const splitKey = (key: string): [string, string] => [key.slice(0, key.indexOf(".")), key.slice(key.indexOf(".") + 1)]
 
 /**
  * CDC from SQL Server's own Change Data Capture: the capture job (SQL Server Agent) copies committed changes of every
@@ -88,6 +91,8 @@ export async function startSqlServerStream(o: SqlServerStreamOptions): Promise<C
   let instances = new Map<string, Instance[]>()
   let instancesAt = 0
   let ddlCount = -1
+  /** pipeline table key → its capture instances, for a table renamed in the source while the job runs */
+  const renamedFrom = new Map<string, Instance[]>()
 
   const request = () => {
     running = pool.request()
@@ -105,20 +110,40 @@ export async function startSqlServerStream(o: SqlServerStreamOptions): Promise<C
           ORDER BY ct.create_date, ct.capture_instance, cc.column_ordinal`
       )
     ).recordset
-    const next = new Map<string, Instance[]>()
+    // instances of every captured table (a renamed pipeline table is found by its instance names)
+    const all = new Map<string, Instance[]>()
     const where = new Map<string, string>()
     for (const r of rows) {
       const key = `${r.S}.${r.T}`
       where.set(r.CI, key)
-      if (!keys.includes(key)) continue
-      const list = next.get(key) ?? []
+      const list = all.get(key) ?? []
       let inst = list.find((i) => i.name === r.CI)
       if (!inst) {
         inst = { name: r.CI, createDate: r.CD, columns: [] }
         list.push(inst)
       }
       inst.columns.push({ name: r.C, ordinal: r.O })
-      next.set(key, list)
+      all.set(key, list)
+    }
+    const next = new Map<string, Instance[]>()
+    for (const key of keys) {
+      const own = all.get(key)
+      if (own) {
+        next.set(key, own)
+        continue
+      }
+      // sp_rename of a captured table: SQL Server keeps capturing it into the same capture instance under the new
+      // name, so the job keeps reading that instance for the pipeline's table (nothing lost, the target table stays);
+      // the backlog check names it in the job log, the pipeline needs the new name before the next snapshot
+      const prev = instances.get(key) ?? renamedFrom.get(key) ?? []
+      const renamed = prev.map((i) => where.get(i.name)).find((k) => k && k !== key)
+      if (renamed) {
+        const moved = (all.get(renamed) ?? []).filter((i) => prev.some((p) => p.name === i.name))
+        if (moved.length) {
+          renamedFrom.set(key, moved)
+          next.set(key, moved)
+        }
+      }
     }
     // DDL on a captured table (cdc.ddl_history: DROP/ALTER COLUMN …): read the tables again, so a dropped column is no
     // longer sent (the capture instance keeps it and fills it with NULL, which would overwrite the target's values) and
@@ -128,18 +153,20 @@ export async function startSqlServerStream(o: SqlServerStreamOptions): Promise<C
     ddlCount = Number(dc.N)
     for (const key of keys) {
       if (!next.has(key)) {
-        const renamed = (instances.get(key) ?? []).map((i) => where.get(i.name)).find((k) => k && k !== key)
-        if (renamed) {
-          throw new Error(
-            `Tabel ${key} diganti nama menjadi ${renamed} di sumber (sp_rename); CDC SQL Server tetap menangkapnya dengan nama baru, tetapi pipeline memakai nama lama. Ubah pipeline ke ${renamed}, lalu pakai versi pipeline terbaru dan ulangi snapshot.`
-          )
+        // DROP TABLE removes the table's capture instances with it: the table is gone, so the job goes on with the other
+        // tables (as with PostgreSQL/MySQL/Oracle sources; the backlog check names it in the job log). An instance
+        // disabled while the table still exists would lose its changes silently, so that stops the job.
+        const [ex] = (await request().input("k", sql.NVarChar(400), qualifiedMs(...splitKey(key))).query<{ X: number | null }>(`SELECT OBJECT_ID(@k, 'U') AS X`)).recordset
+        if (ex?.X === null || ex?.X === undefined) {
+          tables.delete(key)
+          continue
         }
+        throw new Error(`Capture instance CDC untuk tabel ${key} tidak ada lagi (sp_cdc_disable_table?); CDC tidak bisa lanjut, pilih "Ulangi snapshot" setelah CDC tabel diaktifkan lagi`)
       }
-      if (!next.has(key)) throw new Error(`Capture instance CDC untuk tabel ${key} tidak ada lagi (sp_cdc_disable_table?); CDC tidak bisa lanjut, pilih "Ulangi snapshot" setelah CDC tabel diaktifkan lagi`)
       // a capture instance with columns the job's table schema does not know yet (added by DDL): read the table again
       const t = tables.get(key)!
       const known = new Set(t.columns.map((x) => x.name))
-      if (ddlChanged || next.get(key)!.some((i) => i.columns.some((col) => !known.has(col.name)))) {
+      if (!renamedFrom.has(key) && (ddlChanged || next.get(key)!.some((i) => i.columns.some((col) => !known.has(col.name))))) {
         const [fresh] = await c.introspect({ tables: [key] }).catch(() => [])
         if (fresh?.columns.length) tables.set(key, fresh)
       }
@@ -376,6 +403,28 @@ export async function sqlServerCdcBacklog(
     warnings.push(`Job capture CDC tertinggal ±${cap.latencySec} dtk dari log transaksi`)
   }
   const keys = (ctx.resources.tables as string[] | undefined) ?? []
+  if (keys.length) {
+    const gone: string[] = []
+    for (const key of keys) {
+      const [ex] = await c.query<{ X: number | null }>(`SELECT OBJECT_ID(@p0, 'U') AS X`, [{ type: sql.NVarChar(400), value: qualifiedMs(...splitKey(key)) }]).catch(() => [{ X: 0 }])
+      if (ex?.X === null) gone.push(key)
+    }
+    if (gone.length) {
+      // a renamed table keeps its capture instance (same source_object_id): find its new name by the instances that
+      // capture a table whose old name is gone (the instance names the job read are not known here; the default
+      // instance name is schema_table)
+      const moved = await c
+        .query<{ CI: string; K: string }>(`SELECT ct.capture_instance AS CI, CONCAT(OBJECT_SCHEMA_NAME(ct.source_object_id), '.', OBJECT_NAME(ct.source_object_id)) AS K FROM cdc.change_tables ct`)
+        .catch(() => [])
+      const renamed = gone.map((k) => ({ k, to: moved.find((m) => m.CI === k.replace(".", "_") || m.CI.startsWith(`${k.replace(".", "_")}_`))?.K })).filter((r) => r.to && r.to !== r.k)
+      const dropped = gone.filter((k) => !renamed.some((r) => r.k === k))
+      if (renamed.length)
+        warnings.push(
+          `Tabel sumber diganti nama (sp_rename): ${renamed.map((r) => `${r.k} → ${r.to}`).join(", ")}. CDC tetap membaca perubahannya lewat capture instance yang sama ke tabel target lama; ubah pipeline ke nama baru sebelum snapshot ulang atau validasi.`
+        )
+      if (dropped.length) warnings.push(`Tabel sumber tidak ada lagi (DROP TABLE atau sp_rename): ${dropped.join(", ")}; tabel yang di-DROP tidak direplikasi lagi, tabel lain tetap berjalan.`)
+    }
+  }
   if (keys.length) {
     const schemas = await c.introspect({ tables: keys }).catch(() => [])
     const missing = await c.uncapturedColumns(schemas).catch(() => [])

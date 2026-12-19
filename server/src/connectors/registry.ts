@@ -87,6 +87,11 @@ export function isTransientError(err: unknown): boolean {
       "ETIMEOUT",
       "ECONNCLOSED",
       "ENOTOPEN",
+      // tedious ELOGIN: a starting SQL Server answers "Login failed for user …" (18456, no reason given to the client)
+      // for ±20 s after it accepts connections, the same message as a wrong password. Retried with the usual backoff:
+      // a wrong password still ends the job after the retries, with this message shown while retrying; the connection
+      // test reports it at once
+      "ELOGIN",
     ].includes(code)
   ) {
     return true

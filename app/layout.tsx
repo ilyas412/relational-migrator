@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     template: "%s · Universal DB Migrator",
   },
   description:
-    "Migrasi data antar PostgreSQL, MySQL, dan MongoDB — snapshot, CDC, banyak job paralel.",
+    "Migrasi data antar PostgreSQL, MySQL, MongoDB, Oracle, dan SQL Server — snapshot, CDC, banyak job paralel.",
 }
 
 export default function RootLayout({
