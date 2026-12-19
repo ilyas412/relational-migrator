@@ -569,8 +569,12 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
          FROM sys.dm_cdc_log_scan_sessions WHERE session_id > 0 ORDER BY session_id DESC`
     )
     if (!r) return { running: null, caughtUp: false, lastEnd: null, latencySec: null }
+    // an idle capture job refreshes its latest (empty) scan session every polling interval (5 s by default); a session
+    // older than 60 s means the job is not running. Caught up (and so "idle") needs a scan in the last 15 s: right
+    // after the job stops, its last session still says "empty", but changes may be waiting in the log (B2)
     const running = r.AGE === null ? true : r.AGE <= 60
-    return { running, caughtUp: running && (r.EMPTY ?? 0) > 0, lastEnd: r.ET, latencySec: r.LAT }
+    const fresh = r.AGE === null || r.AGE <= 15
+    return { running, caughtUp: running && fresh && (r.EMPTY ?? 0) > 0, lastEnd: r.ET, latencySec: r.LAT }
   }
 
   async planChunks(table: TableSchema, keyColumns: string[], parallelism: number): Promise<ChunkState[]> {
@@ -809,9 +813,9 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
       )
     }
     // CDC reads commits after the capture job's current position; commits before the snapshot points are skipped
-    const [r] = await this.query<{ M: Buffer | null }>(`SELECT sys.fn_cdc_get_max_lsn() AS M`)
+    const [r] = await this.query<{ M: Buffer | null; T: string }>(`SELECT sys.fn_cdc_get_max_lsn() AS M, CONVERT(varchar(23), GETDATE(), 121) AS T`)
     const lsn = r?.M ? Buffer.from(r.M).toString("hex") : "00000000000000000000"
-    return { start: { lsn } as CdcPosition, resources: { ...ctx.resources, tables: ctx.tables.map((t) => t.key) } }
+    return { start: { lsn } as CdcPosition, resources: { ...ctx.resources, tables: ctx.tables.map((t) => t.key), startLsn: lsn, preparedAt: r.T } }
   }
 
   async streamChanges(ctx: {
@@ -821,7 +825,14 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     onTransaction: (tx: CdcTransaction) => Promise<void>
     onIdle?: (info: { position?: CdcPosition }) => void
   }): Promise<CdcStream> {
-    return startSqlServerStream({ connector: this, from: ctx.from, tables: ctx.tables, onTransaction: ctx.onTransaction, onIdle: ctx.onIdle })
+    return startSqlServerStream({
+      connector: this,
+      from: ctx.from,
+      tables: ctx.tables,
+      preparedAt: typeof ctx.resources.preparedAt === "string" ? ctx.resources.preparedAt : null,
+      onTransaction: ctx.onTransaction,
+      onIdle: ctx.onIdle,
+    })
   }
 
   async cdcBacklog(ctx: { resources: CdcResources; read: CdcPosition | null; applied: CdcPosition | null }): Promise<CdcBacklog> {

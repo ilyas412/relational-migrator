@@ -70,6 +70,8 @@ export interface SqlServerStreamOptions {
   connector: SqlServerConnector
   from: CdcPosition
   tables: TableSchema[]
+  /** Server time when CDC was prepared for the job ("YYYY-MM-DD HH:MM:SS.fff"): instances created before it are the base ones. */
+  preparedAt?: string | null
   onTransaction: (tx: CdcTransaction) => Promise<void>
   onIdle?: (info: { position?: CdcPosition }) => void
 }
@@ -85,6 +87,7 @@ export async function startSqlServerStream(o: SqlServerStreamOptions): Promise<C
   let lo = String(o.from.lsn ?? ZERO_LSN).padStart(20, "0")
   let instances = new Map<string, Instance[]>()
   let instancesAt = 0
+  let ddlCount = -1
 
   const request = () => {
     running = pool.request()
@@ -103,8 +106,10 @@ export async function startSqlServerStream(o: SqlServerStreamOptions): Promise<C
       )
     ).recordset
     const next = new Map<string, Instance[]>()
+    const where = new Map<string, string>()
     for (const r of rows) {
       const key = `${r.S}.${r.T}`
+      where.set(r.CI, key)
       if (!keys.includes(key)) continue
       const list = next.get(key) ?? []
       let inst = list.find((i) => i.name === r.CI)
@@ -115,12 +120,26 @@ export async function startSqlServerStream(o: SqlServerStreamOptions): Promise<C
       inst.columns.push({ name: r.C, ordinal: r.O })
       next.set(key, list)
     }
+    // DDL on a captured table (cdc.ddl_history: DROP/ALTER COLUMN …): read the tables again, so a dropped column is no
+    // longer sent (the capture instance keeps it and fills it with NULL, which would overwrite the target's values) and
+    // a widened column is read with its new type
+    const [dc] = (await request().query<{ N: number }>(`SELECT COUNT(*) AS N FROM cdc.ddl_history`)).recordset
+    const ddlChanged = ddlCount !== -1 && Number(dc.N) !== ddlCount
+    ddlCount = Number(dc.N)
     for (const key of keys) {
+      if (!next.has(key)) {
+        const renamed = (instances.get(key) ?? []).map((i) => where.get(i.name)).find((k) => k && k !== key)
+        if (renamed) {
+          throw new Error(
+            `Tabel ${key} diganti nama menjadi ${renamed} di sumber (sp_rename); CDC SQL Server tetap menangkapnya dengan nama baru, tetapi pipeline memakai nama lama. Ubah pipeline ke ${renamed}, lalu pakai versi pipeline terbaru dan ulangi snapshot.`
+          )
+        }
+      }
       if (!next.has(key)) throw new Error(`Capture instance CDC untuk tabel ${key} tidak ada lagi (sp_cdc_disable_table?); CDC tidak bisa lanjut, pilih "Ulangi snapshot" setelah CDC tabel diaktifkan lagi`)
       // a capture instance with columns the job's table schema does not know yet (added by DDL): read the table again
       const t = tables.get(key)!
       const known = new Set(t.columns.map((x) => x.name))
-      if (next.get(key)!.some((i) => i.columns.some((col) => !known.has(col.name)))) {
+      if (ddlChanged || next.get(key)!.some((i) => i.columns.some((col) => !known.has(col.name)))) {
         const [fresh] = await c.introspect({ tables: [key] }).catch(() => [])
         if (fresh?.columns.length) tables.set(key, fresh)
       }
@@ -160,7 +179,10 @@ export async function startSqlServerStream(o: SqlServerStreamOptions): Promise<C
       // an instance created after the position (a second instance for DDL) legitimately starts later, as long as an
       // older instance still holds the changes before its start
       if (loTime !== null && timeKey(inst.createDate) > timeKey(loTime)) {
-        if (list.some((o) => o !== inst && timeKey(o.createDate) < timeKey(inst.createDate))) continue
+        if (list.some((x) => x !== inst && timeKey(x.createDate) < timeKey(inst.createDate))) continue
+        // the table's instance already existed when the job prepared CDC (the position is simply older than the
+        // instance: nothing was committed in between); only an instance added later means an older one was dropped
+        if (!o.preparedAt || timeKey(inst.createDate) <= timeKey(o.preparedAt)) continue
         throw new CdcCleanupGoneError(
           `Capture instance lama tabel ${key} dihapus (sp_cdc_disable_table) sebelum CDC mencapai awal capture instance baru ${inst.name} (${describeLsn(min)}); ` +
             `perubahan antara ${describeLsn(lo)} dan awal instance baru hilang. Pilih "Ulangi snapshot". Hapus instance lama hanya setelah job melewati awal instance baru (lihat lag/posisi job).`
@@ -201,6 +223,7 @@ export async function startSqlServerStream(o: SqlServerStreamOptions): Promise<C
       if (compareLsn(start, end) > 0) continue
       const defs = inst.columns.map((col) => ({ col, def: t.columns.find((x) => x.name === col.name) })).filter((x): x is { col: { name: string; ordinal: number }; def: ColumnDef } => !!x.def)
       const select = defs.map((d) => sqlServerSelectExpr(d.def)).join(", ")
+      const dropped = inst.columns.filter((col) => !t.columns.some((x) => x.name === col.name)).map((col) => col.name)
       const fn = `cdc.${quoteMs(`fn_cdc_get_all_changes_${inst.name}`)}`
       const rows = await lsnQuery(
         `SELECT ${select ? select + ", " : ""}__$start_lsn AS [__$start_lsn], __$seqval AS [__$seqval], __$operation AS [__$operation], __$update_mask AS [__$update_mask]
@@ -220,6 +243,9 @@ export async function startSqlServerStream(o: SqlServerStreamOptions): Promise<C
           }
           row[col.name] = canonicalSqlServerValue(v, def)
         }
+        // columns the instance still captures but the source table no longer has (DROP COLUMN): sent as "unchanged"
+        // so the target keeps its values (absent would mean NULL for the mapping)
+        for (const name of dropped) row[name] = undefined
         out.push({ lsn: lsnHex(r.__$start_lsn as Buffer)!, seq: lsnHex(r.__$seqval as Buffer)!, op, table: key, row })
       }
     }
@@ -356,6 +382,23 @@ export async function sqlServerCdcBacklog(
     if (missing.length) {
       warnings.push(
         `Kolom baru tidak ditangkap CDC (capture instance dibuat sebelum kolom ditambahkan): ${missing.map((m) => `${m.table} (${m.columns.join(", ")})`).join("; ")}. Buat capture instance kedua untuk tabel itu (lihat prasyarat).`
+      )
+    }
+  }
+  const since = String(ctx.resources.startLsn ?? "")
+  if (since && keys.length) {
+    const ddl = await c
+      .query<{ S: string; T: string; D: string }>(
+        `SELECT OBJECT_SCHEMA_NAME(source_object_id) AS S, OBJECT_NAME(source_object_id) AS T, LEFT(ddl_command, 200) AS D
+           FROM cdc.ddl_history WHERE ddl_lsn > @p0 ORDER BY ddl_lsn`,
+        [{ type: sql.VarBinary(10), value: Buffer.from(since.padStart(20, "0"), "hex") }]
+      )
+      .catch(() => [])
+    const mine = ddl.filter((d) => keys.includes(`${d.S}.${d.T}`))
+    if (mine.length) {
+      warnings.push(
+        `DDL di tabel sumber selama CDC: ${mine.map((d) => `${d.S}.${d.T}: ${d.D.replace(/\s+/g, " ").trim()}`).join("; ")}. ` +
+          `Kolom yang dihapus tidak dikirim lagi (nilai lama di target tetap); kolom yang diubah tipenya dibaca dengan tipe baru (target yang lebih sempit menolak nilai ke error records); kolom baru butuh capture instance kedua.`
       )
     }
   }
