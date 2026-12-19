@@ -16,6 +16,7 @@ const DEFAULT_PORT: Record<DbType, number> = {
   postgresql: 5432,
   mysql: 3306,
   mongodb: 27017,
+  oracle: 1521,
 }
 
 interface FormState {
@@ -35,6 +36,7 @@ interface FormState {
   replicaSet: string
   directConnection: boolean
   sampleSize: string
+  cdbService: string
   maxConcurrentJobs: string
   maxParallelReaders: string
   rowsPerSecond: string
@@ -58,6 +60,7 @@ function initialState(c?: Connection | null): FormState {
     replicaSet: c?.options.replicaSet ?? "",
     directConnection: c?.options.directConnection ?? false,
     sampleSize: c?.options.sampleSize ? String(c.options.sampleSize) : "",
+    cdbService: c?.options.cdbService ?? "",
     maxConcurrentJobs: String(c?.maxConcurrentJobs ?? 2),
     maxParallelReaders: String(c?.maxParallelReaders ?? 4),
     rowsPerSecond: String(c?.rowsPerSecond ?? 0),
@@ -132,6 +135,7 @@ function ConnectionFormBody({
   }
 
   const isMongo = f.type === "mongodb"
+  const isOracle = f.type === "oracle"
   const usingUri = isMongo && f.useUri
 
   const build = (): {
@@ -149,8 +153,8 @@ function ConnectionFormBody({
     if (port !== undefined && (Number.isNaN(port) || port < 1 || port > 65535))
       errs.port = "Port 1–65535"
     if (!f.database.trim())
-      errs.database = isMongo
-        ? "Nama database wajib diisi"
+      errs.database = isOracle
+        ? "Service name wajib diisi (mis. FREEPDB1 atau ORCLPDB1)"
         : "Nama database wajib diisi"
     const mcj = intOrUndefined(f.maxConcurrentJobs)
     if (mcj === undefined || Number.isNaN(mcj) || mcj < 1 || mcj > 100)
@@ -178,6 +182,7 @@ function ConnectionFormBody({
         .filter(Boolean)
       if (schemas.length) options.schemas = schemas
     }
+    if (isOracle && f.cdbService.trim()) options.cdbService = f.cdbService.trim()
     if (isMongo) {
       if (usingUri) options.uri = f.uri.trim()
       if (f.authSource.trim()) options.authSource = f.authSource.trim()
@@ -276,7 +281,7 @@ function ConnectionFormBody({
 
           <div>
             <p className="mb-2 text-sm font-medium">Jenis database</p>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {(Object.keys(DB_LABEL) as DbType[]).map((t) => (
                 <button
                   key={t}
@@ -371,7 +376,16 @@ function ConnectionFormBody({
             </div>
           )}
 
-          <Field label="Database" htmlFor="c-db" error={errors.database}>
+          <Field
+            label={isOracle ? "Service name" : "Database"}
+            htmlFor="c-db"
+            error={errors.database}
+            hint={
+              isOracle
+                ? "Service PDB tempat tabel berada, mis. FREEPDB1. Untuk database non-CDB isi service database."
+                : undefined
+            }
+          >
             <Input
               id="c-db"
               value={f.database}
@@ -428,14 +442,16 @@ function ConnectionFormBody({
               >
                 <option value="disable">Tidak pakai TLS</option>
                 <option value="require">
-                  Wajib TLS (tanpa cek sertifikat)
+                  {isOracle
+                    ? "Wajib TLS (cek CA, tanpa cek nama host)"
+                    : "Wajib TLS (tanpa cek sertifikat)"}
                 </option>
                 <option value="verify">
                   Wajib TLS + verifikasi sertifikat
                 </option>
               </Select>
             </Field>
-            {f.type === "postgresql" && (
+            {(f.type === "postgresql" || isOracle) && (
               <Field
                 label="Schema yang dibaca"
                 htmlFor="c-schemas"
@@ -445,7 +461,21 @@ function ConnectionFormBody({
                   id="c-schemas"
                   value={f.schemas}
                   onChange={(e) => set("schemas", e.target.value)}
-                  placeholder="public, sales"
+                  placeholder={isOracle ? "HR, SALES" : "public, sales"}
+                />
+              </Field>
+            )}
+            {isOracle && (
+              <Field
+                label="Service CDB (untuk CDC)"
+                htmlFor="c-cdb"
+                hint="Service CDB$ROOT, mis. FREE atau ORCLCDB. LogMiner berjalan di root; user CDC harus user umum (C##…). Kosongkan bila database bukan CDB."
+              >
+                <Input
+                  id="c-cdb"
+                  value={f.cdbService}
+                  onChange={(e) => set("cdbService", e.target.value)}
+                  placeholder="FREE"
                 />
               </Field>
             )}

@@ -2,6 +2,8 @@
 
 Tanggal uji: 3–4 Desember 2026 (arah Mongo untuk T2–T8 diuji 4 Desember pukul 06:20–08:50) · commit aplikasi `98275cc` (main) · skrip `server/scripts/stress.ts` · hasil mentah (disensor) di `laporan/stres/hasil/`.
 
+
+Uji beban besar arah Oracle (ora-pg, pg-ora, ora-my, my-ora; 17 Desember 2026, cabang `fase2/oracle`) dilaporkan di `laporan/oracle/LAPORAN.md` → *Uji beban besar*, hasil mentah `laporan/stres/hasil/oracle-*.json`.
 ## 1. Mesin dan cakupan
 
 | | |

@@ -18,6 +18,19 @@ function slowFactor(): number {
   return Number.isFinite(n) && n >= 1 ? n : 1
 }
 
+/** Oracle tests run only when ORACLE_TEST_URL is set (environment or server/.env); without it they are skipped. */
+function loadOracleEnv() {
+  const envFile = path.join(path.dirname(fileURLToPath(import.meta.url)), ".env")
+  if (!fs.existsSync(envFile)) return
+  const text = fs.readFileSync(envFile, "utf8")
+  for (const key of ["ORACLE_TEST_URL", "ORACLE_ADMIN_URL"]) {
+    if (process.env[key] !== undefined) continue
+    const m = new RegExp(`^\\s*${key}\\s*=\\s*(.+?)\\s*$`, "m").exec(text)
+    if (m) process.env[key] = m[1]
+  }
+}
+loadOracleEnv()
+
 const factor = slowFactor()
 // test workers inherit the environment of this process (helpers.ts reads it)
 process.env.TEST_SLOW_FACTOR = String(factor)

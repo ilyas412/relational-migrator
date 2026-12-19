@@ -7,12 +7,14 @@ import { transformEvents } from "../core/transform.js"
 import { decodeStorable, encodeStorable } from "../core/serde.js"
 import { createConnector, isTransientError, type Connector } from "../connectors/registry.js"
 import type { CdcPosition, CdcStream, CdcTransaction, ChangeEvent, ChunkState, SnapshotPoint } from "../connectors/types.js"
+import { SnapshotSchemaChangedError } from "../connectors/types.js"
 import { getConnection, getSchemaFor, mergeSchemaCache, toConfig } from "../connections/repo.js"
 import { getCheckpoint, getJobTables, jobSettings, type JobRow, type JobTableRow } from "../jobs/repo.js"
 import { JobMetrics, PgKeyMap, SourceClock, jobLog, saveErrorRecords, throttle, type PendingError } from "./support.js"
 import { writeWithIsolation } from "./writer.js"
 import { approxRowBytes, batchMaxBytes } from "../connectors/batching.js"
 import { diffColumns, evolveMapping, isEmptyDiff, observedDrift, widenFromDocuments, type SchemaDiff } from "./schema-evolution.js"
+import { targetName } from "../core/draft.js"
 
 export type RunOutcome =
   | { status: "completed" }
@@ -394,7 +396,7 @@ export class JobRunner {
         this.checkStop()
         const t = todo[next++]
         try {
-          await this.snapshotTable(t, false)
+          await this.snapshotTableFollowingDdl(t)
         } catch (err) {
           if (err instanceof StopRequested || this.stop.signal.aborted) throw new StopRequested()
           if (isTransientError(err)) throw err
@@ -458,6 +460,33 @@ export class JobRunner {
     }
     if (t.plan) await this.target.clearTable(t.plan)
     for (const a of t.arrays) await this.target.clearTable(a.plan)
+  }
+
+  /**
+   * Snapshot of one table; when the source can't keep reading it because its structure changed mid-snapshot
+   * (SnapshotSchemaChangedError), the mapping follows the new structure and the table is copied again from an empty
+   * target at a new snapshot point (rows of the interrupted copy may be stale). At most 3 restarts.
+   */
+  private async snapshotTableFollowingDdl(t: CompiledTable) {
+    for (let restart = 0; ; restart++) {
+      try {
+        return await this.snapshotTable(t, false)
+      } catch (err) {
+        if (!(err instanceof SnapshotSchemaChangedError) || restart >= 3) throw err
+        this.checkStop()
+        await this.log("warn", `Struktur tabel sumber ${t.key} berubah saat snapshot; snapshot tabel ini diulang dari awal dengan struktur baru`, {
+          table: t.key,
+          error: err.message,
+        })
+        await new Promise((r) => setTimeout(r, 2000))
+        await this.evolveTable(this.compiled.byKey.get(t.key) ?? t)
+        t = this.compiled.byKey.get(t.key) ?? t
+        const row = this.tableRows.get(t.key)!
+        row.chunks = []
+        row.needs_clear = true
+        await pool.query("UPDATE job_tables SET chunks = '[]', needs_clear = true, updated_at = now() WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key])
+      }
+    }
   }
 
   private async snapshotTable(t: CompiledTable, refresh: boolean) {
@@ -780,7 +809,7 @@ export class JobRunner {
     const notes: string[] = []
     def.tables = def.tables.map((m) => {
       if (m.source !== key) return m
-      const r = evolveMapping(m, diff)
+      const r = evolveMapping(m, diff, (name) => targetName(name, this.source.type, this.target.type))
       if (r.added.length) notes.push(`kolom baru ${r.added.join(", ")} ditambahkan ke target`)
       if (r.removed.length) notes.push(`kolom ${r.removed.join(", ")} tidak ada lagi di sumber (kolom target dan isinya dibiarkan, tidak diisi lagi)`)
       return r.mapping
@@ -896,6 +925,9 @@ export class JobRunner {
     /** Time up to which every change is known to be applied: the low-watermark lag is measured from. */
     let watermarkMs: number | null = null
     let lastReadMs = 0
+    // "stalled" means no read for 60 s while the source has news: counted from the stream start, not from 1970
+    // (the first read of a log-mining source can take a few seconds)
+    const streamStartMs = Date.now()
     let lastIdleMs = 0
     /** Resume point the source handed over while idle; saved as checkpoint when nothing is pending. */
     let idlePosition: CdcPosition | null = null
@@ -1047,7 +1079,7 @@ export class JobRunner {
       } else if (unreadSince !== null) {
         // nothing received, but the source log has changes the reader has not reached yet
         cdc.lagMs = Math.max(0, now - unreadSince, watermarkMs === null ? 0 : now - watermarkMs)
-        cdc.state = now - Math.max(lastReadMs, progress.readMovedAt) > 60_000 ? "stalled" : "reading"
+        cdc.state = now - Math.max(lastReadMs, progress.readMovedAt, streamStartMs) > 60_000 ? "stalled" : "reading"
       } else if (idleFresh && !behindKnown) {
         cdc.lagMs = 0
         cdc.state = "idle"
@@ -1056,7 +1088,7 @@ export class JobRunner {
         cdc.state = behindKnown ? "catching_up" : "streaming"
       } else {
         cdc.lagMs = Math.max(0, now - watermarkMs)
-        cdc.state = behindKnown && now - lastReadMs > 60_000 ? "stalled" : cdc.lagMs > 30_000 ? "catching_up" : "streaming"
+        cdc.state = behindKnown && now - Math.max(lastReadMs, streamStartMs) > 60_000 ? "stalled" : cdc.lagMs > 30_000 ? "catching_up" : "streaming"
       }
       cdc.writer.pendingEvents = bufferedEvents
       this.metrics.sampleCdc()

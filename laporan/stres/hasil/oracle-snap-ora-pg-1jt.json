@@ -1,0 +1,112 @@
+{
+  "tahap": "snap",
+  "arah": "ora-pg",
+  "mulai": "2026-12-17T00:50:41.309Z",
+  "opsi": [
+    "--baris=1000000",
+    "--label=1jt"
+  ],
+  "snapshot": {
+    "baris": 1000000,
+    "detik": 45,
+    "barisPerDetik": 22250,
+    "rowsWritten": 1000000,
+    "rowsError": 0
+  },
+  "pembanding": {
+    "aggSame": true,
+    "agg": {
+      "ora": [
+        "1000000",
+        "500000500000",
+        "499500000",
+        "4999995000",
+        "10888896",
+        "800000"
+      ],
+      "pg": [
+        "1000000",
+        "500000500000",
+        "499500000",
+        "4999995000.00",
+        "10888896",
+        "800000"
+      ]
+    },
+    "sample": {
+      "rows": 4985,
+      "bad": 0
+    }
+  },
+  "lolos": true,
+  "selesai": "2026-12-17T00:51:48.290Z",
+  "guard": null,
+  "samples": [
+    {
+      "t": 21,
+      "rssMb": 214,
+      "cpuPct": null,
+      "lagMs": null,
+      "read": null,
+      "applied": null,
+      "status": "queued",
+      "diskFreeGb": 24.8,
+      "written": 0,
+      "archMb": 3198
+    },
+    {
+      "t": 31,
+      "rssMb": 349,
+      "cpuPct": 47,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 24.7,
+      "written": 0
+    },
+    {
+      "t": 41,
+      "rssMb": 376,
+      "cpuPct": 73,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 24.7,
+      "written": 0
+    },
+    {
+      "t": 51,
+      "rssMb": 380,
+      "cpuPct": 70,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 24.6,
+      "written": 0
+    },
+    {
+      "t": 62,
+      "rssMb": 380,
+      "cpuPct": 50,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 24.4,
+      "written": 0
+    }
+  ],
+  "rssMb": {
+    "awal": 214,
+    "maks": 380,
+    "akhir": 380
+  },
+  "arsipRedoMb": {
+    "awal": 3198,
+    "maks": 3198,
+    "akhir": 3198
+  }
+}

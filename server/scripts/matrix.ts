@@ -7,6 +7,8 @@
  *   --cleanup  hanya membersihkan sisa arah ini (job/pipeline/koneksi "mx <arah>", DB uji), lalu keluar
  *
  * arah: pg-my my-pg pg-mg mg-pg my-mg mg-my pg-pg my-my mg-mg   (pg = PostgreSQL, my = MySQL, mg = MongoDB)
+ *       ora-pg pg-ora ora-my my-ora ora-mg mg-ora ora-ora       (ora = Oracle; schema uji RM_MX_<arah>_SRC/_TGT di
+ *       PDB uji, password dari ~/oracle-rm.env; sumber Oracle dibaca lewat user CDC C##RM_CDC)
  *
  * Langkah: buat DB sumber/target (PG/MySQL: mx_<arah>_src/_tgt, MongoDB: rm_mx_<arah>_src/_tgt), isi data uji
  * (5.000 customer + 15.000 order + baris tepi), buat koneksi/pipeline/job snapshot_cdc lewat API, tunggu snapshot,
@@ -26,10 +28,11 @@ import { fileURLToPath } from "node:url"
 import pg from "pg"
 import mysql from "mysql2/promise"
 import { Decimal128, Double, Int32, MongoClient } from "mongodb"
+import oracledb from "oracledb"
 
-type Eng = "pg" | "my" | "mg"
-const ENG_NAME: Record<Eng, string> = { pg: "PostgreSQL", my: "MySQL", mg: "MongoDB" }
-const DIRS = ["pg-my", "my-pg", "pg-mg", "mg-pg", "my-mg", "mg-my", "pg-pg", "my-my", "mg-mg"]
+type Eng = "pg" | "my" | "mg" | "ora"
+const ENG_NAME: Record<Eng, string> = { pg: "PostgreSQL", my: "MySQL", mg: "MongoDB", ora: "Oracle" }
+const DIRS = ["pg-my", "my-pg", "pg-mg", "mg-pg", "my-mg", "mg-my", "pg-pg", "my-my", "mg-mg", "ora-pg", "pg-ora", "ora-my", "my-ora", "ora-mg", "mg-ora", "ora-ora"]
 
 const arah = process.argv[2]
 const keep = process.argv.includes("--keep")
@@ -83,7 +86,27 @@ if (srcEng === "mg" || tgtEng === "mg") {
   mongoPass = decodeURIComponent(p ?? "")
   mongoUriNoCred = m[1] + m[3]
 }
-const secretValues = [S.pgPass, S.pgSuperPass, S.myRootPass, S.adminPass, secret("rm_secret_key"), secret("mysql_rm_password"), mongoPass, mongoUri]
+// Oracle: password SYSTEM (admin PDB) dan C##RM_CDC dari ~/oracle-rm.env (server/scripts/oracle-uji.sh); password
+// pemilik schema uji dibuat acak per jalan
+const oraInvolved = srcEng === "ora" || tgtEng === "ora"
+/** ORA_VERSI=21: Oracle XE 21c (container oracle-rm-21, port 1522, ~/oracle-rm-21.env); hasil ditulis ke <arah>-21c.json */
+const ORA21 = process.env.ORA_VERSI === "21"
+const ORA_TLS = process.env.ORA_TLS === "1"
+const ORA = { system: "", cdc: "", host: "127.0.0.1", port: ORA21 ? 1522 : 1521, pdb: ORA21 ? "XEPDB1" : "FREEPDB1", cdb: ORA21 ? "XE" : "FREE", owner: {} as Record<string, string> }
+if (oraInvolved) {
+  let raw: string
+  try {
+    raw = readFileSync(path.join(home, ORA21 ? "oracle-rm-21.env" : "oracle-rm.env"), "utf8")
+  } catch {
+    console.error("~/oracle-rm.env tidak ada: jalankan server/scripts/oracle-uji.sh pasang dulu. Berhenti.")
+    process.exit(3)
+  }
+  const env = (k: string) => new RegExp(`^${k}=(.*)$`, "m").exec(raw)?.[1]?.trim() ?? ""
+  ORA.system = env("ORACLE_PASSWORD")
+  ORA.cdc = env("RM_CDC_PASSWORD")
+}
+const oraOwnerPass = "Rm" + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 8).toUpperCase()
+const secretValues = [S.pgPass, S.pgSuperPass, S.myRootPass, S.adminPass, secret("rm_secret_key"), secret("mysql_rm_password"), mongoPass, mongoUri, ORA.system, ORA.cdc, oraOwnerPass]
   .filter((s) => s && s.length >= 4)
   .flatMap((s) => [s, encodeURIComponent(s)])
 function redact(s: string): string {
@@ -252,6 +275,71 @@ const MY_DDL = [
      DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`,
 ]
 
+// Oracle sumber: tanpa BOOLEAN (19c), NAME boleh NULL karena '' = NULL di Oracle
+const ORA_DDL = [
+  `CREATE TABLE MX_CUSTOMERS (ID NUMBER(10) PRIMARY KEY, NAME VARCHAR2(200 CHAR), EMAIL VARCHAR2(255 CHAR), BALANCE NUMBER(12,2), ACTIVE NUMBER(1),
+     SCORE BINARY_DOUBLE, BORN DATE, CREATED_AT TIMESTAMP(3), NOTES CLOB)`,
+  `CREATE TABLE MX_ORDERS (ID NUMBER(10) PRIMARY KEY, CUSTOMER_ID NUMBER(10), TOTAL NUMBER(12,2), STATUS VARCHAR2(40 CHAR), PLACED_AT TIMESTAMP(3))`,
+]
+const ORA_SESSION = [
+  `ALTER SESSION SET TIME_ZONE = '+00:00'`,
+  `ALTER SESSION SET NLS_DATE_FORMAT = 'YYYY-MM-DD HH24:MI:SS'`,
+  `ALTER SESSION SET NLS_TIMESTAMP_FORMAT = 'YYYY-MM-DD HH24:MI:SS.FF6'`,
+  `ALTER SESSION SET NLS_TIMESTAMP_TZ_FORMAT = 'YYYY-MM-DD HH24:MI:SS.FF6TZH:TZM'`,
+  `ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,'`,
+]
+/** who: "system" (admin PDB), "cdc" (C##RM_CDC di CDB root) atau nama schema uji (pemiliknya). */
+async function oraConn(who: string) {
+  const c =
+    who === "system"
+      ? await oracledb.getConnection({ user: "SYSTEM", password: ORA.system, connectString: `${ORA.host}:${ORA.port}/${ORA.pdb}` })
+      : who === "cdc"
+        ? await oracledb.getConnection({ user: "C##RM_CDC", password: ORA.cdc, connectString: `${ORA.host}:${ORA.port}/${ORA.cdb}` })
+        : await oracledb.getConnection({ user: who, password: oraOwnerPass, connectString: `${ORA.host}:${ORA.port}/${ORA.pdb}` })
+  for (const q of ORA_SESSION) await c.execute(q)
+  return c
+}
+// NUMBER/CLOB sebagai teks (decimal persis); tanggal lewat TO_CHAR di oraSelectList
+oracledb.fetchAsString = [oracledb.NUMBER, oracledb.CLOB]
+/** SELECT-daftar kolom Oracle dengan tanggal/waktu diformat di server (UTC), agar tidak lewat Date JS (zona lokal VM). */
+async function oraSelectList(c: oracledb.Connection, owner: string, table: string): Promise<string> {
+  const r = await c.execute<[string, string]>(`SELECT column_name, data_type FROM all_tab_columns WHERE owner = :o AND table_name = :t ORDER BY column_id`, { o: owner, t: table })
+  return (r.rows ?? [])
+    .map(([name, type]) => {
+      const q = `"${name}"`
+      if (type === "DATE") return `TO_CHAR(${q}, 'YYYY-MM-DD HH24:MI:SS') AS ${q}`
+      if (/^TIMESTAMP\(\d\) WITH (LOCAL )?TIME ZONE$/.test(type)) return `TO_CHAR(SYS_EXTRACT_UTC(${q}), 'YYYY-MM-DD HH24:MI:SS.FF6') || 'Z' AS ${q}`
+      if (/^TIMESTAMP/.test(type)) return `TO_CHAR(${q}, 'YYYY-MM-DD HH24:MI:SS.FF6') AS ${q}`
+      return q
+    })
+    .join(", ")
+}
+
+const ORA_FETCH = {
+  outFormat: oracledb.OUT_FORMAT_OBJECT,
+  fetchTypeHandler: (m: oracledb.Metadata<unknown>) =>
+    m.dbType === oracledb.DB_TYPE_NUMBER ||
+    m.dbType === oracledb.DB_TYPE_CLOB ||
+    m.dbType === oracledb.DB_TYPE_DATE ||
+    m.dbType === oracledb.DB_TYPE_TIMESTAMP ||
+    m.dbType === oracledb.DB_TYPE_TIMESTAMP_TZ ||
+    m.dbType === oracledb.DB_TYPE_TIMESTAMP_LTZ
+      ? { type: oracledb.STRING }
+      : undefined,
+}
+/** nilai logis → bind Oracle, dan ekspresi placeholder-nya */
+function oraValue(col: string, v: unknown): unknown {
+  if (v === undefined || v === null) return null
+  if (LTYPE[col] === "bool") return v ? 1 : 0
+  return v
+}
+function oraExpr(col: string, ph: string): string {
+  if (LTYPE[col] === "date") return `TO_DATE(${ph}, 'YYYY-MM-DD')`
+  if (LTYPE[col] === "ts") return `TO_TIMESTAMP(${ph}, 'YYYY-MM-DD HH24:MI:SS.FF3')`
+  if (LTYPE[col] === "dec") return `TO_NUMBER(${ph})`
+  return ph
+}
+
 const rawPgTypes = {
   getTypeParser: (oid: number, fmt?: any) => ([1082, 1114, 1184].includes(oid) ? (v: string) => v : pg.types.getTypeParser(oid, fmt)),
 }
@@ -301,12 +389,14 @@ async function mongo() {
   return mongoClient
 }
 
-const dbName = (eng: Eng, role: "src" | "tgt") => (eng === "mg" ? `rm_mx_${tag}_${role}` : `mx_${tag}_${role}`)
+const dbName = (eng: Eng, role: "src" | "tgt") =>
+  eng === "mg" ? `rm_mx_${tag}_${role}` : eng === "ora" ? `RM_MX_${tag}_${role}`.toUpperCase() : `mx_${tag}_${role}`
+const validDb = (db: string) => db.startsWith("mx_") || db.startsWith("rm_mx_") || /^RM_MX_[A-Z0-9_]+$/.test(db)
 const SRC_DB = dbName(srcEng, "src")
 const TGT_DB = dbName(tgtEng, "tgt")
 
 async function createDb(eng: Eng, db: string) {
-  if (!db.startsWith("mx_") && !db.startsWith("rm_mx_")) throw new Error(`nama DB uji tidak sah: ${db}`)
+  if (!validDb(db)) throw new Error(`nama DB uji tidak sah: ${db}`)
   await dropDb(eng, db)
   if (eng === "pg") {
     const c = await pgClient("postgres", true)
@@ -323,10 +413,19 @@ async function createDb(eng: Eng, db: string) {
       await c.end()
     }
   }
+  else if (eng === "ora") {
+    const c = await oraConn("system")
+    try {
+      await c.execute(`CREATE USER ${db} IDENTIFIED BY "${oraOwnerPass}" QUOTA UNLIMITED ON USERS`)
+      await c.execute(`GRANT CREATE SESSION, CREATE TABLE TO ${db}`)
+    } finally {
+      await c.close()
+    }
+  }
   // MongoDB: database dibuat otomatis saat koleksi pertama ditulis
 }
 async function dropDb(eng: Eng, db: string) {
-  if (!db.startsWith("mx_") && !db.startsWith("rm_mx_")) throw new Error(`menolak menghapus DB ${db}`)
+  if (!validDb(db)) throw new Error(`menolak menghapus DB ${db}`)
   if (eng === "pg") {
     const c = await pgClient("postgres", true)
     try {
@@ -344,6 +443,18 @@ async function dropDb(eng: Eng, db: string) {
       await c.query(`DROP DATABASE IF EXISTS \`${db}\``)
     } finally {
       await c.end()
+    }
+  } else if (eng === "ora") {
+    const c = await oraConn("system")
+    try {
+      const r = await c.execute<[number]>(`SELECT COUNT(*) FROM dba_users WHERE username = :u`, { u: db })
+      if (Number(r.rows?.[0]?.[0])) {
+        const ses = await c.execute<[number, number]>(`SELECT sid, serial# FROM v$session WHERE username = :u`, { u: db })
+        for (const [sid, serial] of ses.rows ?? []) await c.execute(`ALTER SYSTEM KILL SESSION '${sid},${serial}' IMMEDIATE`).catch(() => {})
+        await c.execute(`DROP USER ${db} CASCADE`)
+      }
+    } finally {
+      await c.close()
     }
   } else {
     await (await mongo()).db(db).dropDatabase()
@@ -417,6 +528,44 @@ async function seed(eng: Eng, db: string) {
     } finally {
       await c.end()
     }
+  } else if (eng === "ora") {
+    const c = await oraConn(db)
+    try {
+      for (const ddl of ORA_DDL) await c.execute(ddl)
+      for (const table of Object.keys(data) as Table[]) {
+        const cols = COLS[table]
+        const sql = `INSERT INTO ${table.toUpperCase()} (${cols.map((x) => x.toUpperCase()).join(",")}) VALUES (${cols.map((col, i) => oraExpr(col, `:${i + 1}`)).join(",")})`
+        const rows = data[table].map((r) => cols.map((col) => oraValue(col, r[col])))
+        const bindDefs = cols.map((col, j) =>
+          LTYPE[col] === "dbl"
+            ? { type: oracledb.DB_TYPE_BINARY_DOUBLE }
+            : LTYPE[col] === "int" || LTYPE[col] === "bool"
+              ? { type: oracledb.NUMBER }
+              : { type: oracledb.STRING, maxSize: Math.max(1, ...rows.map((r) => (r[j] === null ? 0 : Buffer.byteLength(String(r[j]))))) }
+        )
+        // CLOB > 4000 byte tidak bisa lewat bind teks: baris itu ditulis terpisah
+        const big = (r: unknown[]) => r.some((v) => typeof v === "string" && Buffer.byteLength(v) > 4000)
+        const small = rows.filter((r) => !big(r))
+        for (let i = 0; i < small.length; i += 2000) {
+          await c.executeMany(sql, small.slice(i, i + 2000), {
+            bindDefs: bindDefs.map((d, j) => (d.type === oracledb.STRING ? { ...d, maxSize: Math.min(4000, d.maxSize!) } : d)),
+          })
+        }
+        for (const r of rows.filter(big)) await c.execute(sql, r.map((v) => (typeof v === "string" && Buffer.byteLength(v) > 4000 ? { val: v, type: oracledb.DB_TYPE_CLOB } : v)))
+      }
+      await c.commit()
+    } finally {
+      await c.close()
+    }
+    const a = await oraConn("system")
+    try {
+      for (const t of ["MX_CUSTOMERS", "MX_ORDERS"]) {
+        await a.execute(`ALTER TABLE ${db}.${t} ADD SUPPLEMENTAL LOG DATA (PRIMARY KEY) COLUMNS`)
+        await a.execute(`BEGIN DBMS_STATS.GATHER_TABLE_STATS('${db}', '${t}'); END;`)
+      }
+    } finally {
+      await a.close()
+    }
   } else {
     const d = (await mongo()).db(db)
     for (const table of Object.keys(data) as Table[]) {
@@ -474,6 +623,36 @@ async function applyOps(eng: Eng, db: string, ops: Op[], tx: boolean) {
     } finally {
       await c.end()
     }
+  } else if (eng === "ora") {
+    const c = await oraConn(db)
+    const bindOf = (col: string, v: unknown) => {
+      const x = oraValue(col, v)
+      return typeof x === "string" && Buffer.byteLength(x) > 4000 ? { val: x, type: oracledb.DB_TYPE_CLOB } : x
+    }
+    try {
+      for (const op of ops) {
+        const T = op.table.toUpperCase()
+        if (op.kind === "insert") {
+          const cols = COLS[op.table]
+          await c.execute(
+            `INSERT INTO ${T} (${cols.map((x) => x.toUpperCase()).join(",")}) VALUES (${cols.map((col, i) => oraExpr(col, `:${i + 1}`)).join(",")})`,
+            cols.map((col) => bindOf(col, (op.row as unknown as Row)[col])) as oracledb.BindParameters
+          )
+        } else if (op.kind === "update") {
+          const set = { ...op.set, ...Object.fromEntries((op.unset ?? []).map((k) => [k, null])) }
+          const keys = Object.keys(set)
+          await c.execute(`UPDATE ${T} SET ${keys.map((k, i) => `${k.toUpperCase()} = ${oraExpr(k, `:${i + 1}`)}`).join(", ")} WHERE ID = :${keys.length + 1}`, [
+            ...keys.map((k) => bindOf(k, set[k])),
+            op.id,
+          ] as oracledb.BindParameters)
+        } else if (op.kind === "delete") await c.execute(`DELETE FROM ${T} WHERE ID = :1`, [op.id])
+        else await c.execute(`UPDATE ${T} SET ID = :1 WHERE ID = :2`, [op.to, op.from])
+        if (!tx) await c.commit()
+      }
+      if (tx) await c.commit()
+    } finally {
+      await c.close()
+    }
   } else {
     const client = await mongo()
     const d = client.db(db)
@@ -529,6 +708,16 @@ async function readAll(eng: Eng, db: string, schema: string | null, table: Table
       await c.end()
     }
   }
+  if (eng === "ora") {
+    const c = await oraConn("system")
+    try {
+      const r = await c.execute<Row>(`SELECT ${await oraSelectList(c, db, table.toUpperCase())} FROM ${db}.${table.toUpperCase()}`, [], ORA_FETCH as oracledb.ExecuteOptions)
+      // kolom Oracle huruf besar; pembanding memakai nama logis huruf kecil ("_id" tetap)
+      return (r.rows ?? []).map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k.toLowerCase(), v])))
+    } finally {
+      await c.close()
+    }
+  }
   return (await (await mongo()).db(db).collection(table).find({}).toArray()) as Row[]
 }
 
@@ -573,6 +762,8 @@ function tsCanon(v: unknown): string {
 }
 /** Nilai logis kanonik (pembanding "nilai") dan representasi mentah (pembanding "persis"). */
 function canon(col: string, v: unknown): { val: string; raw: string } {
+  // Oracle menyimpan '' sebagai NULL
+  if (oraInvolved && v === "") return { val: "null", raw: "empty" }
   if (v === null || v === undefined) return { val: "null", raw: v === undefined ? "missing" : "null" }
   switch (LTYPE[col]) {
     case "int":
@@ -714,6 +905,22 @@ async function targetTypes(): Promise<unknown> {
       await c.end()
     }
   }
+  if (tgtEng === "ora") {
+    const c = await oraConn("system")
+    try {
+      return (
+        await c.execute(
+          `SELECT table_name AS T, column_name AS C, data_type || CASE WHEN data_type = 'NUMBER' THEN '(' || data_precision || ',' || data_scale || ')'
+             WHEN data_type LIKE '%CHAR%' THEN '(' || char_length || ')' END AS TYPE, nullable AS IS_NULLABLE
+             FROM all_tab_columns WHERE owner = :o ORDER BY table_name, column_id`,
+          { o: TGT_DB },
+          { outFormat: oracledb.OUT_FORMAT_OBJECT }
+        )
+      ).rows
+    } finally {
+      await c.close()
+    }
+  }
   const c = await myConn(TGT_DB)
   try {
     return (
@@ -728,8 +935,10 @@ async function targetTypes(): Promise<unknown> {
   }
 }
 const EXPECT_BSON: Record<string, string[]> = {
-  _id: ["int", "long"], id: ["int", "long"], customer_id: ["int", "long"], name: ["string"], status: ["string"],
-  email: ["string", "null"], notes: ["string", "null"], balance: ["decimal"], total: ["decimal"], active: ["bool"],
+  _id: ["int", "long"], id: ["int", "long"], customer_id: ["int", "long"], name: srcEng === "ora" ? ["string", "null"] : ["string"], status: ["string"],
+  email: ["string", "null"], notes: ["string", "null"], balance: ["decimal"], total: ["decimal"],
+  // Oracle 19c tidak punya BOOLEAN: NUMBER(1) sumber menjadi bilangan
+  active: srcEng === "ora" ? ["int", "long"] : ["bool"],
   score: ["double"], born: ["date"], created_at: ["date"], placed_at: ["date"],
 }
 function bsonTypeIssues(types: any): string[] {
@@ -773,6 +982,19 @@ async function sourceLeftovers(): Promise<Record<string, unknown>> {
       await c.end()
     }
   }
+  if (srcEng === "ora") {
+    const c = await oraConn("cdc")
+    try {
+      const ses = await c.execute(
+        `SELECT sid, program, status, TO_CHAR(logon_time, 'YYYY-MM-DD HH24:MI:SS') AS logon FROM v$session WHERE username = USER AND sid <> SYS_CONTEXT('USERENV', 'SID')`,
+        [],
+        { outFormat: oracledb.OUT_FORMAT_OBJECT }
+      )
+      return { oracleCdcSessions: ses.rows }
+    } finally {
+      await c.close()
+    }
+  }
   try {
     const ops = await (await mongo())
       .db("admin")
@@ -786,6 +1008,7 @@ async function sourceLeftovers(): Promise<Record<string, unknown>> {
 function leftoverCount(l: Record<string, any>): number {
   if (srcEng === "pg") return l.slots.length + l.publications.length
   if (srcEng === "my") return (l.binlogDumpOrSourceConnections as any[]).filter((r) => String(r.COMMAND).startsWith("Binlog Dump")).length
+  if (srcEng === "ora") return (l.oracleCdcSessions as any[]).length
   return Array.isArray(l.mongoOpsOnSourceDb) ? l.mongoOpsOnSourceDb.filter((o: any) => o.changeStream).length : 0
 }
 
@@ -808,9 +1031,18 @@ function connBody(eng: Eng, role: "src" | "tgt", db: string) {
   const name = `mx ${arah} ${role === "src" ? "sumber" : "target"}`
   if (eng === "pg") return { name, type: "postgresql", host: "127.0.0.1", port: 5432, database: db, username: S.pgUser, password: S.pgPass, options: {}, maxConcurrentJobs: 2 }
   if (eng === "my") return { name, type: "mysql", host: "127.0.0.1", port: 3306, database: db, username: "root", password: S.myRootPass, options: {}, maxConcurrentJobs: 2 }
+  if (eng === "ora") {
+    // sumber: user CDC (LogMiner di CDB root, baca tabel AS OF SCN); target: pemilik schema uji
+    // ORA_TLS=1: koneksi aplikasi lewat TCPS (oracle-uji.sh tls) dengan verifikasi sertifikat penuh; rm-api harus
+    // memercayai CA uji (NODE_EXTRA_CA_CERTS). Pemeriksaan skrip sendiri tetap lewat TCP biasa.
+    const net = ORA_TLS ? { host: "localhost", port: ORA21 ? 2485 : 2484 } : { host: ORA.host, port: ORA.port }
+    const ssl = ORA_TLS ? { ssl: "verify" } : {}
+    if (role === "src") return { name, type: "oracle", ...net, database: ORA.pdb, username: "C##RM_CDC", password: ORA.cdc, options: { cdbService: ORA.cdb, schemas: [db], ...ssl }, maxConcurrentJobs: 2 }
+    return { name, type: "oracle", ...net, database: ORA.pdb, username: db, password: oraOwnerPass, options: { ...ssl }, maxConcurrentJobs: 2 }
+  }
   return { name, type: "mongodb", host: "192.168.0.180", port: 27017, database: db, username: mongoUser, password: mongoPass, options: { uri: mongoUriNoCred }, maxConcurrentJobs: 2 }
 }
-const tableKey = (eng: Eng, db: string, t: Table) => (eng === "pg" ? `public.${t}` : `${db}.${t}`)
+const tableKey = (eng: Eng, db: string, t: Table) => (eng === "pg" ? `public.${t}` : eng === "ora" ? `${db}.${t.toUpperCase()}` : `${db}.${t}`)
 
 async function waitFor<T>(label: string, timeoutMs: number, fn: () => Promise<T | null | undefined | false>, everyMs = 1000): Promise<T> {
   const start = Date.now()
@@ -966,7 +1198,7 @@ const ids: { src?: string; tgt?: string; pipeline?: string; job?: string } = {}
 
 function save() {
   result.finishedAt = new Date().toISOString()
-  writeFileSync(path.join(outDir, `${arah}.json`), JSON.stringify(redactDeep(result), null, 2))
+  writeFileSync(path.join(outDir, `${arah}${ORA21 ? "-21c" : ""}${ORA_TLS ? "-tls" : ""}.json`), JSON.stringify(redactDeep(result), null, 2))
 }
 function fail(step: string, err: unknown) {
   const msg = redact((err as Error)?.message ?? String(err))

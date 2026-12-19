@@ -5,6 +5,7 @@ import { toCanonicalDate, toCanonicalTimestamp } from "../../src/core/canonical.
 import { decodeStorable, encodeStorable, storableText } from "../../src/core/serde.js"
 import type { TableMapping } from "../../src/core/definition.js"
 import { diffColumns, evolveMapping, isWidening, observedDrift, widenFromDocuments } from "../../src/engine/schema-evolution.js"
+import { targetName } from "../../src/core/draft.js"
 import { groupBulk } from "../../src/connectors/mongodb/connector.js"
 import { truncatedTable } from "../../src/connectors/mysql/cdc.js"
 import { canonicalMysqlValue, isZeroDate, mysqlColumnFromType } from "../../src/connectors/mysql/types.js"
@@ -59,6 +60,14 @@ describe("perubahan skema sumber", () => {
     m.columns[1].target = "color"
     const r = evolveMapping(m, { added: [col("color", "int")], removed: [], widened: [], otherTypeChanges: [] })
     expect(r.mapping.columns.find((c) => c.source === "color")?.target).toBe("color_2")
+  })
+
+  it("nama kolom baru mengikuti aturan nama draf (Oracle HURUF BESAR ↔ huruf kecil)", () => {
+    const add = { added: [col("COLOR", "string")], removed: [], widened: [], otherTypeChanges: [] }
+    const toPg = evolveMapping(mapping(["id", "qty"]), add, (n) => targetName(n, "oracle", "postgresql"))
+    expect(toPg.mapping.columns.find((c) => c.source === "COLOR")?.target).toBe("color")
+    const toOra = evolveMapping(mapping(["id", "qty"]), { ...add, added: [col("color", "string")] }, (n) => targetName(n, "postgresql", "oracle"))
+    expect(toOra.mapping.columns.find((c) => c.source === "color")?.target).toBe("COLOR")
   })
 
   it("deteksi dari event: kolom tak dikenal, atau insert tanpa kolom yang dikenal", () => {

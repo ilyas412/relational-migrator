@@ -21,11 +21,12 @@ import { fileURLToPath } from "node:url"
 import pg from "pg"
 import mysql from "mysql2/promise"
 import { Decimal128, Double, Int32, Long, MongoClient } from "mongodb"
+import oracledb from "oracledb"
 
-type Eng = "pg" | "my" | "mg"
+type Eng = "pg" | "my" | "mg" | "ora"
 type Row = Record<string, any>
-const ENG_NAME: Record<Eng, string> = { pg: "PostgreSQL", my: "MySQL", mg: "MongoDB" }
-const DIRS = ["pg-my", "my-pg", "pg-mg", "mg-pg", "my-mg", "mg-my", "pg-pg", "my-my", "mg-mg"]
+const ENG_NAME: Record<Eng, string> = { pg: "PostgreSQL", my: "MySQL", mg: "MongoDB", ora: "Oracle" }
+const DIRS = ["pg-my", "my-pg", "pg-mg", "mg-pg", "my-mg", "mg-my", "pg-pg", "my-my", "mg-mg", "ora-pg", "pg-ora", "ora-my", "my-ora", "ora-mg", "mg-ora", "ora-ora"]
 
 const arah = process.argv[2]
 const keep = process.argv.includes("--keep")
@@ -81,7 +82,40 @@ if (srcEng === "mg" || tgtEng === "mg") {
     return { host, port: Number(port || 27017) }
   })
 }
-const extraSecrets: string[] = []
+// Oracle (container uji, server/scripts/oracle-uji.sh): password dari ~/oracle-rm.env, tidak pernah dicetak
+const oraInvolved = srcEng === "ora" || tgtEng === "ora"
+/** ORA_VERSI=21: Oracle XE 21c (container oracle-rm-21, port 1522, ~/oracle-rm-21.env); hasil ditulis ke <arah>-21c.json */
+const ORA21 = process.env.ORA_VERSI === "21"
+const ORA = { system: "", cdc: "", host: "127.0.0.1", port: ORA21 ? 1522 : 1521, pdb: ORA21 ? "XEPDB1" : "FREEPDB1", cdb: ORA21 ? "XE" : "FREE" }
+if (oraInvolved) {
+  const raw = readFileSync(path.join(home, ORA21 ? "oracle-rm-21.env" : "oracle-rm.env"), "utf8")
+  const env = (k: string) => new RegExp(`^${k}=(.*)$`, "m").exec(raw)?.[1]?.trim() ?? ""
+  ORA.system = env("ORACLE_PASSWORD")
+  ORA.cdc = env("RM_CDC_PASSWORD")
+}
+const oraOwnerPass = "Rm" + randomBytes(9).toString("hex")
+const oraScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "oracle-uji.sh")
+oracledb.fetchAsString = [oracledb.NUMBER, oracledb.CLOB]
+/** SELECT-daftar kolom Oracle dengan tanggal/waktu diformat di server (UTC), agar tidak lewat Date JS (zona lokal VM). */
+async function oraSelectList(c: oracledb.Connection, owner: string, table: string): Promise<string> {
+  const r = await c.execute<[string, string]>(`SELECT column_name, data_type FROM all_tab_columns WHERE owner = :o AND table_name = :t ORDER BY column_id`, { o: owner, t: table })
+  return (r.rows ?? [])
+    .map(([name, type]) => {
+      const q = `"${name}"`
+      if (type === "DATE") return `TO_CHAR(${q}, 'YYYY-MM-DD HH24:MI:SS') AS ${q}`
+      if (/^TIMESTAMP\(\d\) WITH (LOCAL )?TIME ZONE$/.test(type)) return `TO_CHAR(SYS_EXTRACT_UTC(${q}), 'YYYY-MM-DD HH24:MI:SS.FF6') || 'Z' AS ${q}`
+      if (/^TIMESTAMP/.test(type)) return `TO_CHAR(${q}, 'YYYY-MM-DD HH24:MI:SS.FF6') AS ${q}`
+      return q
+    })
+    .join(", ")
+}
+
+/** PL/SQL (CDB root): putus semua sesi user CDC */
+const ORA_KILL_CDC =
+  "BEGIN FOR s IN (SELECT sid, serial# sn FROM v$session WHERE username = 'C##RM_CDC') LOOP " +
+  "BEGIN EXECUTE IMMEDIATE 'ALTER SYSTEM KILL SESSION ' || CHR(39) || s.sid || ',' || s.sn || CHR(39) || ' IMMEDIATE'; " +
+  "EXCEPTION WHEN OTHERS THEN NULL; END; END LOOP; END;\n/\n" // sesi yang sudah selesai sendiri (ORA-00030) bukan masalah
+const extraSecrets: string[] = [ORA.system, ORA.cdc, oraOwnerPass]
 function redact(s: string): string {
   let out = s.replace(/(mongodb(?:\+srv)?:\/\/)[^@/\s]+@/g, "$1***@")
   const vals = [S.pgPass, S.pgSuperPass, S.myRootPass, S.adminPass, secret("rm_secret_key"), secret("mysql_rm_password"), mongoPass, mongoUri, ...extraSecrets]
@@ -167,7 +201,59 @@ async function mongo() {
   return mongoClient
 }
 
-const dbName = (eng: Eng, role: "src" | "tgt") => (eng === "mg" ? `rm_mx_kt_${tag}_${role}` : `mx_kt_${tag}_${role}`)
+// Oracle: who = "system" (admin PDB), "cdc" (C##RM_CDC di CDB root) atau nama schema uji (pemiliknya)
+async function oraDo<T>(who: string, fn: (c: oracledb.Connection) => Promise<T>): Promise<T> {
+  const c =
+    who === "system"
+      ? await oracledb.getConnection({ user: "SYSTEM", password: ORA.system, connectString: `${ORA.host}:${ORA.port}/${ORA.pdb}` })
+      : who === "cdc"
+        ? await oracledb.getConnection({ user: "C##RM_CDC", password: ORA.cdc, connectString: `${ORA.host}:${ORA.port}/${ORA.cdb}` })
+        : await oracledb.getConnection({ user: who, password: oraOwnerPass, connectString: `${ORA.host}:${ORA.port}/${ORA.pdb}` })
+  try {
+    for (const q of [
+      `ALTER SESSION SET TIME_ZONE = '+00:00'`,
+      `ALTER SESSION SET NLS_TIMESTAMP_FORMAT = 'YYYY-MM-DD HH24:MI:SS.FF6'`,
+      `ALTER SESSION SET NLS_DATE_FORMAT = 'YYYY-MM-DD HH24:MI:SS'`,
+      `ALTER SESSION SET NLS_NUMERIC_CHARACTERS = '.,'`,
+    ])
+      await c.execute(q)
+    return await fn(c)
+  } finally {
+    await c.close().catch(() => {})
+  }
+}
+/** SQL sebagai SYS di CDB root (lewat container): ganti password user umum, putus sesi, ganti log. stdin, tidak dicetak. */
+function oraRoot(sqlText: string) {
+  try {
+    return execFileSync("bash", [oraScript, "sql", "root"], { input: sqlText, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] })
+  } catch (err) {
+    const e = err as { stdout?: string; stderr?: string; message: string }
+    // pesan ORA- dari sqlplus ada di stdout (tanpa teks perintah, jadi tanpa password)
+    const ora = `${e.stdout ?? ""}`.split("\n").filter((l) => /ORA-|SP2-/.test(l)).join(" ")
+    throw new Error(`SQL root gagal: ${ora || e.message.split("\n")[0]}`)
+  }
+}
+const oraExpr = (col: string, ph: string) => (LT[col] === "ts" ? `TO_TIMESTAMP(${ph}, 'YYYY-MM-DD HH24:MI:SS.FF6')` : LT[col] === "dec" ? `TO_NUMBER(${ph})` : ph)
+const oraCol = (c: string) => c.toUpperCase()
+/** nama sederhana disimpan Oracle dalam HURUF BESAR; nama lain (spasi, huruf campuran) persis seperti dikutip */
+const oraName = (n: string) => (/^[a-z_][a-z0-9_$#]*$/i.test(n) ? n.toUpperCase() : n)
+/** kolom HURUF BESAR sederhana → huruf kecil (sama dengan kolom kt_* di mesin lain); nama kutipan tetap */
+const oraKey = (k: string) => (/^[A-Z_][A-Z0-9_$#]*$/.test(k) ? k.toLowerCase() : k)
+/** supplemental logging untuk tabel sumber yang dibuat di tengah skenario (CDC LogMiner butuh kunci/semua kolom di redo) */
+async function oraSupp(table: string, kind: "PRIMARY KEY" | "ALL" = "PRIMARY KEY") {
+  await oraDo("system", (c) => c.execute(`ALTER TABLE ${SRC_DB}."${oraName(table)}" ADD SUPPLEMENTAL LOG DATA (${kind}) COLUMNS`))
+}
+async function restartOracle() {
+  const s = Date.now()
+  execFileSync("bash", [oraScript, "henti"], { stdio: "ignore" })
+  execFileSync("bash", [oraScript, "mulai"], { stdio: "ignore", timeout: 900_000 })
+  await waitFor("Oracle hidup", 600_000, async () => oraDo("system", async () => true))
+  return (Date.now() - s) / 1000
+}
+
+const dbName = (eng: Eng, role: "src" | "tgt") =>
+  eng === "mg" ? `rm_mx_kt_${tag}_${role}` : eng === "ora" ? `RM_KT_${tag}_${role}`.toUpperCase() : `mx_kt_${tag}_${role}`
+const validDb = (db: string) => db.startsWith("mx_") || db.startsWith("rm_mx_") || /^RM_KT_[A-Z0-9_]+$/.test(db)
 const SRC_DB = dbName(srcEng, "src")
 const TGT_DB = dbName(tgtEng, "tgt")
 const tgtSchema = tgtEng === "pg" ? "public" : null
@@ -175,14 +261,27 @@ const srcKey = srcEng === "mg" ? "_id" : "id"
 const tgtKey = tgtEng === "mg" || srcEng === "mg" ? "_id" : "id"
 
 async function createDb(eng: Eng, db: string, owner?: string) {
-  if (!db.startsWith("mx_") && !db.startsWith("rm_mx_")) throw new Error(`nama DB uji tidak sah: ${db}`)
+  if (!validDb(db)) throw new Error(`nama DB uji tidak sah: ${db}`)
   await dropDb(eng, db)
-  if (eng === "pg") await pgDo("postgres", (c) => c.query(`CREATE DATABASE ${db} OWNER ${owner ?? S.pgUser}`), { superuser: true })
+  if (eng === "ora")
+    await oraDo("system", async (c) => {
+      await c.execute(`CREATE USER ${db} IDENTIFIED BY "${oraOwnerPass}" QUOTA UNLIMITED ON USERS`)
+      await c.execute(`GRANT CREATE SESSION, CREATE TABLE TO ${db}`)
+    })
+  else if (eng === "pg") await pgDo("postgres", (c) => c.query(`CREATE DATABASE ${db} OWNER ${owner ?? S.pgUser}`), { superuser: true })
   else if (eng === "my") await myDo(undefined, (c) => c.query(`CREATE DATABASE \`${db}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`))
 }
 async function dropDb(eng: Eng, db: string) {
-  if (!db.startsWith("mx_") && !db.startsWith("rm_mx_")) throw new Error(`menolak menghapus DB ${db}`)
-  if (eng === "pg") {
+  if (!validDb(db)) throw new Error(`menolak menghapus DB ${db}`)
+  if (eng === "ora") {
+    await oraDo("system", async (c) => {
+      const r = await c.execute<[string]>(`SELECT COUNT(*) FROM dba_users WHERE username = :u`, { u: db })
+      if (!Number(r.rows?.[0]?.[0])) return
+      const ses = await c.execute<[string, string]>(`SELECT sid, serial# FROM v$session WHERE username = :u`, { u: db })
+      for (const [sid, serial] of ses.rows ?? []) await c.execute(`ALTER SYSTEM KILL SESSION '${sid},${serial}' IMMEDIATE`).catch(() => {})
+      await c.execute(`DROP USER ${db} CASCADE`)
+    })
+  } else if (eng === "pg") {
     await pgDo(
       "postgres",
       async (c) => {
@@ -210,6 +309,10 @@ function item(i: number, over: Row = {}): Row {
 }
 const range = (a: number, n: number) => Array.from({ length: n }, (_, k) => a + k)
 
+const ORA_DDL = [
+  `CREATE TABLE KT_ITEMS (ID NUMBER(10) PRIMARY KEY, NAME VARCHAR2(100 CHAR), QTY NUMBER(10), PRICE NUMBER(12,2), NOTE VARCHAR2(400 CHAR), UPDATED_AT TIMESTAMP(6))`,
+  `CREATE TABLE KT_LOGS (ID NUMBER(10) PRIMARY KEY, MSG VARCHAR2(400 CHAR))`,
+]
 const PG_DDL = [
   `CREATE TABLE kt_items (id int PRIMARY KEY, name varchar(100), qty int, price numeric(12,2), note text, updated_at timestamp(6))`,
   `CREATE TABLE kt_logs (id int PRIMARY KEY, msg text)`,
@@ -251,6 +354,22 @@ async function insertRows(eng: Eng, db: string, table: string, rows: Row[], tx =
     for (let i = 0; i < rows.length; i += 1000) await coll.insertMany(rows.slice(i, i + 1000).map(toDoc), { ordered: true })
     return
   }
+  if (eng === "ora") {
+    const cols = Object.keys(rows[0])
+    const sqlText = `INSERT INTO ${table.toUpperCase()} (${cols.map(oraCol).join(",")}) VALUES (${cols.map((c, i) => oraExpr(c, `:${i + 1}`)).join(",")})`
+    const binds = rows.map((r) => cols.map((c) => (r[c] === undefined ? null : r[c])))
+    const bindDefs = cols.map((c, j) =>
+      LT[c] === "int" ? { type: oracledb.NUMBER } : { type: oracledb.STRING, maxSize: Math.max(1, ...binds.map((b) => (b[j] === null ? 0 : Buffer.byteLength(String(b[j]))))) }
+    )
+    await oraDo(db, async (c) => {
+      for (let i = 0; i < binds.length; i += 2000) {
+        await c.executeMany(sqlText, binds.slice(i, i + 2000), { bindDefs })
+        if (!tx) await c.commit()
+      }
+      await c.commit()
+    })
+    return
+  }
   const cols = Object.keys(rows[0])
   const q = (c: string) => (eng === "pg" ? `"${c}"` : `\`${c}\``)
   const run = async (exec: (sql: string, vals: unknown[]) => Promise<unknown>) => {
@@ -286,6 +405,17 @@ async function updateRows(eng: Eng, db: string, table: string, ids: number[], se
     }
     return
   }
+  if (eng === "ora") {
+    await oraDo(db, async (c) => {
+      for (const id of ids) {
+        const st = f(id)
+        const keys = Object.keys(st)
+        await c.execute(`UPDATE ${table.toUpperCase()} SET ${keys.map((k, i) => `${oraCol(k)} = ${oraExpr(k, `:${i + 1}`)}`).join(", ")} WHERE ID = :${keys.length + 1}`, [...keys.map((k) => st[k]), id])
+        await c.commit()
+      }
+    })
+    return
+  }
   const q = (c: string) => (eng === "pg" ? `"${c}"` : `\`${c}\``)
   const exec = async (c: any) => {
     for (const id of ids) {
@@ -305,10 +435,38 @@ async function deleteRows(eng: Eng, db: string, table: string, ids: number[]) {
     await (await mongo()).db(db).collection(table).deleteMany({ _id: { $in: ids.map((i) => new Int32(i)) } as any })
     return
   }
+  if (eng === "ora") {
+    await oraDo(db, async (c) => {
+      for (let i = 0; i < ids.length; i += 1000) await c.execute(`DELETE FROM ${table.toUpperCase()} WHERE ID IN (${ids.slice(i, i + 1000).map(Number).join(",")})`)
+      await c.commit()
+    })
+    return
+  }
   if (eng === "pg") await pgDo(db, (c) => c.query(`DELETE FROM "${table}" WHERE id = ANY($1::int[])`, [ids]))
   else await myDo(db, (c) => c.query(`DELETE FROM \`${table}\` WHERE id IN (?)`, [ids]))
 }
-async function sql(eng: "pg" | "my", db: string, text: string, vals: unknown[] = []) {
+/** Teks SQL gaya PostgreSQL/MySQL → Oracle: ADD COLUMN, varchar/text, placeholder, `public.`/backtick. */
+function toOracleSql(text: string): string {
+  let t = text.replace(/\bpublic\./g, "").replace(/`/g, '"').replace(/\bvarchar\((\d+)\)/gi, "VARCHAR2($1 CHAR)")
+  if (/^\s*CREATE TABLE/i.test(t)) t = t.replace(/\btext\b/g, "VARCHAR2(4000 CHAR)")
+  t = t.replace(/\bADD COLUMN (\S+) (.+)$/i, "ADD ($1 $2)")
+  let n = 0
+  return t.replace(/\$(\d+)|\?/g, (_m, d) => `:${d ?? ++n}`)
+}
+
+async function sql(eng: Eng, db: string, text: string, vals: unknown[] = []) {
+  if (eng === "mg") throw new Error("sql() bukan untuk MongoDB")
+  // INSERT ... VALUES (..), (..) dengan banyak baris baru ada sejak Oracle 23ai: dipecah per baris (19c/21c)
+  const multi = eng === "ora" && !vals.length ? /^\s*(INSERT INTO .+? VALUES)\s*\((.*)\)\s*$/is.exec(text) : null
+  if (multi && /\)\s*,\s*\(/.test(multi[2])) {
+    for (const tuple of multi[2].split(/\)\s*,\s*\(/)) await sql(eng, db, `${multi[1]} (${tuple})`)
+    return []
+  }
+  if (eng === "ora")
+    return oraDo(db, async (c) => {
+      const r = await c.execute<Row>(toOracleSql(text), vals as oracledb.BindParameters, { outFormat: oracledb.OUT_FORMAT_OBJECT, autoCommit: true })
+      return (r.rows ?? []).map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [oraKey(k), v])))
+    })
   if (eng === "pg") return (await pgDo(db, (c) => c.query(text, vals))).rows
   return (await myDo(db, (c) => c.query(text, vals)))[0] as any
 }
@@ -316,6 +474,12 @@ async function sql(eng: "pg" | "my", db: string, text: string, vals: unknown[] =
 async function seed(rows: number, logs = 100) {
   if (srcEng === "pg") await pgDo(SRC_DB, async (c) => { for (const d of PG_DDL) await c.query(d) })
   if (srcEng === "my") await myDo(SRC_DB, async (c) => { for (const d of MY_DDL) await c.query(d) })
+  if (srcEng === "ora") {
+    await oraDo(SRC_DB, async (c) => { for (const d of ORA_DDL) await c.execute(d) })
+    await oraDo("system", async (c) => {
+      for (const t of ["KT_ITEMS", "KT_LOGS"]) await c.execute(`ALTER TABLE ${SRC_DB}.${t} ADD SUPPLEMENTAL LOG DATA (PRIMARY KEY) COLUMNS`)
+    })
+  }
   await insertRows(srcEng, SRC_DB, "kt_items", range(1, rows).map((i) => item(i)))
   await insertRows(srcEng, SRC_DB, "kt_logs", range(1, logs).map((i) => ({ id: i, msg: `log ${i}` })))
 }
@@ -323,6 +487,23 @@ async function seed(rows: number, logs = 100) {
 async function readAll(eng: Eng, db: string, table: string): Promise<Row[]> {
   if (eng === "pg") return pgDo(db, async (c) => (await c.query(`SELECT * FROM "${table}"`)).rows)
   if (eng === "my") return myDo(db, async (c) => (await c.query(`SELECT * FROM \`${table}\``))[0] as Row[])
+  if (eng === "ora")
+    return oraDo("system", async (c) => {
+      const name = oraName(table)
+      const r = await c.execute<Row>(`SELECT ${await oraSelectList(c, db, name)} FROM ${db}."${name}"`, [], { outFormat: oracledb.OUT_FORMAT_OBJECT })
+      // kolom JSON (CLOB + CHECK IS JSON) dibaca sebagai teks; driver PG/MySQL mengembalikan JSON yang sudah di-parse
+      const js = await c.execute<[string]>(`SELECT column_name FROM all_json_columns WHERE owner = :o AND table_name = :t`, { o: db, t: name })
+      const jsonCols = new Set((js.rows ?? []).map(([n]) => n))
+      const val = (k: string, v: unknown) => {
+        if (!jsonCols.has(k) || typeof v !== "string") return v
+        try {
+          return JSON.parse(v)
+        } catch {
+          return v
+        }
+      }
+      return (r.rows ?? []).map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [oraKey(k), val(k, v)])))
+    })
   return (await (await mongo()).db(db).collection(table).find({}).toArray()) as Row[]
 }
 
@@ -383,6 +564,7 @@ function tv(t: Row, col: string): unknown {
     const x = typeof t._extra === "string" ? JSON.parse(t._extra) : t._extra
     if (x && Object.prototype.hasOwnProperty.call(x, col)) return x[col]
   }
+  if (!Object.prototype.hasOwnProperty.call(t, col) && Object.prototype.hasOwnProperty.call(t, col.toLowerCase())) return t[col.toLowerCase()]
   return t[col]
 }
 /** Sama secara nilai. Batasan yang diketahui: Date MongoDB hanya milidetik; objek ke kolom teks disimpan sebagai teks JSON. */
@@ -392,6 +574,8 @@ function sameVal(col: string, a: string, b: string): boolean {
   if (a.startsWith("j:") && (b === `s:${a.slice(2)}` || b === `j:${a.slice(2)}`)) return true
   // tanggal nol MySQL ("0000-00-00") berarti "tidak ada tanggal": NULL di target (konvensi Connector/J)
   if (/^ts:\?*0000-00-00/.test(a) && b === "null") return true
+  // Oracle menyimpan string kosong sebagai NULL (sifat mesin, temuan 8 laporan/oracle; validator aplikasi juga begitu)
+  if (tgtEng === "ora" && a === "s:" && b === "null") return true
   return false
 }
 
@@ -550,9 +734,14 @@ function connBody(eng: Eng, role: "src" | "tgt", db: string, creds: ConnCreds = 
   const name = `kt ${arah} ${role === "src" ? "sumber" : "target"}`
   if (eng === "pg") return { name, type: "postgresql", host: "127.0.0.1", port: 5432, database: db, username: creds.user ?? S.pgUser, password: creds.password ?? S.pgPass, options: {}, maxConcurrentJobs: 2 }
   if (eng === "my") return { name, type: "mysql", host: "127.0.0.1", port: 3306, database: db, username: creds.user ?? "root", password: creds.password ?? S.myRootPass, options: {}, maxConcurrentJobs: 2 }
+  if (eng === "ora") {
+    if (role === "src")
+      return { name, type: "oracle", host: ORA.host, port: ORA.port, database: ORA.pdb, username: creds.user ?? "C##RM_CDC", password: creds.password ?? ORA.cdc, options: { cdbService: ORA.cdb, schemas: [db] }, maxConcurrentJobs: 2 }
+    return { name, type: "oracle", host: ORA.host, port: ORA.port, database: ORA.pdb, username: db, password: oraOwnerPass, options: {}, maxConcurrentJobs: 2 }
+  }
   return { name, type: "mongodb", host: mongoHosts[0]?.host ?? "", port: 27017, database: db, username: mongoUser, password: mongoPass, options: { uri: mongoUriNoCred }, maxConcurrentJobs: 2 }
 }
-const tableKey = (eng: Eng, db: string, t: string) => (eng === "pg" ? `public.${t}` : `${db}.${t}`)
+const tableKey = (eng: Eng, db: string, t: string) => (eng === "pg" ? `public.${t}` : eng === "ora" ? `${db}.${oraName(t)}` : `${db}.${t}`)
 
 interface Ctx {
   jobId: string
@@ -694,6 +883,11 @@ async function leftovers() {
     const rows = await sql("my", "mysql", `SELECT ID FROM information_schema.PROCESSLIST WHERE COMMAND LIKE 'Binlog Dump%'`)
     return { count: rows.length }
   }
+  if (srcEng === "ora") {
+    // sesi user CDC yang tersisa (LogMiner berjalan di sesi itu)
+    const rows = await oraDo("cdc", async (c) => (await c.execute(`SELECT sid FROM v$session WHERE username = USER AND sid <> SYS_CONTEXT('USERENV', 'SID')`)).rows ?? [])
+    return { count: rows.length }
+  }
   const ops = await (await mongo())
     .db("admin")
     .aggregate([{ $currentOp: { idleCursors: true, allUsers: false } }, { $match: { ns: { $regex: `^${SRC_DB}\\.` } } }])
@@ -728,6 +922,17 @@ function judge(okData: boolean, h: Health, note: string, details: Row = {}, expe
 }
 const isRel = (e: Eng) => e !== "mg"
 
+/** Oracle: satu transaksi (commit) per baris. */
+async function oraSmallInserts(ids: number[]) {
+  await oraDo(SRC_DB, async (c) => {
+    for (const i of ids) {
+      const r = item(i)
+      await c.execute(`INSERT INTO KT_ITEMS (${ITEM_COLS.map(oraCol).join(",")}) VALUES (${ITEM_COLS.map((k, n) => oraExpr(k, `:${n + 1}`)).join(",")})`, ITEM_COLS.map((k) => r[k]))
+      await c.commit()
+    }
+  })
+}
+
 /** Penulisan rutin sumber: sisip n, ubah n (qty), hapus k baris lama. */
 async function churn(n: number, label: string) {
   const ins = newIds(n)
@@ -735,6 +940,41 @@ async function churn(n: number, label: string) {
   await updateRows(srcEng, SRC_DB, "kt_items", range(11, n), (id) => ({ qty: id + 5000, note: `${label} diubah` }))
   await deleteRows(srcEng, SRC_DB, "kt_items", range(500 + (NEXT.id % 997), 3))
 }
+
+/**
+ * Oracle: password user CDC umum C##RM_CDC diganti (di CDB root) dan sesinya diputus saat CDC berjalan; operator
+ * memperbarui koneksi lalu melanjutkan. Password asli dipulihkan di akhir (juga oleh `oracle-uji.sh konfigurasi`).
+ */
+async function oraCredentialScenario(): Promise<Outcome> {
+  const pw2 = "Rm" + randomBytes(10).toString("hex")
+  extraSecrets.push(pw2)
+  cleanupUser = async () => {
+    oraRoot(`ALTER USER C##RM_CDC IDENTIFIED BY "${ORA.cdc}" CONTAINER=ALL;\n`)
+  }
+  const ctx = await setupJob({})
+  await churn(10, "sblm-pw")
+  oraRoot(`ALTER USER C##RM_CDC IDENTIFIED BY "${pw2}" CONTAINER=ALL;\n${ORA_KILL_CDC}`)
+  await churn(10, "stlh-pw")
+  let seen: Health | null = null
+  try {
+    seen = await waitFor("job menandai masalah autentikasi", 180_000, async () => {
+      const h = await health(ctx.jobId)
+      const txt = `${h.error ?? ""} ${h.warnLogs.join(" ")}`
+      return /password|auth|ORA-01017|otentikasi|autentikasi|kredensial/i.test(txt) ? h : null
+    }, 3000)
+  } catch {
+    seen = null
+  }
+  await api("PUT", `/api/connections/${ctx.ids.src}`, connBody(srcEng, "src", SRC_DB, { password: pw2 }))
+  const st = (await jobDetail(ctx.jobId)).job.status
+  if (st === "failed" || st === "paused") await api("POST", `/api/jobs/${ctx.jobId}/resume`).catch(() => {})
+  const r = await waitSame("kt_items", ITEM_COLS, 6 * 60_000)
+  const h = await health(ctx.jobId)
+  if (!seen) return { verdict: "GAGAL", note: `job tidak menandai masalah autentikasi dalam 3 menit (status ${h.status}); ${r.ok ? "data akhirnya sama" : "data tidak sama"}`, details: { r, job: h } }
+  return judge(r.ok, h, r.ok ? "masalah autentikasi ditandai jelas; setelah password diperbarui job menyusul tanpa hilang" : "setelah password diperbarui job tidak menyusul", { r, seen })
+}
+
+/** Skenario yang sudah diadaptasi untuk arah dengan Oracle; selebihnya LEWAT (dicatat). */
 
 const scenarios: Scenario[] = [
   // ── DDL di sumber saat CDC berjalan
@@ -745,6 +985,7 @@ const scenarios: Scenario[] = [
       const ctx = await setupJob({})
       if (srcEng === "pg") await sql("pg", SRC_DB, `ALTER TABLE kt_items ADD COLUMN color varchar(20)`)
       if (srcEng === "my") await sql("my", SRC_DB, `ALTER TABLE kt_items ADD COLUMN color varchar(20)`)
+      if (srcEng === "ora") await oraDo(SRC_DB, (c) => c.execute(`ALTER TABLE KT_ITEMS ADD (COLOR VARCHAR2(20 CHAR))`))
       const ins = newIds(20)
       await insertRows(srcEng, SRC_DB, "kt_items", ins.map((i) => item(i, { color: "merah" })))
       await updateRows(srcEng, SRC_DB, "kt_items", range(1, 10), (id) => ({ color: "biru", qty: id + 1000 }))
@@ -816,6 +1057,7 @@ const scenarios: Scenario[] = [
       const ctx = await setupJob({})
       if (srcEng === "pg") await sql("pg", SRC_DB, `ALTER TABLE kt_items ALTER COLUMN qty TYPE bigint`)
       if (srcEng === "my") await sql("my", SRC_DB, `ALTER TABLE kt_items MODIFY COLUMN qty bigint`)
+      if (srcEng === "ora") await sql("ora", SRC_DB, `ALTER TABLE kt_items MODIFY (qty NUMBER(19))`)
       const ins = newIds(5)
       await insertRows(srcEng, SRC_DB, "kt_items", ins.map((i, k) => item(i, { qty: 5_000_000_000 + k })))
       await updateRows(srcEng, SRC_DB, "kt_items", [1, 2], { qty: 7_000_000_000 })
@@ -832,6 +1074,7 @@ const scenarios: Scenario[] = [
       const ctx = await setupJob({})
       if (srcEng === "pg") await sql("pg", SRC_DB, `ALTER TABLE kt_items ALTER COLUMN name TYPE varchar(400)`)
       if (srcEng === "my") await sql("my", SRC_DB, `ALTER TABLE kt_items MODIFY COLUMN name varchar(400)`)
+      if (srcEng === "ora") await sql("ora", SRC_DB, `ALTER TABLE kt_items MODIFY (name VARCHAR2(400 CHAR))`)
       const long = "Ω".repeat(150) + "x".repeat(150)
       await insertRows(srcEng, SRC_DB, "kt_items", newIds(3).map((i) => item(i, { name: long })))
       await updateRows(srcEng, SRC_DB, "kt_items", [3], { name: long })
@@ -847,6 +1090,7 @@ const scenarios: Scenario[] = [
     async run() {
       const ctx = await setupJob({})
       if (srcEng === "mg") await (await mongo()).db(SRC_DB).collection("kt_items").deleteMany({})
+      else if (srcEng === "ora") await oraDo(SRC_DB, (c) => c.execute(`TRUNCATE TABLE KT_ITEMS`))
       else await sql(srcEng, SRC_DB, `TRUNCATE TABLE kt_items`)
       await insertRows(srcEng, SRC_DB, "kt_items", newIds(5).map((i) => item(i)))
       const r = await waitSame("kt_items", ITEM_COLS, 120_000)
@@ -892,7 +1136,7 @@ const scenarios: Scenario[] = [
     async run() {
       const ctx = await setupJob({})
       if (srcEng === "mg") await (await mongo()).db(SRC_DB).collection("kt_logs").rename("kt_logs_lama")
-      else await sql(srcEng, SRC_DB, srcEng === "pg" ? `ALTER TABLE kt_logs RENAME TO kt_logs_lama` : `RENAME TABLE kt_logs TO kt_logs_lama`)
+      else await sql(srcEng, SRC_DB, srcEng === "my" ? `RENAME TABLE kt_logs TO kt_logs_lama` : `ALTER TABLE kt_logs RENAME TO kt_logs_lama`)
       await sleep(2000)
       await churn(20, "stlh-rename")
       const r = await waitSame("kt_items", ITEM_COLS, 120_000)
@@ -941,6 +1185,8 @@ const scenarios: Scenario[] = [
       if (srcEng === "mg") {
         const coll = (await mongo()).db(SRC_DB).collection("kt_items")
         for (const i of small) await coll.insertOne(toDoc(item(i)))
+      } else if (srcEng === "ora") {
+        await oraSmallInserts(small)
       } else {
         const exec = async (c: any) => {
           for (const i of small) {
@@ -981,6 +1227,8 @@ const scenarios: Scenario[] = [
       if (srcEng === "mg") {
         const coll = (await mongo()).db(SRC_DB).collection("kt_items")
         for (const i of ins) await coll.insertOne(toDoc(item(i)))
+      } else if (srcEng === "ora") {
+        await oraSmallInserts(ins)
       } else {
         const exec = async (c: any) => {
           for (const i of ins) {
@@ -1029,7 +1277,7 @@ const scenarios: Scenario[] = [
     async run() {
       const ctx = await setupJob({})
       if (tgtEng === "mg") await (await mongo()).db(TGT_DB).collection("kt_items").deleteMany({ _id: { $in: range(1, 5) } as any })
-      else await sql(tgtEng, TGT_DB, `DELETE FROM kt_items WHERE ${tgtKey === "_id" ? (tgtEng === "pg" ? `"_id"` : "`_id`") : "id"} IN (1,2,3,4,5)`)
+      else await sql(tgtEng, TGT_DB, `DELETE FROM kt_items WHERE ${tgtKey === "_id" ? (tgtEng === "pg" ? `"_id"` : tgtEng === "ora" ? `"_ID"` : "`_id`") : "id"} IN (1,2,3,4,5)`)
       await updateRows(srcEng, SRC_DB, "kt_items", range(1, 5), (id) => ({ qty: id + 7000 }))
       await churn(10, "tgt-hapus")
       const r = await waitSame("kt_items", ITEM_COLS, 60_000)
@@ -1043,6 +1291,9 @@ const scenarios: Scenario[] = [
     async run() {
       const ctx = await setupJob({})
       if (tgtEng === "mg") await (await mongo()).db(TGT_DB).collection("kt_items").createIndex({ name: 1 }, { unique: true, name: "kt_name_uniq" })
+      else if (tgtEng === "ora")
+        // kolom teks dari MongoDB jadi CLOB di Oracle, dan CLOB tidak bisa diindeks langsung: indeks unik berbasis fungsi
+        await sql("ora", TGT_DB, `CREATE UNIQUE INDEX kt_name_uniq ON KT_ITEMS(NAME)`).catch(() => sql("ora", TGT_DB, `CREATE UNIQUE INDEX kt_name_uniq ON KT_ITEMS(DBMS_LOB.SUBSTR(NAME, 200, 1))`))
       else await sql(tgtEng, TGT_DB, tgtEng === "pg" ? `CREATE UNIQUE INDEX kt_name_uniq ON public.kt_items(name)` : `CREATE UNIQUE INDEX kt_name_uniq ON kt_items(name)`).catch(() => sql(tgtEng, TGT_DB, `CREATE UNIQUE INDEX kt_name_uniq ON kt_items(name(191))`))
       const dup = newIds(1)[0]
       await insertRows(srcEng, SRC_DB, "kt_items", [item(dup, { name: "item-7" })])
@@ -1072,6 +1323,12 @@ const scenarios: Scenario[] = [
             await c.query("LOCK TABLE public.kt_items IN ACCESS EXCLUSIVE MODE")
             await sleep(30_000)
             await c.query("COMMIT")
+          })
+        else if (tgtEng === "ora")
+          await oraDo(TGT_DB, async (c) => {
+            await c.execute("LOCK TABLE KT_ITEMS IN EXCLUSIVE MODE")
+            await sleep(30_000)
+            await c.commit()
           })
         else
           await myDo(TGT_DB, async (c) => {
@@ -1106,7 +1363,7 @@ const scenarios: Scenario[] = [
         downSecs = 45
       } else {
         const pending = churn(20, "saat-tgt-restart").catch(() => {})
-        downSecs = await restartService(tgtEng === "pg" ? "postgresql" : "mysqld")
+        downSecs = tgtEng === "ora" ? await restartOracle() : await restartService(tgtEng === "pg" ? "postgresql" : "mysqld")
         await pending
         await waitHealth()
         await login()
@@ -1169,6 +1426,10 @@ const scenarios: Scenario[] = [
         } else if (srcEng === "my") {
           await sql("my", SRC_DB, "CREATE TABLE `" + T + "` (`Select` int, `group` varchar(20), `nama kolom` text, `Order-Id` int, PRIMARY KEY (`Select`, `group`))")
           await sql("my", SRC_DB, "INSERT INTO `" + T + "` VALUES (1,'a','satu',10),(1,'b','dua',20),(2,'a','tiga',30)")
+        } else if (srcEng === "ora") {
+          await sql("ora", SRC_DB, `CREATE TABLE "${T}" ("Select" NUMBER(10), "group" VARCHAR2(20 CHAR), "nama kolom" VARCHAR2(400 CHAR), "Order-Id" NUMBER(10), PRIMARY KEY ("Select", "group"))`)
+          await sql("ora", SRC_DB, `INSERT INTO "${T}" VALUES (1,'a','satu',10),(1,'b','dua',20),(2,'a','tiga',30)`)
+          await oraSupp(T)
         } else {
           await (await mongo()).db(SRC_DB).collection(T).insertMany([
             { _id: new Int32(1), Select: 1, group: "a", "nama kolom": "satu", "Order-Id": 10 },
@@ -1191,6 +1452,10 @@ const scenarios: Scenario[] = [
         await sql("my", SRC_DB, "INSERT INTO `" + T + "` VALUES (3,'c','empat',40)")
         await sql("my", SRC_DB, "UPDATE `" + T + "` SET `nama kolom` = 'DUA', `Order-Id` = 21 WHERE `Select` = 1 AND `group` = 'b'")
         await sql("my", SRC_DB, "DELETE FROM `" + T + "` WHERE `Select` = 2")
+      } else if (srcEng === "ora") {
+        await sql("ora", SRC_DB, `INSERT INTO "${T}" VALUES (3,'c','empat',40)`)
+        await sql("ora", SRC_DB, `UPDATE "${T}" SET "nama kolom" = 'DUA', "Order-Id" = 21 WHERE "Select" = 1 AND "group" = 'b'`)
+        await sql("ora", SRC_DB, `DELETE FROM "${T}" WHERE "Select" = 2`)
       } else {
         const c = (await mongo()).db(SRC_DB).collection(T)
         await c.insertOne({ _id: new Int32(4), Select: 3, group: "c", "nama kolom": "empat", "Order-Id": 40 } as any)
@@ -1272,7 +1537,7 @@ const scenarios: Scenario[] = [
         await mongoCut(false)
         downSecs = 45
       } else {
-        downSecs = await restartService(srcEng === "pg" ? "postgresql" : "mysqld")
+        downSecs = srcEng === "ora" ? await restartOracle() : await restartService(srcEng === "pg" ? "postgresql" : "mysqld")
         await waitHealth()
         await login()
       }
@@ -1289,7 +1554,10 @@ const scenarios: Scenario[] = [
       const ctx = await setupJob({})
       await churn(10, "sblm-putus")
       if (srcEng === "pg") await sql("pg", "postgres", `SELECT pg_terminate_backend(active_pid) FROM pg_replication_slots WHERE database = $1 AND active_pid IS NOT NULL`, [SRC_DB])
-      else if (srcEng === "my") {
+      else if (srcEng === "ora") {
+        // sesi LogMiner user CDC diputus paksa di CDB root
+        oraRoot(ORA_KILL_CDC)
+      } else if (srcEng === "my") {
         const rows = await sql("my", "mysql", `SELECT ID FROM information_schema.PROCESSLIST WHERE COMMAND LIKE 'Binlog Dump%'`)
         for (const r of rows) await sql("my", "mysql", `KILL ${Number(r.ID)}`).catch(() => {})
       } else {
@@ -1378,6 +1646,14 @@ const scenarios: Scenario[] = [
                 await sleep(30_000)
                 await c.query("COMMIT")
               })
+            else if (srcEng === "ora")
+              await oraDo(SRC_DB, async (c) => {
+                await c.execute(`INSERT INTO KT_ITEMS (ID, NAME, QTY, PRICE, NOTE, UPDATED_AT) VALUES (:1,'tx-terbuka',1,1.00,'x',TIMESTAMP '2021-01-01 00:00:00')`, [id])
+                await c.execute(`UPDATE KT_ITEMS SET QTY = 31337 WHERE ID = 7`)
+                started()
+                await sleep(30_000)
+                await c.commit()
+              })
             else if (srcEng === "my")
               await myDo(SRC_DB, async (c) => {
                 await c.beginTransaction()
@@ -1445,6 +1721,16 @@ const scenarios: Scenario[] = [
           await c.query(`UPDATE kt_items SET qty = qty + 1 WHERE id <= 2000`)
         }
         if (srcEng === "pg") await pgDo(SRC_DB, async (c) => { await c.query("BEGIN"); await exec(c, (n) => `$${n}`); await c.query("COMMIT") })
+        else if (srcEng === "ora")
+          await oraDo(SRC_DB, async (c) => {
+            const rows = ins.map((x) => ITEM_COLS.map((k) => item(x)[k]))
+            const sqlText = `INSERT INTO KT_ITEMS (${ITEM_COLS.map(oraCol).join(",")}) VALUES (${ITEM_COLS.map((k, n) => oraExpr(k, `:${n + 1}`)).join(",")})`
+            await c.executeMany(sqlText, rows, {
+              bindDefs: ITEM_COLS.map((k, j) => (LT[k] === "int" ? { type: oracledb.NUMBER } : { type: oracledb.STRING, maxSize: Math.max(1, ...rows.map((r) => (r[j] === null ? 0 : Buffer.byteLength(String(r[j]))))) })),
+            })
+            await c.execute(`UPDATE KT_ITEMS SET QTY = QTY + 1 WHERE ID <= 2000`)
+            await c.commit()
+          })
         else await myDo(SRC_DB, async (c) => { await c.beginTransaction(); await exec(c, () => "?"); await c.commit() })
       }
       const r = await waitSame("kt_items", ITEM_COLS, 5 * 60_000)
@@ -1483,6 +1769,11 @@ const scenarios: Scenario[] = [
           await c.query(`UPDATE kt_items SET id = 300003, name = ${p(1)} WHERE id = 3`, ["kunci-pindah"])
         }
         if (srcEng === "pg") await pgDo(SRC_DB, async (c) => { await c.query("BEGIN"); await body(c); await c.query("COMMIT") })
+        else if (srcEng === "ora")
+          await oraDo(SRC_DB, async (c) => {
+            await body({ query: (q: string, v: unknown[] = []) => c.execute(toOracleSql(q), v as oracledb.BindParameters) })
+            await c.commit()
+          })
         else await myDo(SRC_DB, async (c) => { await c.beginTransaction(); await body(c); await c.commit() })
       }
       const r = await waitSame("kt_items", ITEM_COLS, 120_000)
@@ -1495,6 +1786,7 @@ const scenarios: Scenario[] = [
     title: "Password user sumber diganti saat CDC; koneksi diperbarui lalu job dilanjutkan",
     applies: () => (srcEng === "mg" ? "user MongoDB di cluster bersama tidak boleh diubah" : null),
     async run() {
+      if (srcEng === "ora") return oraCredentialScenario()
       const user = `mx_kt_${tag}_u`
       const pw1 = randomBytes(12).toString("hex")
       const pw2 = randomBytes(12).toString("hex")
@@ -1573,7 +1865,11 @@ const scenarios: Scenario[] = [
       const lostIds = newIds(15)
       await insertRows(srcEng, SRC_DB, "kt_items", lostIds.map((i) => item(i, { name: "hilang-saat-jeda" })))
       if (srcEng === "pg") await sql("pg", "postgres", `SELECT pg_drop_replication_slot(slot_name) FROM pg_replication_slots WHERE database = $1 AND NOT active`, [SRC_DB])
-      else {
+      else if (srcEng === "ora") {
+        // redo online ditimpa (ganti log melewati semua grup) lalu semua archived log dihapus (RMAN)
+        oraRoot(`ALTER SYSTEM SWITCH LOGFILE;\nALTER SYSTEM SWITCH LOGFILE;\nALTER SYSTEM SWITCH LOGFILE;\nALTER SYSTEM SWITCH LOGFILE;\nALTER SYSTEM ARCHIVE LOG CURRENT;\n`)
+        execFileSync("bash", [oraScript, "bersihkan-arsip", "0"], { stdio: "ignore" })
+      } else {
         await sql("my", "mysql", `FLUSH BINARY LOGS`)
         const [last] = (await sql("my", "mysql", `SHOW BINARY LOGS`)).slice(-1)
         await sql("my", "mysql", `PURGE BINARY LOGS TO '${last.Log_name}'`)
@@ -1602,6 +1898,16 @@ const scenarios: Scenario[] = [
             item(base + 4, { updated_at: "0001-01-01 00:00:00", qty: -2147483648 }),
             item(base + 5, { updated_at: "9999-12-31 23:59:59.999999", price: "9999999999.99" }),
             item(base + 6, { name: "émoji 👩‍👩‍👧 ​  'kutip\" \\ ;--", note: "x".repeat(3_000_000) }),
+            item(base + 7, { name: "", note: "" }),
+          ]
+        if (srcEng === "ora")
+          return [
+            item(base + 1, { updated_at: "0001-01-01 00:00:00" }),
+            item(base + 2, { updated_at: "9999-12-31 23:59:59.999999" }),
+            item(base + 3, { price: "-9999999999.99", qty: -2147483648 }),
+            item(base + 4, { price: "0.01", qty: 2147483647 }),
+            item(base + 5, { name: "ꦲꦏ꧀ꦱꦫ 👩‍👩‍👧 'kutip\" \\ ;-- \t\r\n", note: "😀".repeat(400) }),
+            item(base + 6, { name: "émoji 👩‍👩‍👧 ​  'kutip\" \\ ;--", note: "x".repeat(400) }),
             item(base + 7, { name: "", note: "" }),
           ]
         if (srcEng === "my")
@@ -1678,6 +1984,7 @@ const scenarios: Scenario[] = [
           beforeConn: async () => {
             await sql(srcEng as "pg" | "my", SRC_DB, `CREATE TABLE kt_nopk (a int, b varchar(50))`)
             await sql(srcEng as "pg" | "my", SRC_DB, `INSERT INTO kt_nopk VALUES (1,'satu'),(2,'dua'),(2,'dua'),(3,'tiga')`)
+            if (srcEng === "ora") await oraSupp("kt_nopk", "ALL")
           },
         })
       } catch (err) {
@@ -1719,7 +2026,7 @@ const scenarios: Scenario[] = [
 let cleanupUser: (() => Promise<void>) | null = null
 
 // ───────────────────────── jalankan ─────────────────────────
-const outFile = path.join(outDir, `${arah}.json`)
+const outFile = path.join(outDir, `${arah}${ORA21 ? "-21c" : ""}.json`)
 const results: Record<string, Row> = existsSync(outFile) ? JSON.parse(readFileSync(outFile, "utf8")).scenarios ?? {} : {}
 function save() {
   writeFileSync(outFile, JSON.stringify(redactDeep({ arah, sumber: ENG_NAME[srcEng], target: ENG_NAME[tgtEng], updatedAt: new Date().toISOString(), scenarios: results }), null, 2))

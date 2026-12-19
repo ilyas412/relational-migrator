@@ -10,12 +10,19 @@ import { canonicalToPg } from "../connectors/postgres/types.js"
 import { canonicalToMysql } from "../connectors/mysql/types.js"
 import { fitMysqlRow } from "../connectors/mysql/rowsize.js"
 import { canonicalToMongo } from "../connectors/mongodb/types.js"
+import { canonicalToOracle } from "../connectors/oracle/types.js"
 
 export function typeMapperFor(type: DbType) {
   return {
     type,
     nativeTypeFor: (col: Parameters<typeof canonicalToMysql>[0]) =>
-      type === "postgresql" ? canonicalToPg(col) : type === "mysql" ? canonicalToMysql(col) : canonicalToMongo(col),
+      type === "postgresql"
+        ? canonicalToPg(col)
+        : type === "mysql"
+          ? canonicalToMysql(col)
+          : type === "oracle"
+            ? canonicalToOracle(col)
+            : canonicalToMongo(col),
     fitTable: type === "mysql" ? fitMysqlRow : undefined,
   }
 }

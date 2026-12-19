@@ -7,7 +7,8 @@ import { bsonTypeName, mergeTypes } from "../connectors/mongodb/types.js"
  * Source schema changes seen while CDC runs (ALTER TABLE on PostgreSQL/MySQL sources).
  *
  * Policy (relational sources; MongoDB sources keep unknown fields through `extraColumn`/`keepUnmapped`):
- * - new source column     → mapped to a new target column with the same name (added to the target table)
+ * - new source column     → mapped to a new target column with the same name, converted like the draft names
+ *                            (Oracle UPPER ↔ lower case), added to the target table
  * - dropped source column → no longer written; the target column and its existing values are left alone
  * - renamed column        → the two above: the new name becomes a new target column, the old one is left alone
  * - widened type          → target column widened too (int → bigint, longer varchar, larger decimal, …)
@@ -66,7 +67,12 @@ export function isWidening(a: ColumnDef, b: ColumnDef): boolean {
 }
 
 /** New mapping for one table after a source schema change. Only relational sources are evolved. */
-export function evolveMapping(mapping: TableMapping, diff: SchemaDiff): { mapping: TableMapping; added: string[]; removed: string[] } {
+export function evolveMapping(
+  mapping: TableMapping,
+  diff: SchemaDiff,
+  /** target name for a new source column; same rule as the draft (e.g. Oracle UPPER ↔ lower), default unchanged */
+  nameFor: (source: string) => string = (x) => x
+): { mapping: TableMapping; added: string[]; removed: string[] } {
   const columns = mapping.columns.map((c) => ({ ...c }))
   const added: string[] = []
   const removed: string[] = []
@@ -88,8 +94,9 @@ export function evolveMapping(mapping: TableMapping, diff: SchemaDiff): { mappin
       }
       continue
     }
-    let name = col.name
-    for (let i = 2; targets.has(name); i++) name = `${col.name}_${i}`
+    const base = nameFor(col.name)
+    let name = base
+    for (let i = 2; targets.has(name); i++) name = `${base}_${i}`
     targets.add(name)
     columns.push({ source: col.name, target: name, include: true })
     added.push(col.name)

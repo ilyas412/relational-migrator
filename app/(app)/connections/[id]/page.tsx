@@ -621,7 +621,9 @@ export default function ConnectionDetailPage() {
                     ? "wal_level=logical, hak REPLICATION, slot tersedia, dan replica identity untuk tabel tanpa PK."
                     : conn.type === "mysql"
                       ? "binlog aktif dengan format ROW dan binlog_row_image=FULL, serta hak REPLICATION SLAVE/CLIENT."
-                      : "MongoDB harus berupa replica set atau sharded cluster agar change streams bisa dipakai."}
+                      : conn.type === "oracle"
+                        ? "ARCHIVELOG, supplemental logging (minimal dan per tabel), hak LogMiner untuk user umum C##…, dan FLASHBACK untuk membaca baris AS OF SCN."
+                        : "MongoDB harus berupa replica set atau sharded cluster agar change streams bisa dipakai."}
                 </CardDescription>
               </div>
               <Button

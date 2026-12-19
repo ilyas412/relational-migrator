@@ -50,6 +50,18 @@ function tsToPoint(ts: unknown): SnapshotPoint {
   return { t: Number(t.high ?? t.getHighBits()), i: Number(t.low ?? t.getLowBits()) }
 }
 
+/**
+ * The cluster time just after `p`. `operationTime` names the last applied oplog entry, which a read started afterwards
+ * already sees; `startAtOperationTime` is inclusive. Starting the change stream (and skipping snapshot-covered events)
+ * from the next tick keeps that entry from being applied twice: one `insertMany` is a single entry of up to
+ * 500 documents, so the last batch written before a job started was replayed in full.
+ */
+export function afterPoint(p: SnapshotPoint): SnapshotPoint {
+  const t = Number(p.t)
+  const i = Number(p.i)
+  return i >= 0xffffffff ? { t: t + 1, i: 0 } : { t, i: i + 1 }
+}
+
 /** The comparable part of a change stream resume token, uppercased hex; null for other shapes. */
 function tokenData(token: unknown): string | null {
   const data = (token as { _data?: unknown } | null | undefined)?._data
@@ -288,7 +300,9 @@ export class MongoConnector implements SourceConnector, TargetConnector {
 
   async openTableReader(table: TableSchema, _keyColumns: string[], opts: { consistent: boolean }): Promise<TableReader> {
     const db = await this.db()
-    const point = opts.consistent ? await this.operationTime() : null
+    // events up to and including this entry are visible to the reads below: CDC skips them (point is exclusive)
+    const seen = opts.consistent ? await this.operationTime() : null
+    const point = seen ? afterPoint(seen) : null
     return {
       point,
       readChunk: async (chunk, batchSize, onBatch, signal) => {
@@ -334,7 +348,7 @@ export class MongoConnector implements SourceConnector, TargetConnector {
   async prepareCdc(ctx: { resources: CdcResources }) {
     const point = await this.operationTime()
     if (!point) throw new Error("Server MongoDB tidak mengembalikan operationTime; CDC butuh replica set")
-    return { start: { at: point } as CdcPosition, resources: { ...ctx.resources } }
+    return { start: { at: afterPoint(point) } as CdcPosition, resources: { ...ctx.resources } }
   }
 
   async streamChanges(ctx: {

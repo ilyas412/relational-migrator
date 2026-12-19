@@ -1,6 +1,6 @@
 import type { CanonicalType, Row, TableSchema } from "../core/canonical.js"
 
-export type DbType = "postgresql" | "mysql" | "mongodb"
+export type DbType = "postgresql" | "mysql" | "mongodb" | "oracle"
 
 export interface ConnectionOptions {
   /** TLS: disable | require (no CA check) | verify (CA check). */
@@ -15,6 +15,11 @@ export interface ConnectionOptions {
   uri?: string
   /** MongoDB: number of documents sampled to infer the schema. */
   sampleSize?: number
+  /**
+   * Oracle multitenant (CDB): service name of CDB$ROOT, where LogMiner runs for CDC (the connection itself opens the
+   * PDB service in `database`). Empty for a non-CDB database.
+   */
+  cdbService?: string
 }
 
 export interface ConnectionConfig {
@@ -278,3 +283,10 @@ export interface TargetConnector {
   /** Cancels the statements running right now on this connector's connections (job cancelled); they fail with an error. */
   cancelRunning?(): Promise<void>
 }
+
+/**
+ * The source table's structure changed (DDL) while its snapshot was being read, and the source cannot keep reading
+ * the old structure (Oracle: AS OF SCN after DROP COLUMN gives ORA-00904/ORA-01466; PostgreSQL and MySQL block the
+ * DDL until the snapshot ends instead). The runner reads the table's structure again and restarts its snapshot.
+ */
+export class SnapshotSchemaChangedError extends Error {}

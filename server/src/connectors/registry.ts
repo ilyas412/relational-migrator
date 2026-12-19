@@ -2,6 +2,7 @@ import type { ConnectionConfig, SourceConnector, TargetConnector } from "./types
 import { PostgresConnector } from "./postgres/connector.js"
 import { MysqlConnector } from "./mysql/connector.js"
 import { MongoConnector } from "./mongodb/connector.js"
+import { OracleConnector } from "./oracle/connector.js"
 
 export type Connector = SourceConnector & TargetConnector
 
@@ -13,6 +14,8 @@ export function createConnector(cfg: ConnectionConfig): Connector {
       return new MysqlConnector(cfg)
     case "mongodb":
       return new MongoConnector(cfg)
+    case "oracle":
+      return new OracleConnector(cfg)
   }
 }
 
@@ -20,14 +23,14 @@ export function createConnector(cfg: ConnectionConfig): Connector {
 export function describeCdcPosition(type: ConnectionConfig["type"], p: Record<string, unknown> | null | undefined): string | null {
   if (!p) return null
   try {
-    const proto = { postgresql: PostgresConnector, mysql: MysqlConnector, mongodb: MongoConnector }[type].prototype
+    const proto = { postgresql: PostgresConnector, mysql: MysqlConnector, mongodb: MongoConnector, oracle: OracleConnector }[type].prototype
     return proto.describePosition.call(null as never, p)
   } catch {
     return null
   }
 }
 
-export const DEFAULT_PORTS = { postgresql: 5432, mysql: 3306, mongodb: 27017 } as const
+export const DEFAULT_PORTS = { postgresql: 5432, mysql: 3306, mongodb: 27017, oracle: 1521 } as const
 
 /** Opens a connector, runs fn and always closes it. */
 export async function withConnector<T>(cfg: ConnectionConfig, fn: (c: Connector) => Promise<T>): Promise<T> {
@@ -39,7 +42,12 @@ export async function withConnector<T>(cfg: ConnectionConfig, fn: (c: Connector)
   }
 }
 
-/** Errors that mean "try again later" (network/server restarts) instead of "this data is bad". */
+/**
+ * Errors that mean "try again later" (network/server restarts) instead of "this data is bad".
+ * Oracle NJS-518 (service not registered with the listener) is what a restarting database answers for a few
+ * seconds to a minute after the listener is up, then ORA-16331/ORA-01109 until the PDB is open; a wrong service
+ * name is caught earlier by the connection test.
+ */
 export function isTransientError(err: unknown): boolean {
   const e = err as { code?: string; name?: string; message?: string; errno?: string; errorLabels?: string[] }
   const code = String(e?.code ?? e?.errno ?? "")
@@ -77,5 +85,5 @@ export function isTransientError(err: unknown): boolean {
   }
   if (e?.name && /MongoNetwork|MongoServerSelection|MongoNotConnected|PoolClosed|MongoPoolCleared/i.test(e.name)) return true
   if (Array.isArray(e?.errorLabels) && e.errorLabels.some((l) => /Retryable|TransientTransaction/i.test(l))) return true
-  return /Connection terminated|connection.*(closed|reset|lost)|socket hang up|timeout exceeded when trying to connect|Too many connections|closed state|server has gone away|terminating connection|server closed the connection|connection error|not queryable|Connection terminated unexpectedly|read ECONNRESET|write EPIPE|replication slot .* is active for PID/i.test(msg)
+  return /Connection terminated|connection.*(closed|reset|lost)|socket hang up|timeout exceeded when trying to connect|Too many connections|closed state|server has gone away|terminating connection|server closed the connection|connection error|not queryable|Connection terminated unexpectedly|read ECONNRESET|write EPIPE|replication slot .* is active for PID|ORA-0(3113|3114|3135|1033|1034|1089|1090|1092|1109|0028|1012|2396)\b|ORA-16331\b|ORA-125(14|16|18|19|20|28|37|41|43|70|71)\b|ORA-12170\b|ORA-25408\b|NJS-(500|501|503|510|511|518|521|040)\b|DPI-1080\b/i.test(msg)
 }

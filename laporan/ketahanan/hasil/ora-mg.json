@@ -1,0 +1,1198 @@
+{
+  "arah": "ora-mg",
+  "sumber": "Oracle",
+  "target": "MongoDB",
+  "updatedAt": "2026-12-15T10:05:19.970Z",
+  "scenarios": {
+    "ddl_tambah_kolom": {
+      "title": "Kolom baru ditambahkan di sumber saat CDC (ADD COLUMN / field baru)",
+      "verdict": "LOLOS",
+      "note": "kolom baru ikut tereplikasi",
+      "seconds": 20,
+      "teardown": [],
+      "details": {
+        "withColor": {
+          "same": true,
+          "sourceCount": 2020,
+          "targetCount": 2020,
+          "missing": 0,
+          "extra": 0,
+          "diffs": 0,
+          "examples": []
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10200384\",\"xids\":[],\"commitScn\":\"10200384\"},\"position\":{\"scn\":\"10200516\",\"xids\":[\"0500140019050000\"],\"minedScn\":\"10200516\",\"commitScn\":\"10200516\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10200516\"}"
+        }
+      }
+    },
+    "ddl_hapus_kolom": {
+      "title": "Kolom dihapus di sumber saat CDC (DROP COLUMN / $unset)",
+      "verdict": "LOLOS",
+      "note": "replikasi tetap jalan setelah kolom dihapus",
+      "seconds": 14,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2368,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2018,
+            "targetCount": 2018,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Struktur tabel sumber RM_KT_ORA_MG_SRC.KT_ITEMS berubah: kolom NOTE tidak ada lagi di sumber (kolom target dan isinya dibiarkan, tidak diisi lagi)"
+          ],
+          "cdc": "{\"start\":{\"scn\":\"10200921\",\"xids\":[],\"commitScn\":\"10200921\"},\"position\":{\"scn\":\"10201047\",\"xids\":[\"0200210046050000\"],\"minedScn\":\"10201047\",\"commitScn\":\"10201047\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10201047\"}"
+        }
+      }
+    },
+    "ddl_ganti_nama_kolom": {
+      "title": "Kolom diganti nama di sumber saat CDC (RENAME COLUMN / $rename)",
+      "verdict": "LOLOS",
+      "note": "nilai kolom yang diganti nama tetap sampai",
+      "seconds": 20,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2384,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2010,
+            "targetCount": 2010,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "lost": 0,
+        "ex": [],
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Struktur tabel sumber RM_KT_ORA_MG_SRC.KT_ITEMS berubah: kolom baru QUANTITY ditambahkan ke target; kolom QTY tidak ada lagi di sumber (kolom target dan isinya dibiarkan, tidak diisi lagi)"
+          ],
+          "cdc": "{\"start\":{\"scn\":\"10201429\",\"xids\":[],\"commitScn\":\"10201429\"},\"position\":{\"scn\":\"10201556\",\"xids\":[\"0700080068040000\"],\"minedScn\":\"10201556\",\"commitScn\":\"10201556\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10201556\"}"
+        }
+      }
+    },
+    "ddl_ubah_tipe": {
+      "title": "Tipe kolom diperbesar di sumber (int → bigint) lalu diisi nilai di luar int32",
+      "verdict": "LOLOS",
+      "note": "nilai > int32 tersalin persis",
+      "seconds": 16,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2330,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2010,
+            "targetCount": 2010,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10201952\",\"xids\":[],\"commitScn\":\"10201952\"},\"position\":{\"scn\":\"10202057\",\"xids\":[\"02000E0047050000\"],\"minedScn\":\"10202057\",\"commitScn\":\"10202057\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10202057\"}"
+        }
+      }
+    },
+    "ddl_perlebar_teks": {
+      "title": "Panjang varchar diperbesar di sumber (100 → 400) lalu diisi teks 300 karakter",
+      "verdict": "LOLOS",
+      "note": "teks panjang tersalin persis",
+      "seconds": 14,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2285,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2008,
+            "targetCount": 2008,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10202433\",\"xids\":[],\"commitScn\":\"10202433\"},\"position\":{\"scn\":\"10202526\",\"xids\":[\"04001A005B040000\"],\"minedScn\":\"10202526\",\"commitScn\":\"10202526\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10202526\"}"
+        }
+      }
+    },
+    "ddl_truncate": {
+      "title": "TRUNCATE tabel sumber saat CDC (Mongo: deleteMany semua dokumen)",
+      "verdict": "LOLOS",
+      "note": "target ikut dikosongkan",
+      "seconds": 15,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2205,
+          "cmp": {
+            "same": true,
+            "sourceCount": 5,
+            "targetCount": 5,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10202903\",\"xids\":[],\"commitScn\":\"10202903\"},\"position\":{\"scn\":\"10203024\",\"xids\":[\"09000C005B050000\"],\"minedScn\":\"10203024\",\"commitScn\":\"10203024\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10203024\"}"
+        }
+      }
+    },
+    "ddl_hapus_tabel": {
+      "title": "Tabel lain dalam pipeline di-DROP di sumber saat CDC",
+      "verdict": "LOLOS",
+      "note": "tabel lain tetap tereplikasi; drop tidak ditandai di job",
+      "seconds": 16,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2278,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2017,
+            "targetCount": 2017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10203427\",\"xids\":[],\"commitScn\":\"10203427\"},\"position\":{\"scn\":\"10203621\",\"xids\":[\"03000E0041050000\"],\"minedScn\":\"10203621\",\"commitScn\":\"10203621\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10203621\"}"
+        }
+      }
+    },
+    "ddl_tabel_baru": {
+      "title": "Tabel baru (di luar pipeline) dibuat dan diisi di sumber saat CDC",
+      "verdict": "LOLOS",
+      "note": "job tidak terganggu tabel baru",
+      "seconds": 15,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2338,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2017,
+            "targetCount": 2017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10204005\",\"xids\":[],\"commitScn\":\"10204005\"},\"position\":{\"scn\":\"10204193\",\"xids\":[\"0700010069040000\"],\"minedScn\":\"10204193\",\"commitScn\":\"10204193\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10204193\"}"
+        }
+      }
+    },
+    "ddl_ganti_nama_tabel": {
+      "title": "Tabel lain dalam pipeline diganti nama di sumber saat CDC",
+      "verdict": "LOLOS",
+      "note": "tabel lain tetap tereplikasi; rename tidak ditandai di job",
+      "seconds": 19,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 4388,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2017,
+            "targetCount": 2017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10204616\",\"xids\":[],\"commitScn\":\"10204616\"},\"position\":{\"scn\":\"10204786\",\"xids\":[\"08000D0074050000\"],\"minedScn\":\"10204786\",\"commitScn\":\"10204786\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10204786\"}"
+        }
+      }
+    },
+    "ddl_saat_snapshot": {
+      "title": "ADD COLUMN + DROP COLUMN di sumber saat snapshot masih berjalan",
+      "verdict": "LOLOS",
+      "note": "snapshot+CDC benar, kolom baru ikut",
+      "seconds": 26,
+      "teardown": [],
+      "details": {
+        "withColor": {
+          "same": true,
+          "sourceCount": 15010,
+          "targetCount": 15010,
+          "missing": 0,
+          "extra": 0,
+          "diffs": 0,
+          "examples": []
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Struktur tabel sumber RM_KT_ORA_MG_SRC.KT_ITEMS berubah: kolom baru COLOR ditambahkan ke target; kolom NOTE tidak ada lagi di sumber (kolom target dan isinya dibiarkan, tidak diisi lagi)",
+            "warn: Struktur tabel sumber RM_KT_ORA_MG_SRC.KT_ITEMS berubah saat snapshot; snapshot tabel ini diulang dari awal dengan struktur baru"
+          ],
+          "cdc": "{\"start\":{\"scn\":\"10205262\",\"xids\":[],\"commitScn\":\"10205262\"},\"position\":{\"scn\":\"10205369\",\"xids\":[\"0100030068040000\"],\"minedScn\":\"10205369\",\"commitScn\":\"10205369\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10205369\"}"
+        }
+      }
+    },
+    "throughput_cdc": {
+      "title": "Throughput CDC: 3.000 transaksi kecil vs 1 transaksi berisi 3.000 baris",
+      "verdict": "LOLOS",
+      "note": "3.000 insert kecil: ~57 baris/dtk; 1 transaksi 3.000 insert: identik 2.6 dtk setelah commit (~1080 baris/dtk); 1.500 update + 499 delete kecil: ditulis 70.2 dtk, identik 2.7 dtk kemudian (~27 op/dtk)",
+      "seconds": 141,
+      "teardown": [],
+      "details": {
+        "a": {
+          "ok": true,
+          "ms": 2453,
+          "cmp": {
+            "same": true,
+            "sourceCount": 5000,
+            "targetCount": 5000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "b": {
+          "ok": true,
+          "ms": 2623,
+          "cmp": {
+            "same": true,
+            "sourceCount": 8000,
+            "targetCount": 8000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "c": {
+          "ok": true,
+          "ms": 2711,
+          "cmp": {
+            "same": true,
+            "sourceCount": 7501,
+            "targetCount": 7501,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10205831\",\"xids\":[],\"commitScn\":\"10205831\"},\"position\":{\"scn\":\"10224689\",\"xids\":[\"0100180081040000\"],\"minedScn\":\"10224689\",\"commitScn\":\"10224689\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10224689\"}"
+        }
+      }
+    },
+    "backlog_setelah_jeda": {
+      "title": "Mengejar backlog: 6.000 transaksi kecil ditulis selama job dijeda, lalu dilanjutkan",
+      "verdict": "LOLOS",
+      "note": "6.000 transaksi tertunda diterapkan dalam 7.2 dtk (~828 transaksi/dtk)",
+      "seconds": 119,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 7189,
+          "cmp": {
+            "same": true,
+            "sourceCount": 5000,
+            "targetCount": 5000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10225048\",\"xids\":[],\"commitScn\":\"10225048\"},\"position\":{\"scn\":\"10244964\",\"xids\":[\"0900160080050000\"],\"minedScn\":\"10244964\",\"commitScn\":\"10244964\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10244964\"}"
+        }
+      }
+    },
+    "target_kolom_dihapus": {
+      "title": "DBA menghapus kolom di tabel target saat CDC",
+      "verdict": "LEWAT",
+      "note": "target MongoDB tidak punya skema kolom"
+    },
+    "target_baris_dihapus": {
+      "title": "Baris dihapus manual di target, lalu baris itu diubah di sumber",
+      "verdict": "LOLOS",
+      "note": "baris yang hilang di target dipulihkan dari update",
+      "seconds": 15,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2349,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2007,
+            "targetCount": 2007,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10245364\",\"xids\":[],\"commitScn\":\"10245364\"},\"position\":{\"scn\":\"10245499\",\"xids\":[\"02000A0072050000\"],\"minedScn\":\"10245499\",\"commitScn\":\"10245499\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10245499\"}"
+        }
+      }
+    },
+    "target_bentrok_unik": {
+      "title": "Target punya indeks unik tambahan; sumber menyisipkan nilai yang bentrok",
+      "verdict": "LOLOS",
+      "note": "hanya baris bentrok yang masuk error records; baris lain tersalin",
+      "seconds": 29,
+      "teardown": [],
+      "details": {
+        "cmp": {
+          "same": false,
+          "sourceCount": 2021,
+          "targetCount": 2020,
+          "missing": 1,
+          "extra": 0,
+          "diffs": 0,
+          "examples": [
+            {
+              "key": "139000",
+              "masalah": "tidak ada di target"
+            }
+          ]
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 1,
+          "errorSamples": [
+            {
+              "table": "RM_KT_ORA_MG_SRC.KT_ITEMS",
+              "stage": "writer",
+              "op": "insert",
+              "error": "E11000 duplicate key error collection: rm_mx_kt_ora_mg_tgt.kt_items index: kt_name_uniq dup key: { name: \"item-7\" }"
+            }
+          ],
+          "warnLogs": [
+            "warn: 1 baris gagal dan masuk error records"
+          ],
+          "cdc": "{\"start\":{\"scn\":\"10245890\",\"xids\":[],\"commitScn\":\"10245890\"},\"position\":{\"scn\":\"10246046\",\"xids\":[\"0A001D008E040000\"],\"minedScn\":\"10246046\",\"commitScn\":\"10246001\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10246046 · commit 10246001\"}"
+        }
+      }
+    },
+    "target_terkunci": {
+      "title": "Tabel target dikunci 30 dtk (LOCK) saat sumber terus ditulis",
+      "verdict": "LEWAT",
+      "note": "MongoDB tidak punya kunci tabel eksplisit"
+    },
+    "target_mati": {
+      "title": "Server target mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC",
+      "verdict": "LOLOS",
+      "note": "pulih dan identik 2 dtk setelah target kembali (gangguan 45 dtk)",
+      "seconds": 61,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2415,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2051,
+            "targetCount": 2051,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "downSecs": 45,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10246441\",\"xids\":[],\"commitScn\":\"10246441\"},\"position\":{\"scn\":\"10246970\",\"xids\":[\"0200160072050000\"],\"minedScn\":\"10246970\",\"commitScn\":\"10246970\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10246970\"}"
+        }
+      }
+    },
+    "ddl_saat_jeda": {
+      "title": "DDL di sumber saat job dijeda (ADD + DROP COLUMN), lalu dilanjutkan",
+      "verdict": "LOLOS",
+      "note": "setelah dilanjutkan, perubahan struktur diikuti dan kolom baru terisi",
+      "seconds": 15,
+      "teardown": [],
+      "details": {
+        "withColor": {
+          "same": true,
+          "sourceCount": 2010,
+          "targetCount": 2010,
+          "missing": 0,
+          "extra": 0,
+          "diffs": 0,
+          "examples": []
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Struktur tabel sumber RM_KT_ORA_MG_SRC.KT_ITEMS berubah: kolom baru COLOR ditambahkan ke target; kolom NOTE tidak ada lagi di sumber (kolom target dan isinya dibiarkan, tidak diisi lagi)"
+          ],
+          "cdc": "{\"start\":{\"scn\":\"10247343\",\"xids\":[],\"commitScn\":\"10247343\"},\"position\":{\"scn\":\"10247472\",\"xids\":[\"0A00130091040000\"],\"minedScn\":\"10247472\",\"commitScn\":\"10247472\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10247472\"}"
+        }
+      }
+    },
+    "target_tabel_dihapus": {
+      "title": "DBA menghapus tabel/koleksi target saat CDC",
+      "verdict": "TERTANGANI",
+      "note": "ditandai: Tabel/koleksi target kt_items dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih \"Ulangi snapshot\" untuk menyalin ulang.",
+      "seconds": 25,
+      "teardown": [],
+      "details": {
+        "job": {
+          "status": "failed",
+          "phase": "cdc",
+          "error": "Tabel/koleksi target kt_items dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih \"Ulangi snapshot\" untuk menyalin ulang.",
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "error: Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Perbaiki penyebabnya lalu klik \"Lanjutkan\" (lanjut dari checkpoint terakhir)",
+            "error: Job gagal: Tabel/koleksi target kt_items dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih \"Ulangi snapshot\" untuk menyalin ulang."
+          ],
+          "cdc": "{\"start\":{\"scn\":\"10247862\",\"xids\":[],\"commitScn\":\"10247862\"},\"position\":{\"scn\":\"10248009\",\"xids\":[\"060016005A050000\"],\"minedScn\":\"10248009\",\"commitScn\":\"10248009\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10248009\"}"
+        },
+        "targetRows": 40
+      }
+    },
+    "nama_aneh": {
+      "title": "Nama tabel/kolom dengan spasi, huruf besar, kata kunci SQL, tanda minus; kunci gabungan",
+      "verdict": "LOLOS",
+      "note": "isi sama (target: \"kt Pesanan-Ä\")",
+      "seconds": 17,
+      "teardown": [],
+      "details": {
+        "last": {
+          "sumber": [
+            "1|a|satu|10",
+            "1|b|DUA|21",
+            "3|c|empat|40"
+          ],
+          "target": [
+            "1|a|satu|10",
+            "1|b|DUA|21",
+            "3|c|empat|40"
+          ]
+        },
+        "mapping": [
+          "Select→Select",
+          "group→group",
+          "nama kolom→nama kolom",
+          "Order-Id→Order-Id"
+        ],
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10248479\",\"xids\":[],\"commitScn\":\"10248479\"},\"position\":{\"scn\":\"10248575\",\"xids\":[\"0A00080091040000\"],\"minedScn\":\"10248575\",\"commitScn\":\"10248575\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10248575\"}"
+        }
+      }
+    },
+    "dua_job_satu_sumber": {
+      "title": "Dua job CDC membaca tabel sumber yang sama ke dua target berbeda",
+      "verdict": "LOLOS",
+      "note": "kedua job tersinkron tanpa saling mengganggu",
+      "seconds": 21,
+      "teardown": [],
+      "details": {
+        "r1": {
+          "ok": true,
+          "ms": 2299,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2037,
+            "targetCount": 2037,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "r2": {
+          "bad": 0,
+          "sourceCount": 2037,
+          "targetCount": 2037
+        },
+        "job2": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10249056\",\"xids\":[],\"commitScn\":\"10249056\"},\"position\":{\"scn\":\"10249422\",\"xids\":[\"08001A009C050000\"],\"minedScn\":\"10249422\",\"commitScn\":\"10249422\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10249422\"}"
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10248978\",\"xids\":[],\"commitScn\":\"10248978\"},\"position\":{\"scn\":\"10249422\",\"xids\":[\"08001A009C050000\"],\"minedScn\":\"10249422\",\"commitScn\":\"10249422\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10249422\"}"
+        }
+      }
+    },
+    "sumber_mati": {
+      "title": "Server sumber mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC",
+      "verdict": "LOLOS",
+      "note": "pulih dan identik 59 dtk setelah sumber kembali (gangguan 169 dtk)",
+      "seconds": 244,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 59453,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2044,
+            "targetCount": 2044,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "downSecs": 169.347,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 4,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Koneksi terputus / gangguan sementara: Gagal membaca skema sumber: NJS-518: cannot connect to Oracle Database. Service \"FREEPDB1\" is not registered with the listener at host 127.0.0.1 port 1521. (CONNECTION_ID=Sqldw+C2Kd5eNlhH1H9CNw==). Dicoba lagi otomatis dalam 120 detik (percobaan 4/5) dan lanjut",
+            "error: Job gagal: Gagal membaca skema sumber: NJS-518: cannot connect to Oracle Database. Service \"FREEPDB1\" is not registered with the listener at host 127.0.0.1 port 1521. (CONNECTION_ID=Sqldw+C2Kd5eNlhH1H9CNw==)",
+            "warn: Koneksi terputus / gangguan sementara: Gagal membaca skema sumber: NJS-518: cannot connect to Oracle Database. Service \"FREEPDB1\" is not registered with the listener at host 127.0.0.1 port 1521. (CONNECTION_ID=nfxxPbeGzqYIw9kQhZcPlg==). Dicoba lagi otomatis dalam 60 detik (percobaan 3/5) dan lanjut ",
+            "error: Job gagal: Gagal membaca skema sumber: NJS-518: cannot connect to Oracle Database. Service \"FREEPDB1\" is not registered with the listener at host 127.0.0.1 port 1521. (CONNECTION_ID=nfxxPbeGzqYIw9kQhZcPlg==)",
+            "warn: Koneksi terputus / gangguan sementara: Gagal membaca skema sumber: NJS-500: connection to Oracle Database was closed or broken\nNJS-501: connection to host 127.0.0.1 port 1521 terminated unexpectedly. (CONNECTION_ID=gtrR9ySj6ucTPkltQMQUlA==)\nread ECONNRESET. Dicoba lagi otomatis dalam 30 detik (perco",
+            "error: Job gagal: Gagal membaca skema sumber: NJS-500: connection to Oracle Database was closed or broken\nNJS-501: connection to host 127.0.0.1 port 1521 terminated unexpectedly. (CONNECTION_ID=gtrR9ySj6ucTPkltQMQUlA==)\nread ECONNRESET",
+            "warn: Koneksi terputus / gangguan sementara: ORA-16331: container \"FREEPDB1\" is not open\nORA-06512: at \"SYS.DBMS_LOGMNR\", line 68\nORA-06512: at line 1\nHelp: https://docs.oracle.com/error-help/db/ora-16331/. Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir",
+            "error: Job gagal: ORA-16331: container \"FREEPDB1\" is not open\nORA-06512: at \"SYS.DBMS_LOGMNR\", line 68\nORA-06512: at line 1\nHelp: https://docs.oracle.com/error-help/db/ora-16331/"
+          ],
+          "cdc": "{\"start\":{\"scn\":\"10249848\",\"xids\":[],\"commitScn\":\"10249848\"},\"position\":{\"scn\":\"10252029\",\"xids\":[\"0900010089050000\"],\"minedScn\":\"10252029\",\"commitScn\":\"10251697\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10252029 · commit 10251697\"}"
+        }
+      }
+    },
+    "putus_replikasi": {
+      "title": "Koneksi replikasi diputus paksa (terminate walsender / KILL binlog dump / jaringan 8 dtk)",
+      "verdict": "LOLOS",
+      "note": "pulih, identik 13 dtk kemudian",
+      "seconds": 27,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 13053,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2034,
+            "targetCount": 2034,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 1,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Koneksi terputus / gangguan sementara: NJS-500: connection to Oracle Database was closed or broken\nNJS-521: connection to host 127.0.0.1 port 1521 received end-of-file on communication channel. (CONNECTION_ID=Q9Cz8wqmVW1M+nhp4YTkWg==). Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut d",
+            "error: Job gagal: NJS-500: connection to Oracle Database was closed or broken\nNJS-521: connection to host 127.0.0.1 port 1521 received end-of-file on communication channel. (CONNECTION_ID=Q9Cz8wqmVW1M+nhp4YTkWg==)"
+          ],
+          "cdc": "{\"start\":{\"scn\":\"10252431\",\"xids\":[],\"commitScn\":\"10252431\"},\"position\":{\"scn\":\"10252791\",\"xids\":[\"0100000094040000\"],\"minedScn\":\"10252791\",\"commitScn\":\"10252683\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10252791 · commit 10252683\"}"
+        }
+      }
+    },
+    "api_mati_cdc": {
+      "title": "Proses aplikasi dibunuh (kill -9) saat menerapkan transaksi besar CDC",
+      "verdict": "LOLOS",
+      "note": "tanpa hilang/ganda, identik 3 dtk setelah restart",
+      "seconds": 25,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 3109,
+          "cmp": {
+            "same": true,
+            "sourceCount": 14017,
+            "targetCount": 14017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10253133\",\"xids\":[],\"commitScn\":\"10253133\"},\"position\":{\"scn\":\"10253437\",\"xids\":[\"02000E0076050000\"],\"minedScn\":\"10253437\",\"commitScn\":\"10253437\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10253437\"}"
+        }
+      }
+    },
+    "api_mati_snapshot": {
+      "title": "Proses aplikasi dibunuh (kill -9) di tengah snapshot",
+      "verdict": "LOLOS",
+      "note": "snapshot diulang/dilanjutkan tanpa hilang/ganda",
+      "seconds": 22,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 538,
+          "cmp": {
+            "same": true,
+            "sourceCount": 15017,
+            "targetCount": 15017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10253897\",\"xids\":[],\"commitScn\":\"10253897\"},\"position\":{\"scn\":\"10254130\",\"xids\":[\"08000F00A3050000\"],\"minedScn\":\"10254130\",\"commitScn\":\"10254105\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10254130 · commit 10254105\"}"
+        }
+      }
+    },
+    "tulis_saat_snapshot": {
+      "title": "Sumber terus ditulis (insert/update/delete) selama snapshot",
+      "verdict": "LOLOS",
+      "note": "36 putaran tulis selama snapshot; hasil konsisten",
+      "seconds": 27,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 3096,
+          "cmp": {
+            "same": true,
+            "sourceCount": 15900,
+            "targetCount": 15900,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "rounds": 36,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10255060\",\"xids\":[],\"commitScn\":\"10255060\"},\"position\":{\"scn\":\"10257803\",\"xids\":[\"09000A008C050000\"],\"minedScn\":\"10257803\",\"commitScn\":\"10257780\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10257803 · commit 10257780\"}"
+        }
+      }
+    },
+    "transaksi_terbuka": {
+      "title": "Transaksi sumber terbuka lama saat job dimulai, di-commit 30 dtk kemudian",
+      "verdict": "LOLOS",
+      "note": "isi transaksi yang terbuka saat snapshot tidak hilang",
+      "seconds": 36,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2270,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2008,
+            "targetCount": 2008,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10258155\",\"xids\":[],\"commitScn\":\"10258168\"},\"position\":{\"scn\":\"10258418\",\"xids\":[\"0A000E0097040000\"],\"minedScn\":\"10258418\",\"commitScn\":\"10258418\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10258418\"}"
+        }
+      }
+    },
+    "transaksi_besar": {
+      "title": "Satu transaksi besar: 12.000 sisipan + 2.000 ubah",
+      "verdict": "LOLOS",
+      "note": "identik 6 dtk setelah commit",
+      "seconds": 18,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 5544,
+          "cmp": {
+            "same": true,
+            "sourceCount": 14000,
+            "targetCount": 14000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10258795\",\"xids\":[],\"commitScn\":\"10258795\"},\"position\":{\"scn\":\"10258952\",\"xids\":[\"08000C0045050000\"],\"minedScn\":\"10258952\",\"commitScn\":\"10258952\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10258952\"}"
+        }
+      }
+    },
+    "baris_panas": {
+      "title": "Baris panas: 300 update beruntun, hapus+sisip ulang kunci sama, ubah kunci, sisip+hapus dalam satu transaksi",
+      "verdict": "LOLOS",
+      "note": "urutan perubahan benar",
+      "seconds": 37,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2315,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2000,
+            "targetCount": 2000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10259348\",\"xids\":[],\"commitScn\":\"10259348\"},\"position\":{\"scn\":\"10262453\",\"xids\":[\"0A000C0097040000\"],\"minedScn\":\"10262453\",\"commitScn\":\"10262428\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10262453 · commit 10262428\"}"
+        }
+      }
+    },
+    "kredensial_diganti": {
+      "title": "Password user sumber diganti saat CDC; koneksi diperbarui lalu job dilanjutkan",
+      "verdict": "LOLOS",
+      "note": "masalah autentikasi ditandai jelas; setelah password diperbarui job menyusul tanpa hilang",
+      "seconds": 31,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2282,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2014,
+            "targetCount": 2014,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "seen": {
+          "status": "failed",
+          "phase": "introspecting",
+          "error": "Gagal membaca skema sumber: ORA-01017: invalid credential or not authorized; logon denied\nHelp: https://docs.oracle.com/error-help/db/ora-01017/",
+          "retryCount": 1,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "error: Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Perbaiki penyebabnya lalu klik \"Lanjutkan\" (lanjut dari checkpoint terakhir)",
+            "error: Job gagal: Gagal membaca skema sumber: ORA-01017: invalid credential or not authorized; logon denied\nHelp: https://docs.oracle.com/error-help/db/ora-01017/",
+            "warn: Koneksi terputus / gangguan sementara: NJS-500: connection to Oracle Database was closed or broken\nNJS-521: connection to host 127.0.0.1 port 1521 received end-of-file on communication channel. (CONNECTION_ID=cBv+Miy8T+1OJ/r4B5iyJA==). Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut d",
+            "error: Job gagal: NJS-500: connection to Oracle Database was closed or broken\nNJS-521: connection to host 127.0.0.1 port 1521 received end-of-file on communication channel. (CONNECTION_ID=cBv+Miy8T+1OJ/r4B5iyJA==)"
+          ],
+          "cdc": "{\"start\":{\"scn\":\"10262812\",\"xids\":[],\"commitScn\":\"10262812\"},\"position\":{\"scn\":\"10262906\",\"xids\":[\"090019008F050000\"],\"minedScn\":\"10262906\",\"commitScn\":\"10262906\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10262906\"}"
+        },
+        "job": {
+          "status": "running",
+          "phase": "starting",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "error: Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Perbaiki penyebabnya lalu klik \"Lanjutkan\" (lanjut dari checkpoint terakhir)",
+            "error: Job gagal: Gagal membaca skema sumber: ORA-01017: invalid credential or not authorized; logon denied\nHelp: https://docs.oracle.com/error-help/db/ora-01017/",
+            "warn: Koneksi terputus / gangguan sementara: NJS-500: connection to Oracle Database was closed or broken\nNJS-521: connection to host 127.0.0.1 port 1521 received end-of-file on communication channel. (CONNECTION_ID=cBv+Miy8T+1OJ/r4B5iyJA==). Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut d",
+            "error: Job gagal: NJS-500: connection to Oracle Database was closed or broken\nNJS-521: connection to host 127.0.0.1 port 1521 received end-of-file on communication channel. (CONNECTION_ID=cBv+Miy8T+1OJ/r4B5iyJA==)"
+          ],
+          "cdc": "{\"start\":{\"scn\":\"10262812\",\"xids\":[],\"commitScn\":\"10262812\"},\"position\":{\"scn\":\"10263020\",\"xids\":[\"050003004C050000\"],\"minedScn\":\"10263020\",\"commitScn\":\"10263020\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10263020\"}"
+        }
+      }
+    },
+    "log_hilang_saat_jeda": {
+      "title": "Saat job dijeda, log perubahan sumber hilang (slot di-drop / binlog di-purge); lalu job dilanjutkan",
+      "verdict": "LOLOS",
+      "note": "aplikasi memulihkan diri (snapshot ulang) tanpa kehilangan data",
+      "seconds": 43,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2411,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2022,
+            "targetCount": 2022,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10263471\",\"xids\":[],\"commitScn\":\"10263471\"},\"position\":{\"scn\":\"10263782\",\"xids\":[\"020018007B050000\"],\"minedScn\":\"10263782\",\"commitScn\":\"10263782\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10263782\"}"
+        }
+      }
+    },
+    "nilai_ekstrem": {
+      "title": "Nilai ekstrem/aneh khas mesin sumber (snapshot dan CDC)",
+      "verdict": "LOLOS",
+      "note": "14 sama, 0 error record, 0 beda/hilang tanpa error; 0 baris normal ikut gagal; job running",
+      "seconds": 29,
+      "teardown": [],
+      "details": {
+        "rows": [
+          {
+            "id": 700001,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700002,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700003,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700004,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700005,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700006,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700007,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710001,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710002,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710003,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710004,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710005,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710006,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710007,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          }
+        ],
+        "normalBad": 0,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10264787\",\"xids\":[],\"commitScn\":\"10264787\"},\"position\":{\"scn\":\"10264994\",\"xids\":[\"010010009F040000\"],\"minedScn\":\"10264994\",\"commitScn\":\"10264924\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10264994 · commit 10264924\"}"
+        }
+      }
+    },
+    "tanpa_kunci_primer": {
+      "title": "Tabel tanpa primary key ikut dipilih; sumber melakukan UPDATE/DELETE saat CDC",
+      "verdict": "LOLOS",
+      "note": "isi tabel tanpa PK sama (multiset)",
+      "seconds": 23,
+      "teardown": [],
+      "details": {
+        "items": {
+          "ok": true,
+          "ms": 162,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2002,
+            "targetCount": 2002,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"scn\":\"10265448\",\"xids\":[],\"commitScn\":\"10265448\"},\"position\":{\"scn\":\"10265639\",\"xids\":[\"0A0015009A040000\"],\"minedScn\":\"10265639\",\"commitScn\":\"10265580\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 10265639 · commit 10265580\"}"
+        }
+      }
+    }
+  }
+}

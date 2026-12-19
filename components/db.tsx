@@ -28,6 +28,10 @@ export function DbIcon({
       short: "Mg",
       cls: "bg-sage text-sage-foreground ring-[color-mix(in_oklab,var(--success),transparent_70%)]",
     },
+    oracle: {
+      short: "Or",
+      cls: "bg-muted text-foreground ring-[color-mix(in_oklab,var(--danger),transparent_70%)]",
+    },
   }
   const m = type
     ? meta[type]

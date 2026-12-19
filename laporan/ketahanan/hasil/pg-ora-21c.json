@@ -1,0 +1,1409 @@
+{
+  "arah": "pg-ora",
+  "sumber": "PostgreSQL",
+  "target": "Oracle",
+  "updatedAt": "2026-12-16T02:18:13.076Z",
+  "scenarios": {
+    "ddl_tambah_kolom": {
+      "title": "Kolom baru ditambahkan di sumber saat CDC (ADD COLUMN / field baru)",
+      "verdict": "LOLOS",
+      "note": "kolom baru ikut tereplikasi",
+      "seconds": 13,
+      "teardown": [],
+      "details": {
+        "withColor": {
+          "same": true,
+          "sourceCount": 2020,
+          "targetCount": 2020,
+          "missing": 0,
+          "extra": 0,
+          "diffs": 0,
+          "examples": []
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/42900990\"},\"position\":{\"lsn\":\"0000001B/4290AC58\"},\"resources\":{\"slot\":\"rm_slot_1213_f44903b8aab8\",\"publication\":\"rm_pub_1213_f44903b8aab8\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4290AC58\"}"
+        }
+      }
+    },
+    "ddl_hapus_kolom": {
+      "title": "Kolom dihapus di sumber saat CDC (DROP COLUMN / $unset)",
+      "verdict": "LOLOS",
+      "note": "replikasi tetap jalan setelah kolom dihapus",
+      "seconds": 12,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2249,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2018,
+            "targetCount": 2018,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Struktur tabel sumber public.kt_items berubah: kolom note tidak ada lagi di sumber (kolom target dan isinya dibiarkan, tidak diisi lagi)"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"1B/42DC7A28\"},\"position\":{\"lsn\":\"0000001B/42DD1880\"},\"resources\":{\"slot\":\"rm_slot_1214_a309b665e342\",\"publication\":\"rm_pub_1214_a309b665e342\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/42DD1880\"}"
+        }
+      }
+    },
+    "ddl_ganti_nama_kolom": {
+      "title": "Kolom diganti nama di sumber saat CDC (RENAME COLUMN / $rename)",
+      "verdict": "LOLOS",
+      "note": "nilai kolom yang diganti nama tetap sampai",
+      "seconds": 15,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2267,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2010,
+            "targetCount": 2010,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "lost": 0,
+        "ex": [],
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Struktur tabel sumber public.kt_items berubah: kolom baru quantity ditambahkan ke target; kolom qty tidak ada lagi di sumber (kolom target dan isinya dibiarkan, tidak diisi lagi)"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"1B/432BCC00\"},\"position\":{\"lsn\":\"0000001B/432C77D0\"},\"resources\":{\"slot\":\"rm_slot_1215_1e728f062a1d\",\"publication\":\"rm_pub_1215_1e728f062a1d\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/432C77D0\"}"
+        }
+      }
+    },
+    "ddl_ubah_tipe": {
+      "title": "Tipe kolom diperbesar di sumber (int → bigint) lalu diisi nilai di luar int32",
+      "verdict": "LOLOS",
+      "note": "nilai > int32 tersalin persis",
+      "seconds": 11,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2300,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2010,
+            "targetCount": 2010,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/437887C0\"},\"position\":{\"lsn\":\"0000001B/437D9AA8\"},\"resources\":{\"slot\":\"rm_slot_1216_225e391808b7\",\"publication\":\"rm_pub_1216_225e391808b7\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/437D9AA8\"}"
+        }
+      }
+    },
+    "ddl_perlebar_teks": {
+      "title": "Panjang varchar diperbesar di sumber (100 → 400) lalu diisi teks 300 karakter",
+      "verdict": "LOLOS",
+      "note": "teks panjang tersalin persis",
+      "seconds": 12,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2726,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2008,
+            "targetCount": 2008,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/43C998E0\"},\"position\":{\"lsn\":\"0000001B/43CA4C40\"},\"resources\":{\"slot\":\"rm_slot_1217_274dde1392c3\",\"publication\":\"rm_pub_1217_274dde1392c3\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/43CA4C40\"}"
+        }
+      }
+    },
+    "ddl_truncate": {
+      "title": "TRUNCATE tabel sumber saat CDC (Mongo: deleteMany semua dokumen)",
+      "verdict": "LOLOS",
+      "note": "target ikut dikosongkan",
+      "seconds": 12,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2245,
+          "cmp": {
+            "same": true,
+            "sourceCount": 5,
+            "targetCount": 5,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/441657F0\"},\"position\":{\"lsn\":\"0000001B/4416F968\"},\"resources\":{\"slot\":\"rm_slot_1218_f577fdcd8a58\",\"publication\":\"rm_pub_1218_f577fdcd8a58\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4416F968\"}"
+        }
+      }
+    },
+    "ddl_hapus_tabel": {
+      "title": "Tabel lain dalam pipeline di-DROP di sumber saat CDC",
+      "verdict": "LOLOS",
+      "note": "tabel lain tetap tereplikasi; drop tidak ditandai di job",
+      "seconds": 12,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2295,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2017,
+            "targetCount": 2017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4462F800\"},\"position\":{\"lsn\":\"0000001B/4463DD58\"},\"resources\":{\"slot\":\"rm_slot_1219_2e9493aab652\",\"publication\":\"rm_pub_1219_2e9493aab652\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4463DD58\"}"
+        }
+      }
+    },
+    "ddl_tabel_baru": {
+      "title": "Tabel baru (di luar pipeline) dibuat dan diisi di sumber saat CDC",
+      "verdict": "LOLOS",
+      "note": "job tidak terganggu tabel baru",
+      "seconds": 14,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2302,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2017,
+            "targetCount": 2017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/44AFFBE0\"},\"position\":{\"lsn\":\"0000001B/44B54908\"},\"resources\":{\"slot\":\"rm_slot_1220_c28414259b32\",\"publication\":\"rm_pub_1220_c28414259b32\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/44B54908\"}"
+        }
+      }
+    },
+    "ddl_ganti_nama_tabel": {
+      "title": "Tabel lain dalam pipeline diganti nama di sumber saat CDC",
+      "verdict": "LOLOS",
+      "note": "tabel lain tetap tereplikasi; rename tidak ditandai di job",
+      "seconds": 14,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2270,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2017,
+            "targetCount": 2017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4501BC70\"},\"position\":{\"lsn\":\"0000001B/45027A40\"},\"resources\":{\"slot\":\"rm_slot_1221_e9583d961422\",\"publication\":\"rm_pub_1221_e9583d961422\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/45027A40\"}"
+        }
+      }
+    },
+    "ddl_saat_snapshot": {
+      "title": "ADD COLUMN + DROP COLUMN di sumber saat snapshot masih berjalan",
+      "verdict": "LOLOS",
+      "note": "snapshot+CDC benar, kolom baru ikut",
+      "seconds": 12,
+      "teardown": [],
+      "details": {
+        "withColor": {
+          "same": true,
+          "sourceCount": 15010,
+          "targetCount": 15010,
+          "missing": 0,
+          "extra": 0,
+          "diffs": 0,
+          "examples": []
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Struktur tabel sumber public.kt_items berubah: kolom baru color ditambahkan ke target; kolom note tidak ada lagi di sumber (kolom target dan isinya dibiarkan, tidak diisi lagi)"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4571C7A8\"},\"position\":{\"lsn\":\"1B/4572FBD0\"},\"resources\":{\"slot\":\"rm_slot_1222_727893b7a9c3\",\"publication\":\"rm_pub_1222_727893b7a9c3\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4572FBD0\"}"
+        }
+      }
+    },
+    "throughput_cdc": {
+      "title": "Throughput CDC: 3.000 transaksi kecil vs 1 transaksi berisi 3.000 baris",
+      "verdict": "LOLOS",
+      "note": "3.000 insert kecil: ~839 baris/dtk; 1 transaksi 3.000 insert: identik 2.7 dtk setelah commit (~1083 baris/dtk); 1.500 update + 499 delete kecil: ditulis 6.6 dtk, identik 2.6 dtk kemudian (~218 op/dtk)",
+      "seconds": 26,
+      "teardown": [],
+      "details": {
+        "a": {
+          "ok": true,
+          "ms": 2400,
+          "cmp": {
+            "same": true,
+            "sourceCount": 5000,
+            "targetCount": 5000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "b": {
+          "ok": true,
+          "ms": 2677,
+          "cmp": {
+            "same": true,
+            "sourceCount": 8000,
+            "targetCount": 8000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "c": {
+          "ok": true,
+          "ms": 2586,
+          "cmp": {
+            "same": true,
+            "sourceCount": 7501,
+            "targetCount": 7501,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/45BF60E0\"},\"position\":{\"lsn\":\"1B/45D8F520\"},\"resources\":{\"slot\":\"rm_slot_1223_aef7fccf8bfa\",\"publication\":\"rm_pub_1223_aef7fccf8bfa\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/45D8F520\"}"
+        }
+      }
+    },
+    "backlog_setelah_jeda": {
+      "title": "Mengejar backlog: 6.000 transaksi kecil ditulis selama job dijeda, lalu dilanjutkan",
+      "verdict": "LOLOS",
+      "note": "6.000 transaksi tertunda diterapkan dalam 2.4 dtk (~2492 transaksi/dtk)",
+      "seconds": 13,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2383,
+          "cmp": {
+            "same": true,
+            "sourceCount": 5000,
+            "targetCount": 5000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "starting",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4624E770\"},\"position\":{\"lsn\":\"0000001B/463D91E0\"},\"resources\":{\"slot\":\"rm_slot_1224_91fe5342b938\",\"publication\":\"rm_pub_1224_91fe5342b938\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/463D91E0\"}"
+        }
+      }
+    },
+    "target_kolom_dihapus": {
+      "title": "DBA menghapus kolom di tabel target saat CDC",
+      "verdict": "TERTANGANI",
+      "note": "replikasi berhenti; ditandai: ORA-00904: \"NOTE\": invalid identifier\nHelp: https://docs.oracle.com/error-help/db/ora-00904/",
+      "seconds": 75,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": false,
+          "ms": 60128,
+          "cmp": {
+            "same": false,
+            "sourceCount": 2010,
+            "targetCount": 2000,
+            "missing": 10,
+            "extra": 0,
+            "diffs": 10,
+            "examples": [
+              {
+                "key": "2",
+                "kolom": "qty",
+                "sumber": "i:3002",
+                "target": "i:2"
+              },
+              {
+                "key": "3",
+                "kolom": "qty",
+                "sumber": "i:3003",
+                "target": "i:3"
+              },
+              {
+                "key": "4",
+                "kolom": "qty",
+                "sumber": "i:3004",
+                "target": "i:4"
+              },
+              {
+                "key": "5",
+                "kolom": "qty",
+                "sumber": "i:3005",
+                "target": "i:5"
+              },
+              {
+                "key": "6",
+                "kolom": "qty",
+                "sumber": "i:3006",
+                "target": "i:6"
+              },
+              {
+                "key": "7",
+                "kolom": "qty",
+                "sumber": "i:3007",
+                "target": "i:7"
+              },
+              {
+                "key": "8",
+                "kolom": "qty",
+                "sumber": "i:3008",
+                "target": "i:8"
+              },
+              {
+                "key": "9",
+                "kolom": "qty",
+                "sumber": "i:3009",
+                "target": "i:9"
+              },
+              {
+                "key": "10",
+                "kolom": "qty",
+                "sumber": "i:3010",
+                "target": "i:10"
+              },
+              {
+                "key": "1",
+                "kolom": "qty",
+                "sumber": "i:3001",
+                "target": "i:1"
+              }
+            ]
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 20,
+          "errorSamples": [
+            {
+              "table": "public.kt_items",
+              "stage": "writer",
+              "op": "update",
+              "error": "ORA-00904: \"NOTE\": invalid identifier\nHelp: https://docs.oracle.com/error-help/db/ora-00904/"
+            },
+            {
+              "table": "public.kt_items",
+              "stage": "writer",
+              "op": "update",
+              "error": "ORA-00904: \"NOTE\": invalid identifier\nHelp: https://docs.oracle.com/error-help/db/ora-00904/"
+            },
+            {
+              "table": "public.kt_items",
+              "stage": "writer",
+              "op": "update",
+              "error": "ORA-00904: \"NOTE\": invalid identifier\nHelp: https://docs.oracle.com/error-help/db/ora-00904/"
+            }
+          ],
+          "warnLogs": [
+            "warn: 20 baris gagal dan masuk error records"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"1B/468A44E0\"},\"position\":{\"lsn\":\"1B/46902428\"},\"resources\":{\"slot\":\"rm_slot_1225_07ebf0c543ff\",\"publication\":\"rm_pub_1225_07ebf0c543ff\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/46902428\"}"
+        }
+      }
+    },
+    "target_baris_dihapus": {
+      "title": "Baris dihapus manual di target, lalu baris itu diubah di sumber",
+      "verdict": "LOLOS",
+      "note": "baris yang hilang di target dipulihkan dari update",
+      "seconds": 11,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2338,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2007,
+            "targetCount": 2007,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/46DC3F78\"},\"position\":{\"lsn\":\"0000001B/46DCD7C0\"},\"resources\":{\"slot\":\"rm_slot_1226_e966b497628d\",\"publication\":\"rm_pub_1226_e966b497628d\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/46DCD7C0\"}"
+        }
+      }
+    },
+    "target_bentrok_unik": {
+      "title": "Target punya indeks unik tambahan; sumber menyisipkan nilai yang bentrok",
+      "verdict": "LOLOS",
+      "note": "hanya baris bentrok yang masuk error records; baris lain tersalin",
+      "seconds": 25,
+      "teardown": [],
+      "details": {
+        "cmp": {
+          "same": false,
+          "sourceCount": 2021,
+          "targetCount": 2020,
+          "missing": 1,
+          "extra": 0,
+          "diffs": 0,
+          "examples": [
+            {
+              "key": "141000",
+              "masalah": "tidak ada di target"
+            }
+          ]
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 1,
+          "errorSamples": [
+            {
+              "table": "public.kt_items",
+              "stage": "writer",
+              "op": "insert",
+              "error": "ORA-00001: unique constraint (RM_KT_PG_ORA_TGT.KT_NAME_UNIQ) violated\nHelp: https://docs.oracle.com/error-help/db/ora-00001/"
+            }
+          ],
+          "warnLogs": [
+            "warn: 1 baris gagal dan masuk error records"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"1B/47293FF8\"},\"position\":{\"lsn\":\"1B/472A9448\"},\"resources\":{\"slot\":\"rm_slot_1227_50267ee4d23e\",\"publication\":\"rm_pub_1227_50267ee4d23e\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/472A9448\"}"
+        }
+      }
+    },
+    "target_terkunci": {
+      "title": "Tabel target dikunci 30 dtk (LOCK) saat sumber terus ditulis",
+      "verdict": "LOLOS",
+      "note": "menyusul 2 dtk setelah kunci dilepas",
+      "seconds": 40,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2345,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2085,
+            "targetCount": 2085,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4776B138\"},\"position\":{\"lsn\":\"0000001B/477B17B0\"},\"resources\":{\"slot\":\"rm_slot_1228_f6511ee2ad1b\",\"publication\":\"rm_pub_1228_f6511ee2ad1b\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/477B17B0\"}"
+        }
+      }
+    },
+    "target_mati": {
+      "title": "Server target mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC",
+      "verdict": "LOLOS",
+      "note": "pulih dan identik 3 dtk setelah target kembali (gangguan 120 dtk)",
+      "seconds": 138,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2905,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2034,
+            "targetCount": 2034,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "downSecs": 120.058,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/47C7B280\"},\"position\":{\"lsn\":\"0000001B/47CFC330\"},\"resources\":{\"slot\":\"rm_slot_1229_a3730d9142d7\",\"publication\":\"rm_pub_1229_a3730d9142d7\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/47CFC330\"}"
+        }
+      }
+    },
+    "ddl_saat_jeda": {
+      "title": "DDL di sumber saat job dijeda (ADD + DROP COLUMN), lalu dilanjutkan",
+      "verdict": "LOLOS",
+      "note": "setelah dilanjutkan, perubahan struktur diikuti dan kolom baru terisi",
+      "seconds": 15,
+      "teardown": [],
+      "details": {
+        "withColor": {
+          "same": true,
+          "sourceCount": 2010,
+          "targetCount": 2010,
+          "missing": 0,
+          "extra": 0,
+          "diffs": 0,
+          "examples": []
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Struktur tabel sumber public.kt_items berubah: kolom baru color ditambahkan ke target; kolom note tidak ada lagi di sumber (kolom target dan isinya dibiarkan, tidak diisi lagi)"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"1B/481BAA10\"},\"position\":{\"lsn\":\"1B/481F5C28\"},\"resources\":{\"slot\":\"rm_slot_1230_abda2d18a588\",\"publication\":\"rm_pub_1230_abda2d18a588\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/481F5C28\"}"
+        }
+      }
+    },
+    "target_tabel_dihapus": {
+      "title": "DBA menghapus tabel/koleksi target saat CDC",
+      "verdict": "TERTANGANI",
+      "note": "ditandai: Tabel/koleksi target KT_ITEMS dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih \"Ulangi snapshot\" untuk menyalin ulang.",
+      "seconds": 22,
+      "teardown": [],
+      "details": {
+        "job": {
+          "status": "failed",
+          "phase": "cdc",
+          "error": "Tabel/koleksi target KT_ITEMS dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih \"Ulangi snapshot\" untuk menyalin ulang.",
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 43,
+          "errorSamples": [
+            {
+              "table": "public.kt_items",
+              "stage": "writer",
+              "op": "insert",
+              "error": "ORA-00942: table or view does not exist\nHelp: https://docs.oracle.com/error-help/db/ora-00942/"
+            },
+            {
+              "table": "public.kt_items",
+              "stage": "writer",
+              "op": "insert",
+              "error": "ORA-00942: table or view does not exist\nHelp: https://docs.oracle.com/error-help/db/ora-00942/"
+            },
+            {
+              "table": "public.kt_items",
+              "stage": "writer",
+              "op": "insert",
+              "error": "ORA-00942: table or view does not exist\nHelp: https://docs.oracle.com/error-help/db/ora-00942/"
+            }
+          ],
+          "warnLogs": [
+            "error: Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Perbaiki penyebabnya lalu klik \"Lanjutkan\" (lanjut dari checkpoint terakhir)",
+            "error: Job gagal: Tabel/koleksi target KT_ITEMS dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih \"Ulangi snapshot\" untuk menyalin ulang.",
+            "warn: 12 baris gagal dan masuk error records",
+            "warn: 31 baris gagal dan masuk error records"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"1B/486B67C8\"},\"position\":{\"lsn\":\"1B/486CCD50\"},\"resources\":{\"slot\":\"rm_slot_1231_3ef9dd192fbe\",\"publication\":\"rm_pub_1231_3ef9dd192fbe\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/486CCD50\"}"
+        },
+        "targetRows": null
+      }
+    },
+    "nama_aneh": {
+      "title": "Nama tabel/kolom dengan spasi, huruf besar, kata kunci SQL, tanda minus; kunci gabungan",
+      "verdict": "LOLOS",
+      "note": "isi sama (target: \"kt Pesanan-Ä\")",
+      "seconds": 10,
+      "teardown": [],
+      "details": {
+        "last": {
+          "sumber": [
+            "1|a|satu|10",
+            "1|b|DUA|21",
+            "3|c|empat|40"
+          ],
+          "target": [
+            "1|a|satu|10",
+            "1|b|DUA|21",
+            "3|c|empat|40"
+          ]
+        },
+        "mapping": [
+          "Select→Select",
+          "group→GROUP",
+          "nama kolom→nama kolom",
+          "Order-Id→Order-Id"
+        ],
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/48B9D290\"},\"position\":{\"lsn\":\"0000001B/48BA40E0\"},\"resources\":{\"slot\":\"rm_slot_1232_9cc0a2160c38\",\"publication\":\"rm_pub_1232_9cc0a2160c38\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/48BA40E0\"}"
+        }
+      }
+    },
+    "dua_job_satu_sumber": {
+      "title": "Dua job CDC membaca tabel sumber yang sama ke dua target berbeda",
+      "verdict": "LOLOS",
+      "note": "kedua job tersinkron tanpa saling mengganggu",
+      "seconds": 17,
+      "teardown": [],
+      "details": {
+        "r1": {
+          "ok": true,
+          "ms": 2401,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2037,
+            "targetCount": 2037,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "r2": {
+          "bad": 0,
+          "sourceCount": 2037,
+          "targetCount": 2037
+        },
+        "job2": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/490780C8\"},\"position\":{\"lsn\":\"1B/49085BF8\"},\"resources\":{\"slot\":\"rm_slot_1234_4d566661d08e\",\"publication\":\"rm_pub_1234_4d566661d08e\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/49085BF8\"}"
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/49064D48\"},\"position\":{\"lsn\":\"0000001B/490846B8\"},\"resources\":{\"slot\":\"rm_slot_1233_4a0bb0b55a21\",\"publication\":\"rm_pub_1233_4a0bb0b55a21\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/490846B8\"}"
+        }
+      }
+    },
+    "sumber_mati": {
+      "title": "Server sumber mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC",
+      "verdict": "LOLOS",
+      "note": "pulih dan identik 18 dtk setelah sumber kembali (gangguan 2 dtk)",
+      "seconds": 29,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 18383,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2044,
+            "targetCount": 2044,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "downSecs": 1.887,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 1,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Koneksi terputus / gangguan sementara: the database system is shutting down. Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4954BA28\"},\"position\":{\"lsn\":\"1B/49581EF8\"},\"resources\":{\"slot\":\"rm_slot_1235_a6f96c86205d\",\"publication\":\"rm_pub_1235_a6f96c86205d\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/49581EF8\"}"
+        }
+      }
+    },
+    "putus_replikasi": {
+      "title": "Koneksi replikasi diputus paksa (terminate walsender / KILL binlog dump / jaringan 8 dtk)",
+      "verdict": "LOLOS",
+      "note": "pulih, identik 13 dtk kemudian",
+      "seconds": 23,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 13189,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2034,
+            "targetCount": 2034,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 1,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Koneksi terputus / gangguan sementara: terminating connection due to administrator command. Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir",
+            "error: Job gagal: terminating connection due to administrator command"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"1B/49A5CED8\"},\"position\":{\"lsn\":\"1B/49A73458\"},\"resources\":{\"slot\":\"rm_slot_1236_9f26494d7131\",\"publication\":\"rm_pub_1236_9f26494d7131\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/49A73458\"}"
+        }
+      }
+    },
+    "api_mati_cdc": {
+      "title": "Proses aplikasi dibunuh (kill -9) saat menerapkan transaksi besar CDC",
+      "verdict": "LOLOS",
+      "note": "tanpa hilang/ganda, identik 3 dtk setelah restart",
+      "seconds": 24,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 3202,
+          "cmp": {
+            "same": true,
+            "sourceCount": 14017,
+            "targetCount": 14017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/49F338D8\"},\"position\":{\"lsn\":\"1B/4A187C80\"},\"resources\":{\"slot\":\"rm_slot_1237_d696fc78b15a\",\"publication\":\"rm_pub_1237_d696fc78b15a\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4A187C80\"}"
+        }
+      }
+    },
+    "api_mati_snapshot": {
+      "title": "Proses aplikasi dibunuh (kill -9) di tengah snapshot",
+      "verdict": "LOLOS",
+      "note": "snapshot diulang/dilanjutkan tanpa hilang/ganda",
+      "seconds": 19,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 560,
+          "cmp": {
+            "same": true,
+            "sourceCount": 15017,
+            "targetCount": 15017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4A87D058\"},\"position\":{\"lsn\":\"1B/4A896CC8\"},\"resources\":{\"slot\":\"rm_slot_1238_bdbba8b1abb9\",\"publication\":\"rm_pub_1238_bdbba8b1abb9\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4A896CC8\"}"
+        }
+      }
+    },
+    "tulis_saat_snapshot": {
+      "title": "Sumber terus ditulis (insert/update/delete) selama snapshot",
+      "verdict": "LOLOS",
+      "note": "435 putaran tulis selama snapshot; hasil konsisten",
+      "seconds": 30,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 4837,
+          "cmp": {
+            "same": true,
+            "sourceCount": 25875,
+            "targetCount": 25875,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "rounds": 435,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4AFE5E90\"},\"position\":{\"lsn\":\"1B/4B3CFFE0\"},\"resources\":{\"slot\":\"rm_slot_1239_7459ed1f9c8c\",\"publication\":\"rm_pub_1239_7459ed1f9c8c\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4B3CFFE0\"}"
+        }
+      }
+    },
+    "transaksi_terbuka": {
+      "title": "Transaksi sumber terbuka lama saat job dimulai, di-commit 30 dtk kemudian",
+      "verdict": "LOLOS",
+      "note": "isi transaksi yang terbuka saat snapshot tidak hilang",
+      "seconds": 40,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2392,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2008,
+            "targetCount": 2008,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4B8C7038\"},\"position\":{\"lsn\":\"0000001B/4B8D2E00\"},\"resources\":{\"slot\":\"rm_slot_1240_bee88fee28f4\",\"publication\":\"rm_pub_1240_bee88fee28f4\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4B8D2E00\"}"
+        }
+      }
+    },
+    "transaksi_besar": {
+      "title": "Satu transaksi besar: 12.000 sisipan + 2.000 ubah",
+      "verdict": "LOLOS",
+      "note": "identik 5 dtk setelah commit",
+      "seconds": 14,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 5033,
+          "cmp": {
+            "same": true,
+            "sourceCount": 14000,
+            "targetCount": 14000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4BD98E40\"},\"position\":{\"lsn\":\"0000001B/4C038528\"},\"resources\":{\"slot\":\"rm_slot_1241_cba56ec1c05e\",\"publication\":\"rm_pub_1241_cba56ec1c05e\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4C038528\"}"
+        }
+      }
+    },
+    "baris_panas": {
+      "title": "Baris panas: 300 update beruntun, hapus+sisip ulang kunci sama, ubah kunci, sisip+hapus dalam satu transaksi",
+      "verdict": "LOLOS",
+      "note": "urutan perubahan benar",
+      "seconds": 16,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2276,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2000,
+            "targetCount": 2000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4C4FE400\"},\"position\":{\"lsn\":\"0000001B/4C515B30\"},\"resources\":{\"slot\":\"rm_slot_1242_a9fa3eccbb24\",\"publication\":\"rm_pub_1242_a9fa3eccbb24\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4C515B30\"}"
+        }
+      }
+    },
+    "kredensial_diganti": {
+      "title": "Password user sumber diganti saat CDC; koneksi diperbarui lalu job dilanjutkan",
+      "verdict": "LOLOS",
+      "note": "masalah autentikasi ditandai jelas; setelah password diperbarui job menyusul tanpa hilang",
+      "seconds": 23,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2361,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2014,
+            "targetCount": 2014,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "seen": {
+          "status": "failed",
+          "phase": "introspecting",
+          "error": "Gagal membaca skema sumber: password authentication failed for user \"mx_kt_pg_ora_u\"",
+          "retryCount": 1,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "error: Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Perbaiki penyebabnya lalu klik \"Lanjutkan\" (lanjut dari checkpoint terakhir)",
+            "error: Job gagal: Gagal membaca skema sumber: password authentication failed for user \"mx_kt_pg_ora_u\"",
+            "warn: Koneksi terputus / gangguan sementara: terminating connection due to administrator command. Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir",
+            "error: Job gagal: terminating connection due to administrator command"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4CA015A8\"},\"position\":{\"lsn\":\"1B/4CA078E8\"},\"resources\":{\"slot\":\"rm_slot_1243_1c825471b669\",\"publication\":\"rm_pub_1243_1c825471b669\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4CA078E8\"}"
+        },
+        "job": {
+          "status": "running",
+          "phase": "starting",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "error: Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Perbaiki penyebabnya lalu klik \"Lanjutkan\" (lanjut dari checkpoint terakhir)",
+            "error: Job gagal: Gagal membaca skema sumber: password authentication failed for user \"mx_kt_pg_ora_u\"",
+            "warn: Koneksi terputus / gangguan sementara: terminating connection due to administrator command. Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir",
+            "error: Job gagal: terminating connection due to administrator command"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4CA015A8\"},\"position\":{\"lsn\":\"1B/4CA20910\"},\"resources\":{\"slot\":\"rm_slot_1243_1c825471b669\",\"publication\":\"rm_pub_1243_1c825471b669\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4CA20910\"}"
+        }
+      }
+    },
+    "log_hilang_saat_jeda": {
+      "title": "Saat job dijeda, log perubahan sumber hilang (slot di-drop / binlog di-purge); lalu job dilanjutkan",
+      "verdict": "TERTANGANI",
+      "note": "job berhenti dengan pesan: Slot replikasi rm_slot_1244_e315948d3495 tidak ada lagi di sumber (mungkin dihapus manual). Perubahan sejak posisi terakhir tidak bisa diambil; pilih \"Ulangi snapshot\" agar slot baru dibuat dan data disalin ulang.",
+      "seconds": 89,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": false,
+          "ms": 60023,
+          "cmp": {
+            "same": false,
+            "sourceCount": 2022,
+            "targetCount": 2000,
+            "missing": 25,
+            "extra": 3,
+            "diffs": 20,
+            "examples": [
+              {
+                "key": "13",
+                "kolom": "qty",
+                "sumber": "i:5013",
+                "target": "i:13"
+              },
+              {
+                "key": "13",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "s:catatan 13 ✓"
+              },
+              {
+                "key": "14",
+                "kolom": "qty",
+                "sumber": "i:5014",
+                "target": "i:14"
+              },
+              {
+                "key": "14",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "s:catatan 14 ✓"
+              },
+              {
+                "key": "15",
+                "kolom": "qty",
+                "sumber": "i:5015",
+                "target": "i:15"
+              },
+              {
+                "key": "15",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "null"
+              },
+              {
+                "key": "16",
+                "kolom": "qty",
+                "sumber": "i:5016",
+                "target": "i:16"
+              },
+              {
+                "key": "16",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "s:catatan 16 ✓"
+              },
+              {
+                "key": "17",
+                "kolom": "qty",
+                "sumber": "i:5017",
+                "target": "i:17"
+              },
+              {
+                "key": "17",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "s:catatan 17 ✓"
+              }
+            ]
+          }
+        },
+        "job": {
+          "status": "failed",
+          "phase": "cdc",
+          "error": "Slot replikasi rm_slot_1244_e315948d3495 tidak ada lagi di sumber (mungkin dihapus manual). Perubahan sejak posisi terakhir tidak bisa diambil; pilih \"Ulangi snapshot\" agar slot baru dibuat dan data disalin ulang.",
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "error: Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Perbaiki penyebabnya lalu klik \"Lanjutkan\" (lanjut dari checkpoint terakhir)",
+            "error: Job gagal: Slot replikasi rm_slot_1244_e315948d3495 tidak ada lagi di sumber (mungkin dihapus manual). Perubahan sejak posisi terakhir tidak bisa diambil; pilih \"Ulangi snapshot\" agar slot baru dibuat dan data disalin ulang."
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4CEE0C90\"},\"position\":{\"lsn\":\"1B/4CEE9860\"},\"resources\":{\"slot\":\"rm_slot_1244_e315948d3495\",\"publication\":\"rm_pub_1244_e315948d3495\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4CEE9860\"}"
+        }
+      }
+    },
+    "nilai_ekstrem": {
+      "title": "Nilai ekstrem/aneh khas mesin sumber (snapshot dan CDC)",
+      "verdict": "LOLOS",
+      "note": "8 sama, 6 error record, 0 beda/hilang tanpa error; 0 baris normal ikut gagal; job running",
+      "seconds": 27,
+      "teardown": [],
+      "details": {
+        "rows": [
+          {
+            "id": 700001,
+            "fase": "snapshot",
+            "state": "error record",
+            "diffs": []
+          },
+          {
+            "id": 700002,
+            "fase": "snapshot",
+            "state": "error record",
+            "diffs": []
+          },
+          {
+            "id": 700003,
+            "fase": "snapshot",
+            "state": "error record",
+            "diffs": []
+          },
+          {
+            "id": 700004,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700005,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700006,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700007,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710001,
+            "fase": "cdc",
+            "state": "error record",
+            "diffs": []
+          },
+          {
+            "id": 710002,
+            "fase": "cdc",
+            "state": "error record",
+            "diffs": []
+          },
+          {
+            "id": 710003,
+            "fase": "cdc",
+            "state": "error record",
+            "diffs": []
+          },
+          {
+            "id": 710004,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710005,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710006,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710007,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          }
+        ],
+        "normalBad": 0,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 6,
+          "errorSamples": [
+            {
+              "table": "public.kt_items",
+              "stage": "writer",
+              "op": "insert",
+              "error": "ORA-01841: (full) year must be between -4713 and +9999, and not be 0\nHelp: https://docs.oracle.com/error-help/db/ora-01841/"
+            },
+            {
+              "table": "public.kt_items",
+              "stage": "writer",
+              "op": "insert",
+              "error": "ORA-01858: a non-numeric character was found where a numeric was expected\nHelp: https://docs.oracle.com/error-help/db/ora-01858/"
+            },
+            {
+              "table": "public.kt_items",
+              "stage": "mapping",
+              "op": "insert",
+              "error": "Kolom price → PRICE: Nilai NaN tidak bisa disimpan sebagai desimal"
+            }
+          ],
+          "warnLogs": [
+            "warn: 3 baris gagal dan masuk error records",
+            "warn: 3 baris gagal dan masuk error records"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"1B/4D3DD2B0\"},\"position\":{\"lsn\":\"1B/4D412F38\"},\"resources\":{\"slot\":\"rm_slot_1245_d61cb5370971\",\"publication\":\"rm_pub_1245_d61cb5370971\",\"publicationCreated\":true},\"positionLabel\":\"LSN 1B/4D412F38\"}"
+        }
+      }
+    },
+    "tanpa_kunci_primer": {
+      "title": "Tabel tanpa primary key ikut dipilih; sumber melakukan UPDATE/DELETE saat CDC",
+      "verdict": "TERTANGANI",
+      "note": "job menolak dengan pesan jelas; UPDATE/DELETE di sumber tetap jalan. Pesan: job gagal: Tabel tanpa primary key harus diberi REPLICA IDENTITY FULL sebelum CDC (jika tidak, UPDATE/DELETE di aplikasi sumber akan gagal): ALTER TABLE \"public\".\"kt_nopk\" REPLICA IDENTITY FULL;",
+      "seconds": 5,
+      "teardown": []
+    }
+  }
+}
