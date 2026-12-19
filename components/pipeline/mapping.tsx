@@ -60,7 +60,7 @@ function sanitizeName(s: string, target: DbType) {
   return s
     .replace(/\./g, "_")
     .replace(/[^A-Za-z0-9_]/g, "_")
-    .slice(0, target === "oracle" ? 128 : 63)
+    .slice(0, target === "oracle" || target === "sqlserver" ? 128 : 63)
 }
 
 export function ColumnGrid({

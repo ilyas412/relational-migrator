@@ -87,6 +87,7 @@ export const DB_LABEL: Record<DbType, string> = {
   mysql: "MySQL",
   mongodb: "MongoDB",
   oracle: "Oracle",
+  sqlserver: "SQL Server",
 }
 
 export const MODE_LABEL: Record<JobMode, string> = {

@@ -25,7 +25,7 @@ const optionsSchema = z
 
 const baseSchema = z.object({
   name: z.string().trim().min(1, "Nama koneksi wajib diisi").max(100),
-  type: z.enum(["postgresql", "mysql", "mongodb", "oracle"]),
+  type: z.enum(["postgresql", "mysql", "mongodb", "oracle", "sqlserver"]),
   host: z.string().trim().min(1, "Host wajib diisi").max(255),
   port: z.number().int().min(1).max(65535).optional(),
   database: z.string().trim().min(1, "Nama database wajib diisi").max(128),
@@ -306,6 +306,20 @@ export async function connectionRoutes(app: FastifyInstance) {
                   (SELECT count(*) FROM ${ref} WHERE ${body.columns.map((x) => `${q(x)} IS NULL`).join(" OR ")})::int AS nulls`
         )
         return { unique: rows[0].dups === 0 && rows[0].nulls === 0, duplicates: rows[0].dups, nulls: rows[0].nulls }
+      }
+      if (conn.type === "sqlserver" || conn.type === "oracle") {
+        // SQL Server [name] / Oracle "NAME"; both connectors expose query(sql) returning rows
+        const q = conn.type === "sqlserver" ? (s: string) => `[${s.replace(/]/g, "]]")}]` : (s: string) => `"${s.replace(/"/g, '""')}"`
+        const cols = body.columns.map(q).join(", ")
+        const ref = `${q(t.namespace)}.${q(t.name)}`
+        const run = (c as unknown as { query(sql: string): Promise<Record<string, unknown>[]> }).query.bind(c)
+        const rows = await run(
+          `SELECT (SELECT COUNT(*) FROM (SELECT ${cols} FROM ${ref} GROUP BY ${cols} HAVING COUNT(*) > 1) d) AS DUPS,
+                  (SELECT COUNT(*) FROM ${ref} WHERE ${body.columns.map((x) => `${q(x)} IS NULL`).join(" OR ")}) AS NULLS${conn.type === "oracle" ? " FROM dual" : ""}`
+        )
+        const dups = Number(rows[0].DUPS)
+        const nulls = Number(rows[0].NULLS)
+        return { unique: dups === 0 && nulls === 0, duplicates: dups, nulls }
       }
       const my = (c as unknown as { getPool(): import("mysql2/promise").Pool }).getPool()
       const q = (s: string) => "`" + s.replace(/`/g, "``") + "`"

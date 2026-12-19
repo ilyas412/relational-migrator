@@ -17,6 +17,7 @@ const DEFAULT_PORT: Record<DbType, number> = {
   mysql: 3306,
   mongodb: 27017,
   oracle: 1521,
+  sqlserver: 1433,
 }
 
 interface FormState {
@@ -136,6 +137,7 @@ function ConnectionFormBody({
 
   const isMongo = f.type === "mongodb"
   const isOracle = f.type === "oracle"
+  const isSqlServer = f.type === "sqlserver"
   const usingUri = isMongo && f.useUri
 
   const build = (): {
@@ -175,7 +177,7 @@ function ConnectionFormBody({
     if (Object.keys(errs).length) return { body: null, errs }
 
     const options: Record<string, unknown> = { ssl: f.ssl }
-    if (f.type === "postgresql") {
+    if (f.type === "postgresql" || isOracle || isSqlServer) {
       const schemas = f.schemas
         .split(",")
         .map((s) => s.trim())
@@ -281,7 +283,7 @@ function ConnectionFormBody({
 
           <div>
             <p className="mb-2 text-sm font-medium">Jenis database</p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {(Object.keys(DB_LABEL) as DbType[]).map((t) => (
                 <button
                   key={t}
@@ -357,7 +359,11 @@ function ConnectionFormBody({
                   id="c-host"
                   value={f.host}
                   onChange={(e) => set("host", e.target.value)}
-                  placeholder="localhost"
+                  placeholder={
+                    isSqlServer
+                      ? "localhost atau server\\INSTANCE"
+                      : "localhost"
+                  }
                   aria-invalid={Boolean(errors.host)}
                 />
               </Field>
@@ -383,7 +389,9 @@ function ConnectionFormBody({
             hint={
               isOracle
                 ? "Service PDB tempat tabel berada, mis. FREEPDB1. Untuk database non-CDB isi service database."
-                : undefined
+                : isSqlServer
+                  ? "Satu database per koneksi. Instance bernama: isi host sebagai server\\INSTANCE (port dari SQL Server Browser, port di atas diabaikan)."
+                  : undefined
             }
           >
             <Input
@@ -444,14 +452,16 @@ function ConnectionFormBody({
                 <option value="require">
                   {isOracle
                     ? "Wajib TLS (cek CA, tanpa cek nama host)"
-                    : "Wajib TLS (tanpa cek sertifikat)"}
+                    : isSqlServer
+                      ? "Wajib TLS (trust server certificate, tanpa cek)"
+                      : "Wajib TLS (tanpa cek sertifikat)"}
                 </option>
                 <option value="verify">
                   Wajib TLS + verifikasi sertifikat
                 </option>
               </Select>
             </Field>
-            {(f.type === "postgresql" || isOracle) && (
+            {(f.type === "postgresql" || isOracle || isSqlServer) && (
               <Field
                 label="Schema yang dibaca"
                 htmlFor="c-schemas"
@@ -461,7 +471,13 @@ function ConnectionFormBody({
                   id="c-schemas"
                   value={f.schemas}
                   onChange={(e) => set("schemas", e.target.value)}
-                  placeholder={isOracle ? "HR, SALES" : "public, sales"}
+                  placeholder={
+                    isOracle
+                      ? "HR, SALES"
+                      : isSqlServer
+                        ? "dbo, sales"
+                        : "public, sales"
+                  }
                 />
               </Field>
             )}

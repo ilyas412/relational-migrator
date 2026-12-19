@@ -32,6 +32,10 @@ export function DbIcon({
       short: "Or",
       cls: "bg-muted text-foreground ring-[color-mix(in_oklab,var(--danger),transparent_70%)]",
     },
+    sqlserver: {
+      short: "SQ",
+      cls: "bg-muted text-foreground ring-[color-mix(in_oklab,var(--info),transparent_60%)]",
+    },
   }
   const m = type
     ? meta[type]

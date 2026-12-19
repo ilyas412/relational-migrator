@@ -623,7 +623,9 @@ export default function ConnectionDetailPage() {
                       ? "binlog aktif dengan format ROW dan binlog_row_image=FULL, serta hak REPLICATION SLAVE/CLIENT."
                       : conn.type === "oracle"
                         ? "ARCHIVELOG, supplemental logging (minimal dan per tabel), hak LogMiner untuk user umum C##…, dan FLASHBACK untuk membaca baris AS OF SCN."
-                        : "MongoDB harus berupa replica set atau sharded cluster agar change streams bisa dipakai."}
+                        : conn.type === "sqlserver"
+                          ? "Edisi dengan CDC (bukan Express), SQL Server Agent berjalan, CDC aktif di database dan per tabel (sp_cdc_enable_db/table), snapshot isolation, serta hak baca skema cdc."
+                          : "MongoDB harus berupa replica set atau sharded cluster agar change streams bisa dipakai."}
                 </CardDescription>
               </div>
               <Button

@@ -125,7 +125,7 @@ function mongoDecimalAdvice(col: ColumnDef, target: DbType): string {
     target === "mysql"
       ? "Desimal MongoDB tidak punya skala per field: di MySQL tampil dengan 30 digit di belakang koma."
       : "Desimal MongoDB tidak punya skala per field: nilainya disalin persis, tetapi nol di belakang koma tidak dipertahankan (0.10 menjadi 0.1)."
-  const example = target === "mysql" ? "DECIMAL(18,2)" : target === "oracle" ? "NUMBER(18,2)" : "numeric(18,2)"
+  const example = target === "mysql" ? "DECIMAL(18,2)" : target === "oracle" ? "NUMBER(18,2)" : target === "sqlserver" ? "decimal(18,2)" : "numeric(18,2)"
   if (col.sampleScale === undefined || col.sampleIntegerDigits === undefined) {
     return `${head} Untuk skala tetap, isi tipe asli di pemetaan (mis. ${example}).`
   }
@@ -136,7 +136,9 @@ function mongoDecimalAdvice(col: ColumnDef, target: DbType): string {
       ? `DECIMAL(${Math.min(65, precision)},${Math.min(30, scale)})`
       : target === "oracle"
         ? `NUMBER(${Math.min(38, precision)},${Math.min(38, scale)})`
-        : `numeric(${Math.min(1000, precision)},${scale})`
+        : target === "sqlserver"
+          ? `decimal(${Math.min(38, precision)},${Math.min(38, scale)})`
+          : `numeric(${Math.min(1000, precision)},${scale})`
   return `${head} Di sampel paling banyak ${col.sampleIntegerDigits} digit di depan dan ${scale} digit di belakang koma. Untuk skala tetap, isi tipe asli di pemetaan, mis. ${native}; nilai dengan lebih banyak digit di belakang koma akan dibulatkan oleh database.`
 }
 

@@ -3,6 +3,7 @@ import { PostgresConnector } from "./postgres/connector.js"
 import { MysqlConnector } from "./mysql/connector.js"
 import { MongoConnector } from "./mongodb/connector.js"
 import { OracleConnector } from "./oracle/connector.js"
+import { SqlServerConnector } from "./sqlserver/connector.js"
 
 export type Connector = SourceConnector & TargetConnector
 
@@ -16,6 +17,8 @@ export function createConnector(cfg: ConnectionConfig): Connector {
       return new MongoConnector(cfg)
     case "oracle":
       return new OracleConnector(cfg)
+    case "sqlserver":
+      return new SqlServerConnector(cfg)
   }
 }
 
@@ -23,14 +26,14 @@ export function createConnector(cfg: ConnectionConfig): Connector {
 export function describeCdcPosition(type: ConnectionConfig["type"], p: Record<string, unknown> | null | undefined): string | null {
   if (!p) return null
   try {
-    const proto = { postgresql: PostgresConnector, mysql: MysqlConnector, mongodb: MongoConnector, oracle: OracleConnector }[type].prototype
+    const proto = { postgresql: PostgresConnector, mysql: MysqlConnector, mongodb: MongoConnector, oracle: OracleConnector, sqlserver: SqlServerConnector }[type].prototype
     return proto.describePosition.call(null as never, p)
   } catch {
     return null
   }
 }
 
-export const DEFAULT_PORTS = { postgresql: 5432, mysql: 3306, mongodb: 27017, oracle: 1521 } as const
+export const DEFAULT_PORTS = { postgresql: 5432, mysql: 3306, mongodb: 27017, oracle: 1521, sqlserver: 1433 } as const
 
 /** Opens a connector, runs fn and always closes it. */
 export async function withConnector<T>(cfg: ConnectionConfig, fn: (c: Connector) => Promise<T>): Promise<T> {
@@ -79,11 +82,16 @@ export function isTransientError(err: unknown): boolean {
       "ER_LOCK_DEADLOCK",
       "ER_LOCK_WAIT_TIMEOUT",
       "ER_CON_COUNT_ERROR",
+      // mssql/tedious: socket errors, timeouts, connection closed while a request ran
+      "ESOCKET",
+      "ETIMEOUT",
+      "ECONNCLOSED",
+      "ENOTOPEN",
     ].includes(code)
   ) {
     return true
   }
   if (e?.name && /MongoNetwork|MongoServerSelection|MongoNotConnected|PoolClosed|MongoPoolCleared/i.test(e.name)) return true
   if (Array.isArray(e?.errorLabels) && e.errorLabels.some((l) => /Retryable|TransientTransaction/i.test(l))) return true
-  return /Connection terminated|connection.*(closed|reset|lost)|socket hang up|timeout exceeded when trying to connect|Too many connections|closed state|server has gone away|terminating connection|server closed the connection|connection error|not queryable|Connection terminated unexpectedly|read ECONNRESET|write EPIPE|replication slot .* is active for PID|ORA-0(3113|3114|3135|1033|1034|1089|1090|1092|1109|0028|1012|2396)\b|ORA-16331\b|ORA-125(14|16|18|19|20|28|37|41|43|70|71)\b|ORA-12170\b|ORA-25408\b|NJS-(500|501|503|510|511|518|521|040)\b|DPI-1080\b/i.test(msg)
+  return /Connection terminated|connection.*(closed|reset|lost)|socket hang up|timeout exceeded when trying to connect|Too many connections|closed state|server has gone away|terminating connection|server closed the connection|connection error|not queryable|Connection terminated unexpectedly|read ECONNRESET|write EPIPE|replication slot .* is active for PID|ORA-0(3113|3114|3135|1033|1034|1089|1090|1092|1109|0028|1012|2396)\b|ORA-16331\b|ORA-125(14|16|18|19|20|28|37|41|43|70|71)\b|ORA-12170\b|ORA-25408\b|NJS-(500|501|503|510|511|518|521|040)\b|DPI-1080\b|Failed to connect to .*:\d+|Connection lost|Login failed .*(script upgrade mode|recovery)|is being recovered|database .* cannot be opened|chosen as the deadlock victim|Server is in script upgrade mode/i.test(msg)
 }
