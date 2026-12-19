@@ -202,6 +202,22 @@ describe.skipIf(!hasSqlServer)("SQL Server CDC: DDL, retensi, restart", () => {
     await waitFor(async () => (await msSessions(reader(), MS)) === 0, slow(60_000), "tidak ada sesi tertinggal")
   })
 
+  it("bigint key read in several batches: every row (ORDER BY the column, not its text alias)", async () => {
+    onTestFailed(() => console.log(server.logs().slice(-6000)))
+    await msExec(MS, [
+      `CREATE TABLE dbo.t_big (id bigint PRIMARY KEY, a nvarchar(20) NULL)`,
+      `WITH n AS (SELECT TOP (3000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS i FROM sys.all_objects a CROSS JOIN sys.all_objects b)
+       INSERT dbo.t_big (id, a) SELECT i, CONCAT(N'b', i) FROM n`,
+    ])
+    await enableTableCdc(MS, "dbo", "t_big")
+    // batches of 500 rows: sorted as text ('10' < '9') the keyset skipped most rows of 2..9999
+    const job = await startJob("Bigint", ["dbo.t_big"])
+    const [r] = await pg(`SELECT count(*)::int n, min(id)::int lo, max(id)::int hi FROM t_big`)
+    expect(r).toEqual({ n: 3000, lo: 1, hi: 3000 })
+    await api.post(`/api/jobs/${job}/stop`)
+    await waitJob(api, job, ["completed"], slow(120_000))
+  })
+
   it("another table of the pipeline dropped in the source while CDC runs: the other tables go on, the drop is logged", async () => {
     onTestFailed(() => console.log(server.logs().slice(-6000)))
     await msExec(MS, [

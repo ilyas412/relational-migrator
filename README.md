@@ -382,7 +382,7 @@ Aplikasi **tidak pernah** mengaktifkan CDC, snapshot isolation, atau grant sendi
 | `decimal(p,s)`, `numeric(p,s)` | decimal(p,s) | `decimal(p,s)` (p > 38 dipotong ke 38; tanpa presisi → `decimal(38,10)` + peringatan) |
 | `money` / `smallmoney` | decimal(19,4) / decimal(10,4) | `decimal(…)` |
 | `real`, `float(≤24)` / `float` | float32 / float64 | `real` / `float` (NaN/Infinity → error records) |
-| `char/varchar(n)`, `nchar/nvarchar(n)` | string(n) | `nvarchar(n)` (n ≤ 4.000, lebih → `nvarchar(max)`; kunci maks `nvarchar(450)`) |
+| `char/varchar(n)`, `nchar/nvarchar(n)` | string(n) | `nvarchar(2n)` (`nvarchar` menghitung unit UTF-16, emoji butuh dua; n > 2.000 → `nvarchar(max)`; kunci maks `nvarchar(450)`) |
 | `varchar/nvarchar(max)`, `text`, `ntext`, `xml` | text | `nvarchar(max)` |
 | `date` / `time(n)` | date / time | `date` / `time(n)` |
 | `datetime` (1/300 dtk) / `smalldatetime` | timestamp(3) / timestamp(0) | `datetime2(p)` |

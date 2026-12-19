@@ -331,8 +331,10 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
   }
 
   async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
-    const order = table.primaryKey.length ? ` ORDER BY ${table.primaryKey.map(quoteMs).join(", ")}` : ""
-    const rows = await this.query(`SELECT TOP (${Math.max(1, Math.min(limit, 1000))}) ${sqlServerSelectList(table.columns)} FROM ${qualifiedMs(table.namespace, table.name)}${order}`)
+    // t.[col]: ORDER BY resolves a bare name to the select list's alias first, and bigint/decimal/date columns are
+    // selected as text under their own name (sqlServerSelectList), which would sort them as text
+    const order = table.primaryKey.length ? ` ORDER BY ${table.primaryKey.map((k) => `t.${quoteMs(k)}`).join(", ")}` : ""
+    const rows = await this.query(`SELECT TOP (${Math.max(1, Math.min(limit, 1000))}) ${sqlServerSelectList(table.columns)} FROM ${qualifiedMs(table.namespace, table.name)} AS t${order}`)
     return rows.map((r) => canonicalSqlServerRow(r, table))
   }
 
@@ -649,7 +651,10 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     }
     const cols = sqlServerSelectList(table.columns)
     const keyCols = keyColumns.map((k) => table.columns.find((c) => c.name === k))
-    const order = keyColumns.map(quoteMs).join(", ")
+    // the table's columns, not the select list's aliases: bigint/decimal/date keys are selected as text under their own
+    // name, and a bare ORDER BY [id] would sort those texts ('10' < '9'), so the keyset (`id > last`, numeric) skipped
+    // rows (bigint keys, more than one batch)
+    const order = keyColumns.map((k) => `t.${quoteMs(k)}`).join(", ")
 
     return {
       point,
@@ -684,7 +689,7 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
             if (last) conds.push(keysetCondition(keyColumns, keyCols, last, bind))
             const where = conds.length ? ` WHERE ${conds.join(" AND ")}` : ""
             params.forEach((p, i) => running!.input(`p${i}`, p.type as sql.ISqlType, p.value))
-            const res = await running.query<Row>(`SELECT TOP (${limit}) ${cols} FROM ${ref}${where} ORDER BY ${order}`)
+            const res = await running.query<Row>(`SELECT TOP (${limit}) ${cols} FROM ${ref} AS t${where} ORDER BY ${order}`)
             const rows = res.recordset ?? []
             if (!rows.length) break
             budget.observe(rows)

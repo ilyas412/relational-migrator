@@ -298,13 +298,16 @@ export function canonicalToSqlServer(col: {
     case "boolean":
       return { nativeType: "bit", warnings }
     case "string": {
-      // index keys are limited to 900 bytes (clustered PK): nvarchar(450)
+      // nvarchar(n) counts UTF-16 code units, the canonical length counts characters (code points, as PostgreSQL,
+      // MySQL and Oracle CHAR semantics do): a character outside the BMP (emoji, many scripts) takes two units, so n
+      // characters need nvarchar(2n). Index keys are limited to 900 bytes (clustered PK): nvarchar(450).
       if (col.isKey) {
-        if (col.length && col.length <= 450) return { nativeType: `nvarchar(${col.length})`, warnings }
+        if (col.length && col.length <= 225) return { nativeType: `nvarchar(${col.length * 2})`, warnings }
+        if (col.length && col.length <= 450) return { nativeType: "nvarchar(450)", warnings }
         warnings.push("Kolom kunci bertipe teks panjang; di SQL Server dipakai nvarchar(450) (batas kunci indeks 900 byte). Nilai lebih panjang akan gagal.")
         return { nativeType: "nvarchar(450)", warnings }
       }
-      if (col.length && col.length <= 4000) return { nativeType: `nvarchar(${col.length})`, warnings }
+      if (col.length && col.length <= 2000) return { nativeType: `nvarchar(${col.length * 2})`, warnings }
       return { nativeType: "nvarchar(max)", warnings }
     }
     case "text":

@@ -62,8 +62,12 @@ describe("SQL Server type mapping", () => {
 
   it("target DDL types and their limits", () => {
     expect(canonicalToSqlServer({ type: "int16", isKey: false }).nativeType).toBe("smallint")
-    expect(canonicalToSqlServer({ type: "string", length: 4000, isKey: false }).nativeType).toBe("nvarchar(4000)")
-    expect(canonicalToSqlServer({ type: "string", length: 4001, isKey: false }).nativeType).toBe("nvarchar(max)")
+    // n characters (code points) need up to 2n UTF-16 code units: 400 emoji fit a 400-character source column
+    expect(canonicalToSqlServer({ type: "string", length: 400, isKey: false }).nativeType).toBe("nvarchar(800)")
+    expect(canonicalToSqlServer({ type: "string", length: 2000, isKey: false }).nativeType).toBe("nvarchar(4000)")
+    expect(canonicalToSqlServer({ type: "string", length: 2001, isKey: false }).nativeType).toBe("nvarchar(max)")
+    expect(canonicalToSqlServer({ type: "string", length: 100, isKey: true }).nativeType).toBe("nvarchar(200)")
+    expect(canonicalToSqlServer({ type: "string", length: 300, isKey: true }).nativeType).toBe("nvarchar(450)")
     const key = canonicalToSqlServer({ type: "text", isKey: true })
     expect(key.nativeType).toBe("nvarchar(450)")
     expect(key.warnings.length).toBe(1)

@@ -1,0 +1,124 @@
+{
+  "tahap": "snap",
+  "arah": "sql-pg",
+  "mulai": "2026-12-19T18:19:46.832Z",
+  "opsi": [],
+  "snapshot": {
+    "baris": 1000000,
+    "detik": 57,
+    "barisPerDetik": 17671,
+    "rowsWritten": 1000000,
+    "rowsError": 0
+  },
+  "perbandingan": {
+    "same": true,
+    "sourceCount": 1000000,
+    "targetCount": 1000000,
+    "missing": 0,
+    "extra": 0,
+    "diffs": 0,
+    "examples": [],
+    "detik": 15
+  },
+  "lolos": true,
+  "selesai": "2026-12-19T18:21:33.881Z",
+  "guard": null,
+  "samples": [
+    {
+      "t": 38,
+      "rssMb": 181,
+      "cpuPct": null,
+      "lagMs": null,
+      "read": null,
+      "applied": null,
+      "status": "queued",
+      "diskFreeGb": 11.4,
+      "written": 0,
+      "msLogMb": 3.6,
+      "ctRows": 0
+    },
+    {
+      "t": 47,
+      "rssMb": 380,
+      "cpuPct": 69,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 11.4,
+      "written": 0
+    },
+    {
+      "t": 58,
+      "rssMb": 381,
+      "cpuPct": 62,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 11.3,
+      "written": 0
+    },
+    {
+      "t": 67,
+      "rssMb": 447,
+      "cpuPct": 59,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 11.3,
+      "written": 0
+    },
+    {
+      "t": 77,
+      "rssMb": 520,
+      "cpuPct": 42,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 11.3,
+      "written": 0
+    },
+    {
+      "t": 87,
+      "rssMb": 520,
+      "cpuPct": 33,
+      "lagMs": null,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 11.2,
+      "written": 0
+    },
+    {
+      "t": 98,
+      "rssMb": 520,
+      "cpuPct": 8,
+      "lagMs": 0,
+      "read": 0,
+      "applied": 0,
+      "status": "running",
+      "diskFreeGb": 11.3,
+      "written": 0,
+      "msLogMb": 3.6,
+      "ctRows": 0
+    }
+  ],
+  "rssMb": {
+    "awal": 181,
+    "maks": 520,
+    "akhir": 520
+  },
+  "logSqlServerMb": {
+    "awal": 3.6,
+    "maks": 3.6,
+    "akhir": 3.6
+  },
+  "barisTabelPerubahan": {
+    "awal": 0,
+    "maks": 0,
+    "akhir": 0
+  }
+}

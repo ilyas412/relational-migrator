@@ -1,0 +1,109 @@
+{
+  "mulai": "2026-12-19T19:11:37.199Z",
+  "snapshot": {
+    "same": true,
+    "source": 500,
+    "target": 500,
+    "diffs": []
+  },
+  "cdc": {
+    "same": true,
+    "source": 500,
+    "target": 500,
+    "diffs": [],
+    "detik": 6
+  },
+  "exitCode": 0,
+  "shots": [
+    {
+      "file": "1-form-koneksi-sqlserver-1440.png",
+      "width": 1440,
+      "consoleErrors": [],
+      "horizontalScroll": false,
+      "note": "tes koneksi: berhasil"
+    },
+    {
+      "file": "2-daftar-koneksi-1440.png",
+      "width": 1440,
+      "consoleErrors": [],
+      "horizontalScroll": false,
+      "note": ""
+    },
+    {
+      "file": "3-koneksi-prasyarat-cdc-1440.png",
+      "width": 1440,
+      "consoleErrors": [],
+      "horizontalScroll": false,
+      "note": ""
+    },
+    {
+      "file": "4-pipeline-pilih-tabel-1440.png",
+      "width": 1440,
+      "consoleErrors": [],
+      "horizontalScroll": false,
+      "note": ""
+    },
+    {
+      "file": "5-pipeline-pemetaan-1440.png",
+      "width": 1440,
+      "consoleErrors": [],
+      "horizontalScroll": false,
+      "note": ""
+    },
+    {
+      "file": "6-job-cdc-1440.png",
+      "width": 1440,
+      "consoleErrors": [],
+      "horizontalScroll": false,
+      "note": "setelah perubahan sumber tiba di target"
+    },
+    {
+      "file": "1-form-koneksi-sqlserver-390.png",
+      "width": 390,
+      "consoleErrors": [],
+      "horizontalScroll": false,
+      "note": "tes koneksi: berhasil"
+    },
+    {
+      "file": "2-daftar-koneksi-390.png",
+      "width": 390,
+      "consoleErrors": [],
+      "horizontalScroll": false,
+      "note": ""
+    },
+    {
+      "file": "3-koneksi-prasyarat-cdc-390.png",
+      "width": 390,
+      "consoleErrors": [],
+      "horizontalScroll": false,
+      "note": ""
+    },
+    {
+      "file": "5-pipeline-pemetaan-390.png",
+      "width": 390,
+      "consoleErrors": [],
+      "horizontalScroll": false,
+      "note": ""
+    },
+    {
+      "file": "6-job-cdc-390.png",
+      "width": 390,
+      "consoleErrors": [],
+      "horizontalScroll": false,
+      "note": ""
+    }
+  ],
+  "validasi": {
+    "status": "passed",
+    "ringkasan": {
+      "failed": 0,
+      "passed": 1,
+      "tables": 1,
+      "errored": 0,
+      "compared": 500,
+      "mismatched": 0
+    }
+  },
+  "lolos": true,
+  "selesai": "2026-12-19T19:12:37.557Z"
+}

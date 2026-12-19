@@ -1094,10 +1094,28 @@ async function leftovers() {
   }
   if (srcEng === "sql") {
     // sesi login pembaca CDC yang tersisa di database sumber
-    const rows = await msDo("master", async (p) =>
-      (await p.request().input("d", mssql.NVarChar, SRC_DB).query(`SELECT session_id FROM sys.dm_exec_sessions WHERE login_name = N'rm_cdc' AND database_id = DB_ID(@d)`)).recordset
-    )
-    return { count: rows.length }
+    // sesi yang masih ditutup saat koneksi dihapus diberi tenggang 10 dtk (pool mssql menutup koneksi menganggur sendiri
+    // setelah 30 dtk, jadi tenggang yang lebih lama akan menyembunyikan kebocoran); rincian sesi dicatat untuk diagnosis
+    const q = async () =>
+      msDo("master", async (p) =>
+        (
+          await p
+            .request()
+            .input("d", mssql.NVarChar, SRC_DB)
+            .query(
+              `SELECT s.session_id, s.status, s.program_name, CONVERT(varchar(23), s.login_time, 121) AS login_time, CONVERT(varchar(23), s.last_request_end_time, 121) AS last_end,
+                      LEFT(t.text, 200) AS last_sql
+                 FROM sys.dm_exec_sessions s LEFT JOIN sys.dm_exec_connections c ON c.session_id = s.session_id OUTER APPLY sys.dm_exec_sql_text(c.most_recent_sql_handle) t
+                WHERE s.login_name = N'rm_cdc' AND s.database_id = DB_ID(@d)`
+            )
+        ).recordset
+      )
+    let rows = await q()
+    for (let i = 0; i < 5 && rows.length; i++) {
+      await sleep(2000)
+      rows = await q()
+    }
+    return rows.length ? { count: rows.length, sessions: rows } : { count: 0 }
   }
   const ops = await (await mongo())
     .db("admin")
@@ -2278,7 +2296,7 @@ const scenarios: Scenario[] = [
       const tgt = new Map((await readAll(tgtEng, TGT_DB, "kt_items")).map((t) => [keyOf(t[tgtKey]), t]))
       const h = await health(ctx.jobId)
       const errs = (await api("GET", `/api/jobs/${ctx.jobId}/errors?limit=100`)).errors as any[]
-      const errKeys = new Set(errs.map((e) => JSON.stringify(e.payload ?? {}).match(/"(?:_id|id)":\s*"?(\d+)/)?.[1]).filter(Boolean))
+      const errKeys = new Set(errs.map((e) => JSON.stringify(e.payload ?? {}).match(/"(?:_id|id|ID)":\s*"?(\d+)/)?.[1]).filter(Boolean))
       const rows: Row[] = []
       let bad = 0
       for (const id of ids) {

@@ -42,13 +42,23 @@ async function step(name, fn) {
   }
 }
 
+/** halaman koneksi: skema terbaca (tabel dbo.pelanggan), lalu Periksa → hasil Prasyarat CDC */
+async function prereq(page) {
+  await page.getByText("pelanggan").first().waitFor({ timeout: 60000 })
+  const btn = page.getByRole("button", { name: "Periksa" })
+  await btn.waitFor({ timeout: 30000 })
+  await page.waitForFunction(() => [...document.querySelectorAll("button")].some((b) => b.textContent?.includes("Periksa") && !b.disabled), null, { timeout: 60000 })
+  await btn.click()
+  await page.getByText("Job capture CDC (SQL Server Agent)").first().waitFor({ timeout: 90000 })
+}
+
 /** form koneksi SQL Server; simpan = false hanya mengisi dan menguji (dipakai untuk 390 px) */
 async function connectionForm(page, consoleErrors, width, save) {
   await page.goto(`${WEB}/connections`)
   await page.getByRole("button", { name: /Tambah koneksi|Koneksi baru/ }).first().click()
   const dlg = page.getByRole("dialog")
   await dlg.waitFor({ timeout: 15000 })
-  await dlg.getByRole("button", { name: "SQL Server", exact: true }).click()
+  await dlg.getByRole("button", { name: /SQL Server$/ }).click() // nama aksesibel memuat teks ikon ("SQ SQL Server")
   await dlg.locator("#c-name").fill(`${cfg.prefix} sumber SQL Server${save ? "" : " (390)"}`)
   await dlg.locator("#c-host").fill(cfg.ms.host)
   await dlg.locator("#c-port").fill(String(cfg.ms.port))
@@ -81,9 +91,7 @@ async function connectionForm(page, consoleErrors, width, save) {
       state.srcId = conn.id
       await page.goto(`${WEB}/connections/${conn.id}`)
       await page.getByText("Prasyarat CDC").first().waitFor({ timeout: 30000 })
-      await page.getByText("dbo.pelanggan").first().waitFor({ timeout: 60000 })
-      // tunggu hasil pemeriksaan (bukan lagi kerangka pemuatan)
-      await page.getByText(/Job capture CDC|capture/i).first().waitFor({ timeout: 60000 })
+      await prereq(page)
       await snap(page, consoleErrors, width, "3-koneksi-prasyarat-cdc")
     })
     await step("wizard pipeline", async () => {
@@ -107,7 +115,7 @@ async function connectionForm(page, consoleErrors, width, save) {
       const dlg = page.getByRole("dialog")
       await dlg.waitFor({ timeout: 15000 })
       await dlg.locator("#j-name").fill(`${cfg.prefix} job SQL Server ke PostgreSQL`)
-      await dlg.getByRole("button", { name: "Snapshot + CDC", exact: true }).click()
+      await dlg.getByRole("button", { name: /Snapshot \+ CDC/ }).first().click()
       await dlg.getByRole("button", { name: /Buat & jalankan/ }).click()
       await page.waitForURL(/\/jobs\/[0-9a-f-]{36}$/, { timeout: 30000 })
       state.jobId = page.url().split("/").at(-1)
@@ -145,7 +153,7 @@ async function connectionForm(page, consoleErrors, width, save) {
   const pages = [
     ["1-form-koneksi-sqlserver", () => connectionForm(page, consoleErrors, width, false)],
     ["2-daftar-koneksi", async () => { await page.goto(`${WEB}/connections`); await page.getByText(`${cfg.prefix} sumber SQL Server`).first().waitFor({ timeout: 20000 }); await snap(page, consoleErrors, width, "2-daftar-koneksi") }],
-    ["3-koneksi-prasyarat-cdc", async () => { await page.goto(`${WEB}/connections/${state.srcId}`); await page.getByText("dbo.pelanggan").first().waitFor({ timeout: 60000 }); await page.getByText(/Job capture CDC|capture/i).first().waitFor({ timeout: 60000 }); await snap(page, consoleErrors, width, "3-koneksi-prasyarat-cdc") }],
+    ["3-koneksi-prasyarat-cdc", async () => { await page.goto(`${WEB}/connections/${state.srcId}`); await prereq(page); await snap(page, consoleErrors, width, "3-koneksi-prasyarat-cdc") }],
     ["5-pipeline", async () => { await page.goto(`${WEB}/pipelines/${state.pipelineId}`); await page.getByText("pelanggan").first().waitFor({ timeout: 30000 }); await snap(page, consoleErrors, width, "5-pipeline-pemetaan") }],
     ["6-job-cdc", async () => { await page.goto(`${WEB}/jobs/${state.jobId}`); await page.getByText(/CDC/).first().waitFor({ timeout: 20000 }); await snap(page, consoleErrors, width, "6-job-cdc") }],
   ]
