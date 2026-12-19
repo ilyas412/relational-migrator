@@ -28,6 +28,7 @@ import { fileURLToPath } from "node:url"
 import pg from "pg"
 import mysql from "mysql2/promise"
 import oracledb from "oracledb"
+import { Decimal128, MongoClient } from "mongodb"
 
 type Row = Record<string, any>
 const stage = process.argv[2] ?? ""
@@ -35,13 +36,16 @@ const arah = process.argv[3] ?? ""
 const argv = process.argv.slice(4)
 const opt = (n: string, d?: string) => argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d
 const keep = argv.includes("--keep")
-if (!["snap", "tangga", "soak", "bersih"].includes(stage) || !["ora-pg", "pg-ora", "ora-my", "my-ora"].includes(arah)) {
-  console.error("Pakai: npx tsx scripts/beban-oracle.ts <snap|tangga|soak|bersih> <ora-pg|pg-ora|ora-my|my-ora> [opsi]")
+if (!["snap", "tangga", "soak", "bersih"].includes(stage) || !["ora-pg", "pg-ora", "ora-my", "my-ora", "ora-mg", "mg-ora"].includes(arah)) {
+  console.error("Pakai: npx tsx scripts/beban-oracle.ts <snap|tangga|soak|bersih> <ora-pg|pg-ora|ora-my|my-ora|ora-mg|mg-ora> [opsi]")
   process.exit(2)
 }
 const oraSrc = arah.startsWith("ora-")
-/** mitra Oracle: PostgreSQL atau MySQL */
+/** mitra Oracle: PostgreSQL, MySQL, atau MongoDB */
 const isMy = arah.includes("my")
+const isMg = arah.includes("mg")
+/** MongoDB: cluster bersama, hanya database rm_mx_*, maks 20 rb dokumen per koleksi (aturan tugas) */
+const MG_MAX_DOCS = 19_900
 
 // ───────────── kredensial (tidak pernah dicetak) ─────────────
 const home = os.homedir()
@@ -64,14 +68,39 @@ const oraEnv = readFileSync(path.join(home, "oracle-rm.env"), "utf8")
 const oenv = (k: string) => new RegExp(`^${k}=(.*)$`, "m").exec(oraEnv)?.[1]?.trim() ?? ""
 const ORA = { system: oenv("ORACLE_PASSWORD"), cdc: oenv("RM_CDC_PASSWORD"), host: "127.0.0.1", port: 1521, pdb: "FREEPDB1", cdb: "FREE" }
 const ownerPass = "Rm" + randomBytes(9).toString("hex")
-const secrets = [S.pgPass, S.pgSuperPass, S.adminPass, S.myRootPass, ORA.system, ORA.cdc, ownerPass].filter((v) => v.length >= 4)
-const redact = (s: string) => secrets.reduce((acc, v) => acc.split(v).join("***"), s)
+let mongoUri = ""
+let mongoUser = ""
+let mongoPass = ""
+let mongoUriNoCred = ""
+let mongoHost = ""
+if (isMg) {
+  const raw = readFileSync(path.join(home, "mongo-rm.uri"), "utf8").trim()
+  const m = /^(mongodb(?:\+srv)?:\/\/)([^@/]+)@([^/?]*)(.*)$/.exec(raw)
+  if (!m) throw new Error("format ~/mongo-rm.uri tidak dikenali")
+  const [u, pw] = m[2].split(":")
+  mongoUri = raw
+  mongoUser = decodeURIComponent(u)
+  mongoPass = decodeURIComponent(pw ?? "")
+  mongoUriNoCred = m[1] + m[3] + m[4]
+  mongoHost = m[3].split(",")[0].split(":")[0]
+}
+const secrets = [S.pgPass, S.pgSuperPass, S.adminPass, S.myRootPass, ORA.system, ORA.cdc, ownerPass, mongoPass, mongoUri].filter((v) => v.length >= 4)
+const redact = (s: string) => secrets.reduce((acc, v) => acc.split(v).join("***"), s.replace(/(mongodb(?:\+srv)?:\/\/)[^@/\s]+@/g, "$1***@"))
 const t0 = Date.now()
 const say = (m: string) => console.log(redact(`[${stage} ${arah} +${((Date.now() - t0) / 1000).toFixed(0)}s] ${m}`))
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 oracledb.fetchAsString = [oracledb.NUMBER]
 
-const X_DB = oraSrc ? "st_beban_tgt" : "st_beban_src"
+const X_DB = (isMg ? "rm_mx_beban_" : "st_beban_") + (oraSrc ? "tgt" : "src")
+if (isMg && !X_DB.startsWith("rm_mx_")) throw new Error("database MongoDB uji harus berawalan rm_mx_")
+let mongoClient: MongoClient | null = null
+async function mongoDb() {
+  if (!mongoClient) {
+    mongoClient = new MongoClient(mongoUri, { serverSelectionTimeoutMS: 15_000 })
+    await mongoClient.connect()
+  }
+  return mongoClient.db(X_DB)
+}
 const ORA_USER = oraSrc ? "RM_BEBAN_SRC" : "RM_BEBAN_TGT"
 const oraScript = path.join(path.dirname(fileURLToPath(import.meta.url)), "oracle-uji.sh")
 
@@ -153,7 +182,8 @@ const jobDetail = (id: string) => api("GET", `/api/jobs/${id}`)
 
 // ───────────── database uji ─────────────
 async function dropAll() {
-  if (isMy) await xDo(null, (c) => c.q(`DROP DATABASE IF EXISTS \`${X_DB}\``))
+  if (isMg) await (await mongoDb()).dropDatabase()
+  else if (isMy) await xDo(null, (c) => c.q(`DROP DATABASE IF EXISTS \`${X_DB}\``))
   else await pgDo(
     "postgres",
     async (c) => {
@@ -175,7 +205,9 @@ async function dropAll() {
 }
 async function createAll() {
   await dropAll()
-  if (isMy) await xDo(null, (c) => c.q(`CREATE DATABASE \`${X_DB}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`))
+  if (isMg) {
+    // MongoDB membuat database saat dokumen pertama ditulis
+  } else if (isMy) await xDo(null, (c) => c.q(`CREATE DATABASE \`${X_DB}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`))
   else await pgDo("postgres", (c) => c.query(`CREATE DATABASE ${X_DB} OWNER ${S.pgUser}`), true)
   await oraDo("system", async (c) => {
     await c.execute(`CREATE USER ${ORA_USER} IDENTIFIED BY "${ownerPass}" QUOTA UNLIMITED ON USERS`)
@@ -184,8 +216,17 @@ async function createAll() {
 }
 
 /** n baris deterministik di sumber, dibuat di server dalam potongan 500 rb */
+const mgDoc = (i: number) => ({
+  _id: i,
+  name: `item-${i}`,
+  qty: i % 1000,
+  price: Decimal128.fromString((((i * 7919) % 1000000) / 100).toFixed(2)),
+  note: i % 5 === 0 ? null : `catatan ${i}`,
+  updated_at: new Date(Date.UTC(2021, 5, 1) + i * 1000),
+})
 async function seed(n: number) {
   const started = Date.now()
+  if (isMg && n > 19_500) throw new Error(`MongoDB dibatasi 20 rb dokumen per koleksi: --baris/--awal maks 19500 (diminta ${n})`)
   if (oraSrc) {
     await oraDo("owner", async (c) => {
       await c.execute(`CREATE TABLE BB_ITEMS (ID NUMBER(12) PRIMARY KEY, NAME VARCHAR2(100 CHAR), QTY NUMBER(10), PRICE NUMBER(12,2), NOTE VARCHAR2(400 CHAR), UPDATED_AT TIMESTAMP(6))`)
@@ -202,6 +243,9 @@ async function seed(n: number) {
     })
     await oraDo("system", (c) => c.execute(`ALTER TABLE ${ORA_USER}.BB_ITEMS ADD SUPPLEMENTAL LOG DATA (PRIMARY KEY) COLUMNS`))
     await oraDo("system", (c) => c.execute(`BEGIN DBMS_STATS.GATHER_TABLE_STATS('${ORA_USER}', 'BB_ITEMS'); END;`))
+  } else if (isMg) {
+    const col = (await mongoDb()).collection<any>("bb_items")
+    for (let a = 1; a <= n; a += 5000) await col.insertMany(Array.from({ length: Math.min(5000, n - a + 1) }, (_, k) => mgDoc(a + k)), { ordered: false })
   } else if (isMy) {
     await xDo(X_DB, async (c) => {
       await c.q(`CREATE TABLE bb_items (id bigint PRIMARY KEY, name varchar(100), qty int, price decimal(12,2), note varchar(400), updated_at datetime(6))`)
@@ -244,6 +288,7 @@ const ctx: Ctx = {}
 function connBody(role: "src" | "tgt") {
   const name = `beban ${arah} ${role === "src" ? "sumber" : "target"}`
   const isOra = (role === "src") === oraSrc
+  if (!isOra && isMg) return { name, type: "mongodb", host: mongoHost, port: 27017, database: X_DB, username: mongoUser, password: mongoPass, options: { uri: mongoUriNoCred }, maxConcurrentJobs: 2 }
   if (!isOra && isMy) return { name, type: "mysql", host: "127.0.0.1", port: 3306, database: X_DB, username: "root", password: S.myRootPass, options: {}, maxConcurrentJobs: 2 }
   if (!isOra) return { name, type: "postgresql", host: "127.0.0.1", port: 5432, database: X_DB, username: S.pgUser, password: S.pgPass, options: {}, maxConcurrentJobs: 2 }
   if (role === "src") return { name, type: "oracle", host: ORA.host, port: ORA.port, database: ORA.pdb, username: "C##RM_CDC", password: ORA.cdc, options: { cdbService: ORA.cdb, schemas: [ORA_USER] }, maxConcurrentJobs: 2 }
@@ -256,9 +301,9 @@ async function startJob(settings: Row = {}) {
     const t = await api("POST", `/api/connections/${connection.id}/test`)
     if (!t.ok) throw new Error(`tes koneksi ${role} gagal: ${t.error}`)
   }
-  const table = oraSrc ? `${ORA_USER}.BB_ITEMS` : isMy ? `${X_DB}.bb_items` : "public.bb_items"
+  const table = oraSrc ? `${ORA_USER}.BB_ITEMS` : isMy || isMg ? `${X_DB}.bb_items` : "public.bb_items"
   await api("GET", `/api/connections/${ctx.src}/schema?tables=${encodeURIComponent(table)}&refresh=1`)
-  const draft = await api("POST", "/api/pipelines/draft", { sourceConnectionId: ctx.src, targetConnectionId: ctx.tgt, tables: [table], targetNamespace: oraSrc ? (isMy ? X_DB : "public") : ORA_USER })
+  const draft = await api("POST", "/api/pipelines/draft", { sourceConnectionId: ctx.src, targetConnectionId: ctx.tgt, tables: [table], targetNamespace: oraSrc ? (isMy || isMg ? X_DB : "public") : ORA_USER })
   const { pipeline } = await api("POST", "/api/pipelines", { name: `beban ${arah} ${stage}`, sourceConnectionId: ctx.src, targetConnectionId: ctx.tgt, definition: draft.definition })
   ctx.pipeline = pipeline.id
   const created = await api("POST", "/api/jobs", { name: `beban ${arah} ${stage}`, pipelineId: pipeline.id, mode: "snapshot_cdc", start: true, settings: { autoValidate: "none", ...settings } })
@@ -368,6 +413,11 @@ function startSampler(jobId: string) {
       diskFreeGb: diskFreeGb(),
       written,
     }
+    if (n % 6 === 0 && isMg) {
+      const cnt = await (await mongoDb()).collection("bb_items").estimatedDocumentCount().catch(() => null)
+      ;(s as any).mgDocs = cnt
+      if (cnt !== null && cnt > MG_MAX_DOCS && !guard) guard = `koleksi MongoDB ${cnt} dokumen (> ${MG_MAX_DOCS})`
+    }
     if (n++ % 6 === 0) s.archMb = archMb()
     samples.push(s)
     if (s.diskFreeGb < 10 && !guard) guard = `disk kosong ${s.diskFreeGb} GB (< 10 GB)`
@@ -380,8 +430,10 @@ function startSampler(jobId: string) {
 /** campuran 60% insert / 30% update / 10% delete, transaksi `txSize` operasi; laju dalam operasi (baris) per detik */
 /** --campuran=insert,update,delete dalam persen (bawaan 60,30,10) */
 const MIX = (() => {
-  const [i, u, d] = (opt("campuran", "60,30,10") as string).split(",").map(Number)
+  // MongoDB: ukuran koleksi tidak boleh tumbuh (batas 20 rb): bawaan 10/80/10, insert tidak boleh melebihi delete
+  const [i, u, d] = (opt("campuran", isMg ? "10,80,10" : "60,30,10") as string).split(",").map(Number)
   if (![i, u, d].every((v) => v >= 0) || Math.abs(i + u + d - 100) > 0.001) throw new Error("--campuran harus tiga persen berjumlah 100, mis. 10,80,10")
+  if (isMg && i > d) throw new Error("MongoDB: --campuran insert tidak boleh melebihi delete (batas 20 rb dokumen)")
   return [i / 100, u / 100, d / 100]
 })()
 class Writer {
@@ -396,11 +448,11 @@ class Writer {
   }
   rate = 0
   async run() {
-    const conns = await Promise.all(Array.from({ length: this.sessions }, () => (oraSrc ? oraConn("owner") : isMy ? xConn() : this.pgConn())))
+    const conns = await Promise.all(Array.from({ length: this.sessions }, () => (oraSrc ? oraConn("owner") : isMg ? mongoDb() : isMy ? xConn() : this.pgConn())))
     try {
       await Promise.all(conns.map((c, w) => this.loop(c, w)))
     } finally {
-      for (const c of conns) await ((c as any).close?.() ?? (c as any).end?.()).catch?.(() => {})
+      if (!isMg || oraSrc) for (const c of conns) await ((c as any).close?.() ?? (c as any).end?.()).catch?.(() => {})
     }
   }
   stop() {
@@ -464,6 +516,14 @@ class Writer {
           if (upd.length) await c.executeMany(`UPDATE BB_ITEMS SET QTY = QTY + 1, NOTE = :1, UPDATED_AT = SYSTIMESTAMP WHERE ID = :2`, upd.map((id) => [`ubah ${tag}`, id]))
           if (del.length) await c.executeMany(`DELETE FROM BB_ITEMS WHERE ID = :1`, del.map((id) => [id]))
           await c.commit()
+        } else if (isMg) {
+          const now = new Date()
+          const ops: any[] = [
+            ...ins.map((id) => ({ insertOne: { document: { ...mgDoc(id), name: `baru-${id}`, note: `beban ${tag}`, updated_at: now } } })),
+            ...upd.map((id) => ({ updateOne: { filter: { _id: id }, update: { $inc: { qty: 1 }, $set: { note: `ubah ${tag}`, updated_at: now } } } })),
+            ...del.map((id) => ({ deleteOne: { filter: { _id: id } } })),
+          ]
+          if (ops.length) await (c as any).collection("bb_items").bulkWrite(ops, { ordered: true })
         } else if (isMy) {
           const x = c as XConn
           await x.q("START TRANSACTION")
@@ -513,7 +573,65 @@ const ph = (i: number) => (isMy ? "?" : `$${i}`)
 const xRange = (c: XConn, from: number, to: number) => c.q(`SELECT ${X_SEL} FROM bb_items WHERE id > ${ph(1)} AND id <= ${ph(2)} ORDER BY id`, [from, to])
 
 /** seluruh tabel, potongan per rentang kunci; sumber dan target dibaca bergantian */
-async function compareAll(): Promise<{ same: boolean; sourceCount: number; targetCount: number; missing: number; extra: number; diffs: number; examples: unknown[] }> {
+type CompareResult = { same: boolean; sourceCount: number; targetCount: number; missing: number; extra: number; diffs: number; examples: unknown[] }
+/** MongoDB: koleksi ≤ 20 rb dokumen, jadi kedua sisi dibaca utuh; nama kolom dibandingkan tanpa peka huruf, kunci id/_id,
+ *  waktu sampai milidetik (Date MongoDB tidak menyimpan mikrodetik) */
+const tsMs = (v: unknown) => (v === null || v === undefined ? "∅" : (v instanceof Date ? v.toISOString() : String(v)).replace("T", " ").replace(/Z$/, "").padEnd(23, "0").slice(0, 23))
+function mgKey(r: Row): string {
+  const l: Row = {}
+  for (const [k, v] of Object.entries(r)) l[k.toLowerCase()] = v
+  const id = l.id ?? l._id
+  const price = l.price === null || l.price === undefined ? "∅" : Number(String(l.price)).toFixed(2)
+  return [String(id), l.name ?? "∅", l.qty === null || l.qty === undefined ? "∅" : String(Number(String(l.qty))), price, l.note ?? "∅", tsMs(l.updated_at)].join("|")
+}
+async function compareMg(): Promise<CompareResult> {
+  const docs = await (await mongoDb()).collection("bb_items").find({}).toArray()
+  const mg = new Map(docs.map((d) => [String(d._id), mgKey(d as Row)]))
+  const oraRows = await oraDo("system", async (c) => {
+    const t = await c.execute<[string]>(`SELECT table_name FROM all_tables WHERE owner = :o AND UPPER(table_name) = 'BB_ITEMS'`, { o: ORA_USER })
+    const name = t.rows?.[0]?.[0]
+    if (!name) throw new Error(`tabel BB_ITEMS tidak ada di ${ORA_USER}`)
+    // daftar kolom eksplisit: TIMESTAMP/DATE lewat TO_CHAR (tanpa konversi zona waktu lokal), CLOB (string dari MongoDB) sebagai teks
+    const cols = await c.execute<[string, string]>(`SELECT column_name, data_type FROM all_tab_columns WHERE owner = :o AND table_name = :t ORDER BY column_id`, { o: ORA_USER, t: name })
+    const sel = (cols.rows ?? [])
+      .map(([cn, ty]) => {
+        const q = `"${cn}"`
+        if (ty === "DATE") return `TO_CHAR(${q}, 'YYYY-MM-DD HH24:MI:SS') AS ${q}`
+        if (/^TIMESTAMP\(\d\) WITH (LOCAL )?TIME ZONE$/.test(ty)) return `TO_CHAR(SYS_EXTRACT_UTC(${q}), 'YYYY-MM-DD HH24:MI:SS.FF6') AS ${q}`
+        if (/^TIMESTAMP/.test(ty)) return `TO_CHAR(${q}, 'YYYY-MM-DD HH24:MI:SS.FF6') AS ${q}`
+        return q
+      })
+      .join(", ")
+    const r = await c.execute<Row>(`SELECT ${sel} FROM ${ORA_USER}."${name}"`, [], {
+      outFormat: oracledb.OUT_FORMAT_OBJECT,
+      fetchArraySize: 5000,
+      fetchInfo: Object.fromEntries((cols.rows ?? []).filter(([, ty]) => ty === "CLOB").map(([cn]) => [cn, { type: oracledb.STRING }])),
+    })
+    return r.rows ?? []
+  })
+  const ora = new Map(oraRows.map((r) => { const k = mgKey(r); return [k.split("|")[0], k] as const }))
+  const [src, tgt] = oraSrc ? [ora, mg] : [mg, ora]
+  const out: CompareResult = { same: true, sourceCount: src.size, targetCount: tgt.size, missing: 0, extra: 0, diffs: 0, examples: [] }
+  for (const [id, k] of src) {
+    const t = tgt.get(id)
+    if (t === undefined) {
+      out.missing++
+      if (out.examples.length < 10) out.examples.push({ id, masalah: "tidak ada di target" })
+    } else if (t !== k) {
+      out.diffs++
+      if (out.examples.length < 10) out.examples.push({ id, sumber: k, target: t })
+    }
+  }
+  for (const id of tgt.keys()) if (!src.has(id)) {
+    out.extra++
+    if (out.examples.length < 10) out.examples.push({ id, masalah: "hanya ada di target" })
+  }
+  out.same = out.missing === 0 && out.extra === 0 && out.diffs === 0
+  return out
+}
+
+async function compareAll(): Promise<CompareResult> {
+  if (isMg) return compareMg()
   const oc = await oraConn("system")
   const pc = await xConn()
   try {
@@ -644,6 +762,12 @@ async function stageSnap() {
   const t = d.tables?.[0] ?? {}
   result.snapshot = { baris: n, detik: Math.round(secs), barisPerDetik: Math.round(n / secs), rowsWritten: t.rowsWritten, rowsError: t.rowsError ?? 0 }
   say(`snapshot ${n.toLocaleString("id-ID")} baris: ${secs.toFixed(0)} dtk (${Math.round(n / secs).toLocaleString("id-ID")} baris/dtk)`)
+  if (isMg) {
+    result.perbandingan = await compareMg()
+    say(`perbandingan penuh: ${result.perbandingan.same ? "identik" : "BEDA"} (${result.perbandingan.sourceCount} vs ${result.perbandingan.targetCount})`)
+    result.lolos = result.perbandingan.same && !guard
+    return
+  }
   result.pembanding = await fingerprint(n)
   say(`sidik jari agregat ${result.pembanding.aggSame ? "sama" : "BEDA"}; sampel ${result.pembanding.sample.rows} baris, beda ${result.pembanding.sample.bad}`)
   result.lolos = result.pembanding.aggSame && result.pembanding.sample.bad === 0 && !guard
@@ -785,5 +909,6 @@ try {
   if (sampler) clearInterval(sampler)
   if (stage !== "bersih") save()
   await teardown()
+  await mongoClient?.close().catch(() => {})
   say(stage === "bersih" ? "database uji dan arsip redo dibersihkan" : `selesai: ${result.lolos ? "LOLOS" : "TIDAK LOLOS"}`)
 }

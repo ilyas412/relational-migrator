@@ -1,0 +1,58 @@
+{
+  "tahap": "snap",
+  "arah": "mg-ora",
+  "mulai": "2026-12-19T04:00:15.124Z",
+  "opsi": [
+    "--baris=19000"
+  ],
+  "snapshot": {
+    "baris": 19000,
+    "detik": 9,
+    "barisPerDetik": 2076,
+    "rowsWritten": 19000,
+    "rowsError": 0
+  },
+  "perbandingan": {
+    "same": true,
+    "sourceCount": 19000,
+    "targetCount": 19000,
+    "missing": 0,
+    "extra": 0,
+    "diffs": 0,
+    "examples": []
+  },
+  "lolos": true,
+  "selesai": "2026-12-19T04:00:27.382Z",
+  "guard": null,
+  "samples": [
+    {
+      "t": 2,
+      "rssMb": 346,
+      "rssAnonMb": 287,
+      "cpuPct": null,
+      "lagMs": null,
+      "read": null,
+      "applied": null,
+      "status": "queued",
+      "diskFreeGb": 17.3,
+      "written": 0,
+      "mgDocs": 19000,
+      "archMb": 0
+    }
+  ],
+  "rssMb": {
+    "awal": 346,
+    "maks": 346,
+    "akhir": 346
+  },
+  "rssAnonMb": {
+    "awal": 287,
+    "maks": 287,
+    "akhir": 287
+  },
+  "arsipRedoMb": {
+    "awal": 0,
+    "maks": 0,
+    "akhir": 0
+  }
+}

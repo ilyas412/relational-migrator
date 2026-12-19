@@ -1,6 +1,6 @@
 # Konektor Oracle: snapshot + CDC LogMiner, dua arah dengan PostgreSQL, MySQL, MongoDB
 
-Tanggal: 2026-12-14 (uji beban besar 2026-12-17, uji redo dan CDC penulis cepat 2026-12-18, soak redo 1 GB 2026-12-19) · cabang `fase2/oracle` (**dalam review, belum di-merge ke `main`**) · VM uji RHEL 9 (2 CPU, 7,8 GB RAM, disk dengan fsync lambat)
+Tanggal: 2026-12-14 (uji beban besar 2026-12-17, uji redo dan CDC penulis cepat 2026-12-18, soak redo 1 GB dan Oracle ↔ MongoDB 2026-12-19) · cabang `fase2/oracle` (**dalam review, belum di-merge ke `main`**) · VM uji RHEL 9 (2 CPU, 7,8 GB RAM, disk dengan fsync lambat)
 
 ## Ringkasan
 
@@ -225,7 +225,7 @@ Sebagai gantinya, jalur kode yang berbeda di RAC ditinjau. Pada RAC, tiap instan
 
 Catatan untuk RAC: jeda 3,5 dtk menambah lag CDC sekitar itu. Kedua perbaikan diturunkan dari cara kerja LogMiner/LGWR yang terdokumentasi, bukan dari uji di cluster, jadi **perlu diuji di RAC sungguhan sebelum dipakai di produksi**.
 
-## Uji beban besar (16–17 Desember 2026)
+## Uji beban besar (16–19 Desember 2026)
 
 ### Oracle ↔ PostgreSQL
 
@@ -420,6 +420,29 @@ Kesimpulan:
   - Statistik lag tidak bisa dibandingkan antarkonfigurasi: dengan 1 GB, beku terjadi hampir tiap menit, sehingga hampir setiap sampel berada di dalam atau tepat setelah beku.
 - Instance uji dikembalikan ke 3 × 200 MB.
 
+### Oracle ↔ MongoDB (19 Desember 2026)
+
+MongoDB di VM ini adalah cluster bersama (replica set 3 anggota). Aturan tugas membatasi uji ke database `rm_mx_*` dengan maks 20 rb dokumen per koleksi, jadi "besar" di sini berarti beban CDC panjang, bukan volume. `beban-oracle.ts` kini punya arah `ora-mg`/`mg-ora` dengan batas yang ditegakkan di kode:
+- seed maks 19.500 dokumen;
+- campuran tulis bawaan 10/80/10, dan insert tidak boleh melebihi delete;
+- jumlah dokumen dicek tiap menit; run berhenti di atas 19.900.
+
+Perbandingan selalu penuh: seluruh tabel vs seluruh koleksi, nama kolom tanpa peka huruf, waktu sampai milidetik. Kesehatan cluster (status anggota, lag replikasi) dicek sebelum dan sesudah tiap batch: semua anggota sehat, lag 0 dtk, tidak ada database `rm_mx_*` tersisa.
+
+| Tahap | ora-mg | mg-ora |
+|---|---|---|
+| Snapshot 19.000 baris | 16 dtk (1.156 baris/dtk) · identik | 9 dtk (2.076 baris/dtk) · identik |
+| Tangga CDC, 3 mnt per anak tangga | 119 / 278 / 519 op/dtk: lag maks 2,6–2,8 dtk · identik | 4 sesi: 351 / 371 / 407 op/dtk, lag maks 1,2–2,3 dtk · identik |
+| Soak 60 mnt 300/dtk 10/80/10, jeda 10 mnt di menit 30 | 1.142.100 operasi; backlog 190.440 tersusul dalam 206 dtk · identik (19.162) | 4 sesi: 1.145.800 operasi; backlog 214.100 tersusul dalam 76 dtk · identik (19.714) |
+| RSS `rm-api` selama soak | 321–589 MB | datar 315 MB |
+| Dokumen maks di koleksi | 19.769 | 19.694 |
+
+Catatan:
+- **Penulis uji MongoDB satu sesi jenuh di ±70 op/dtk.** Penyebabnya latensi `bulkWrite` ke cluster bersama. Run pertama mg-ora (1 sesi) karena itu hanya menulis ±70/dtk di semua anak tangga dan ±50/dtk selama soak (179.820 operasi; identik, backlog 30.960 tersusul dalam 20 dtk). Hasil itu disimpan (`oracle-*-mg-ora.json`), tetapi tidak mengukur aplikasi.
+- **Run ulang memakai 4 sesi × 100 operasi per transaksi** (`-4sesi.json`). Dengan batch sebesar itu, laju minimum ±350/dtk, sehingga anak tangga 100 dan 250 tidak terpisah dan puncaknya ±400/dtk, bukan 500. Pada semua laju itu job mengikuti dengan lag ≤ 2,3 dtk.
+- **Batas atas CDC ke dan dari MongoDB tidak dicari.** Laju ditahan di ≤ 500/dtk, sesuai batas uji stres sebelumnya untuk cluster bersama ini. Pada laju itu kedua arah tidak tertinggal.
+- **Penyusulan setelah jeda ora-mg (±925 perubahan/dtk) lebih lambat dari mg-ora (±2.800/dtk).** Ini sejalan dengan temuan 13 (latensi tulis target MongoDB) dan backlog Oracle → MongoDB ±850/dtk di uji ketahanan.
+
 ## Temuan
 
 Bug yang ditemukan saat uji dan **sudah diperbaiki** di cabang ini:
@@ -485,6 +508,6 @@ Ringkasan dari `README.md` → *Batasan Oracle*:
 - Kegagalan `throughput_cdc` yang terjadi sekali dan tidak terulang (lihat *Temuan*): tidak muncul dalam ±5,5 juta operasi CDC di uji beban besar, penyebabnya tetap tidak diketahui.
 - Oracle 19c dan RAC belum diuji: image resmi butuh akun Oracle, dan RAC juga melebihi sumber daya VM (lihat *Versi Oracle dan TLS*). Perbaikan RAC (temuan 19, 20) hanya teruji di instance tunggal dan lewat test unit.
 - TLS dua arah (sertifikat klien, `SSL_CLIENT_AUTHENTICATION=TRUE`) tidak didukung konektor dan tidak diuji.
-- Uji beban besar mencakup ora-pg, pg-ora, ora-my, my-ora; arah MongoDB tidak (batas 20 rb dokumen di cluster bersama). Batas CDC Oracle → PG belum tercapai bahkan dengan penulis cepat (sumber Oracle jenuh di ±6.100 op/dtk; job menerapkan ±4.600 perubahan/dtk dengan lag < 4 dtk); Oracle → MySQL mulai tertinggal di ±2.800/dtk. RSS pada laju tinggi sudah dicek dengan soak 2 jam: tidak ada kebocoran; redo log 1 GB sudah diuji (menghapus tunggu checkpoint, tidak menaikkan laju tulis besar berkelanjutan di disk VM ini).
+- Uji beban besar mencakup keenam arah. Arah MongoDB dibatasi 19 rb dokumen dan ≤ 500 op/dtk (cluster bersama), jadi batas atas CDC ke dan dari MongoDB belum dicari. Batas CDC Oracle → PG belum tercapai bahkan dengan penulis cepat (sumber Oracle jenuh di ±6.100 op/dtk; job menerapkan ±4.600 perubahan/dtk dengan lag < 4 dtk); Oracle → MySQL mulai tertinggal di ±2.800/dtk. RSS pada laju tinggi sudah dicek dengan soak 2 jam: tidak ada kebocoran; redo log 1 GB sudah diuji (menghapus tunggu checkpoint, tidak menaikkan laju tulis besar berkelanjutan di disk VM ini).
 - `recovery.test.ts` (jeda saat snapshot MySQL) sesekali timeout saat seluruh suite berjalan di VM 2 CPU; perlu diperiksa terpisah.
 - Review kode dan merge ke `main` (cabang ini sengaja tidak di-merge).
