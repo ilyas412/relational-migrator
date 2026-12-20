@@ -11,7 +11,7 @@ export default function AuthLayout({
         <Logo />
         <div className="relative mt-auto mb-auto max-w-lg">
           <p className="mb-4 inline-flex rounded-full bg-highlight px-3 py-1 text-xs font-semibold text-highlight-foreground">
-            PostgreSQL · MySQL · MongoDB
+            PostgreSQL · MySQL · MongoDB · Oracle · SQL Server
           </p>
           <h1 className="text-4xl leading-[1.1] font-bold tracking-tight text-balance">
             Pindahkan data antar database, bolak-balik, tanpa drama.
@@ -23,7 +23,7 @@ export default function AuthLayout({
           </p>
           <div className="mt-10 grid grid-cols-3 gap-3">
             <div className="animate-float rounded-[1.5rem] border border-border/70 bg-peach p-4 shadow-clay">
-              <p className="tabular text-2xl font-bold">3</p>
+              <p className="tabular text-2xl font-bold">4</p>
               <p className="text-xs text-peach-foreground/80">jenis database</p>
             </div>
             <div className="animate-float rounded-[1.5rem] border border-border/70 bg-sage p-4 shadow-clay [animation-delay:1.2s]">

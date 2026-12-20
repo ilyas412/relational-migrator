@@ -1,4 +1,8 @@
-# Universal DB Migrator
+# Portage
+
+<img src="public/brand/portage-logo-horizontal.svg" alt="Portage" height="56">
+
+Nama sebelumnya: Universal DB Migrator (nama paket, service, dan database tetap `universal-db-migrator` / `rm-*` agar deploy yang berjalan tidak terganggu).
 
 Tools migrasi data antar database — **PostgreSQL, MySQL, MongoDB, Oracle, dan SQL Server** (SQL Server: cabang `fase2/sqlserver`, dalam review), ke arah mana pun (bolak-balik). Mirip MongoDB Relational Migrator, tetapi:
 
@@ -30,7 +34,7 @@ Laporan uji ada di folder `laporan/` (lihat [Laporan uji](#laporan-uji)).
 ```
 Browser ──► Next.js :3000 ──(/api/* diteruskan)──► API + worker :4000 ──► PostgreSQL metadata
                                                         │
-                                                        └──► database sumber & target (PG / MySQL / MongoDB)
+                                                        └──► database sumber & target (PG / MySQL / MongoDB / Oracle / SQL Server)
 ```
 
 ---
@@ -560,7 +564,7 @@ Semua uji dijalankan di VM uji (RHEL 9.5, 2 vCPU, 7,8 GB RAM, disk lambat) terha
 | Laporan | Isi |
 | --- | --- |
 | `laporan/fase2/` | Fase 2: notifikasi dan jadwal. Termasuk `hasil-jadwal-notifikasi.json` dari `server/scripts/uji-jadwal-notifikasi.ts`: run cron sungguhan, run yang dilewati, semua format kanal lewat penerima lokal |
-| `laporan/matriks-db/` | 9 arah PostgreSQL/MySQL/MongoDB: snapshot, CDC, jeda/lanjut, validasi (`server/scripts/matrix.ts`) |
+| `laporan/matriks-db/` | 9 arah PostgreSQL/MySQL/MongoDB, ditambah arah Oracle (7) dan SQL Server (9): snapshot, CDC, jeda/lanjut, validasi (`server/scripts/matrix.ts`) |
 | `laporan/ketahanan/` | 33 skenario gangguan × 9 arah: DDL, target/sumber mati, kill -9, nilai ekstrem (`server/scripts/ketahanan.ts`) |
 | `laporan/stres/` | Beban, batas, dan soak 60 menit (`server/scripts/stress.ts`) |
 | `laporan/oracle/` | Oracle: matriks 7 arah dengan Oracle, ketahanan ora-pg/pg-ora, metrik, temuan, batasan |
