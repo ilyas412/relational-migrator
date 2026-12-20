@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
@@ -44,28 +45,18 @@ function isActive(pathname: string, href: string) {
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <svg
-        viewBox="0 0 64 64"
+      <Image
+        src="/brand/portage-icon.svg"
+        width={36}
+        height={36}
+        alt=""
+        unoptimized
+        priority
         className="size-9 drop-shadow-sm"
-        role="img"
-        aria-label="Portage"
-      >
-        <rect width="64" height="64" rx="18" className="fill-primary" />
-        <g transform="translate(32 33) scale(1.1) translate(-32 -33)">
-          <path
-            d="M21 49V17h12.5a10.5 10.5 0 0 1 0 21H21"
-            fill="none"
-            className="stroke-primary-foreground"
-            strokeWidth="5.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <circle cx="21" cy="49" r="4.2" className="fill-primary-foreground/60" />
-        </g>
-      </svg>
+      />
       <span className="leading-tight">
         <span className="block text-[17px] font-bold tracking-tight">
-          portage
+          Portage
         </span>
         <span className="block text-[11px] font-medium text-muted-foreground">
           Migrasi database

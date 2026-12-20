@@ -1,6 +1,6 @@
 # Portage
 
-<img src="public/brand/portage-logo.svg" alt="Portage" height="56">
+<img src="public/brand/portage-logo-horizontal.svg" alt="Portage" height="56">
 
 Nama sebelumnya: Universal DB Migrator (nama paket, service, dan database tetap `universal-db-migrator` / `rm-*` agar deploy yang berjalan tidak terganggu).
 
