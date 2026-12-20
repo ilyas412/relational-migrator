@@ -23,7 +23,7 @@ export default function AuthLayout({
           </p>
           <div className="mt-10 grid grid-cols-3 gap-3">
             <div className="animate-float rounded-[1.5rem] border border-border/70 bg-peach p-4 shadow-clay">
-              <p className="tabular text-2xl font-bold">4</p>
+              <p className="tabular text-2xl font-bold">5</p>
               <p className="text-xs text-peach-foreground/80">jenis database</p>
             </div>
             <div className="animate-float rounded-[1.5rem] border border-border/70 bg-sage p-4 shadow-clay [animation-delay:1.2s]">
