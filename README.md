@@ -4,7 +4,7 @@
 
 Nama sebelumnya: Universal DB Migrator (nama paket, service, dan database tetap `universal-db-migrator` / `rm-*` agar deploy yang berjalan tidak terganggu).
 
-Tools migrasi data antar database — **PostgreSQL, MySQL, MongoDB, Oracle, dan SQL Server** (SQL Server: cabang `fase2/sqlserver`, dalam review), ke arah mana pun (bolak-balik). Mirip MongoDB Relational Migrator, tetapi:
+Tools migrasi data antar database — **PostgreSQL, MySQL, MongoDB, Oracle, dan SQL Server**, ke arah mana pun (bolak-balik). Mirip MongoDB Relational Migrator, tetapi:
 
 - **banyak job berjalan paralel** (antrean dengan prioritas, dependensi antar-job, jadwal cron, dan kuota per koneksi);
 - **pipeline dengan processor** ala StreamSets/Talend (filter, kolom turunan, masking, lookup, konversi tipe, dll.) plus pratinjau per tahap;
@@ -13,8 +13,7 @@ Tools migrasi data antar database — **PostgreSQL, MySQL, MongoDB, Oracle, dan 
 - validasi hasil (jumlah baris, sampel, penuh), error records yang bisa dicoba ulang, log, metrik per tahap, multi-user dengan peran.
 
 Status Fase 2:
-- **selesai (di `main`):** notifikasi (Telegram, email, webhook), jadwal cron, cakupan akses per pengguna, konektor Oracle (snapshot + CDC LogMiner, lihat [Oracle](#oracle)), serta perbaikan dari uji matriks, ketahanan, stres, dan hak akses di VM;
-- **dalam review (cabang `fase2/sqlserver`, belum digabung):** konektor SQL Server (snapshot SNAPSHOT isolation + CDC bawaan SQL Server), dua arah dengan PostgreSQL, MySQL, MongoDB, Oracle, dan SQL Server — lihat [SQL Server](#sql-server) dan `laporan/sqlserver/LAPORAN.md`.
+- **selesai (di `main`):** notifikasi (Telegram, email, webhook), jadwal cron, cakupan akses per pengguna, konektor Oracle (snapshot + CDC LogMiner, lihat [Oracle](#oracle)), konektor SQL Server (snapshot SNAPSHOT isolation + CDC bawaan SQL Server, lihat [SQL Server](#sql-server) dan `laporan/sqlserver/LAPORAN.md`), serta perbaikan dari uji matriks, ketahanan, stres, dan hak akses di VM;
 
 Laporan uji ada di folder `laporan/` (lihat [Laporan uji](#laporan-uji)).
 
@@ -568,7 +567,7 @@ Semua uji dijalankan di VM uji (RHEL 9.5, 2 vCPU, 7,8 GB RAM, disk lambat) terha
 | `laporan/ketahanan/` | 33 skenario gangguan × 9 arah: DDL, target/sumber mati, kill -9, nilai ekstrem (`server/scripts/ketahanan.ts`) |
 | `laporan/stres/` | Beban, batas, dan soak 60 menit (`server/scripts/stress.ts`) |
 | `laporan/oracle/` | Oracle: matriks 7 arah dengan Oracle, ketahanan ora-pg/pg-ora, metrik, temuan, batasan |
-| `laporan/sqlserver/` | SQL Server (cabang `fase2/sqlserver`, dalam review): matriks 9 arah, ketahanan, beban, UI, temuan, batasan |
+| `laporan/sqlserver/` | SQL Server: matriks 9 arah, ketahanan, beban, UI, temuan, batasan |
 | `laporan/hak-akses/` | Cakupan akses per pengguna: 94 pemeriksaan termasuk 32 rute di luar cakupan (`server/scripts/uji-hak-akses.ts`) |
 
 ## Catatan & batasan
