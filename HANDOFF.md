@@ -17,6 +17,12 @@ Fase 2: notifikasi, jadwal, hak akses, Oracle, dan SQL Server selesai dan terpas
 - Semua PR Fase 2 sudah digabung ke `main`. Ringkasan tiap uji dan temuannya ada di `laporan/*/LAPORAN.md`; daftar laporannya di bagian "Laporan uji" README.
 - Tes: `npm run lint`, `npm run typecheck`, dan `npm test --prefix server` (unit + integrasi). Di VM pakai `TEST_SLOW_FACTOR` dari `server/.env`.
 
+## Pemasangan dan cadangan
+
+- Panduan memasang dari nol: `docs/PEMASANGAN.md` (diuji: clone baru, metadata `st_pasang`, port 4100/3100, job snapshot, cadangkan → hapus database → pulihkan).
+- Cadangan: `deploy/cadangkan.sh` / `deploy/pulihkan.sh`, timer contoh `deploy/rm-cadangan.service` + `.timer` (belum dipasang di VM; VM masih memakai `~/bin/rm-backup.sh` via crontab, yang tidak menyalin `server/.env`).
+- `API_URL` web ditetapkan saat build (`.next/routes-manifest.json`), bukan dari unit `rm-web`.
+
 ## VM uji (RHEL 9.5, user `dev`, 2 CPU, 7,8 GB RAM, disk lambat)
 
 - Layanan systemd: `rm-api` (`server/dist`, 127.0.0.1:4000) dan `rm-web` (:3000), berjalan dari `~/rm` cabang `main`.

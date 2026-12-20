@@ -9,6 +9,8 @@ User=dev
 Group=dev
 WorkingDirectory=/home/dev/rm
 Environment=NODE_ENV=production
+# API_URL is baked into the build (.next/routes-manifest.json) by `npm run build`: this line documents it but does not
+# change it at runtime. For an API that is not on 127.0.0.1:4000, build with API_URL=... npm run build (docs/PEMASANGAN.md).
 Environment=API_URL=http://127.0.0.1:4000
 ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 0.0.0.0 -p 3000
 Restart=always

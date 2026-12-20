@@ -95,6 +95,12 @@ Kapasitas bisa ditambah dengan menjalankan beberapa proses API/worker (beri `WOR
 
 ---
 
+## Pemasangan
+
+Panduan lengkap memasang Portage dari nol di server sendiri (prasyarat, `.env` per variabel, build, systemd, Nginx + TLS, admin pertama, cadangan dan pemulihan, peningkatan versi, pemecahan masalah): **[docs/PEMASANGAN.md](docs/PEMASANGAN.md)**. Panduan itu diuji dengan memasang ulang dari clone baru ke database metadata kosong, lalu mencadangkan, menghapus database, dan memulihkannya.
+
+Cadangan: `deploy/cadangkan.sh` (database metadata + `server/.env`, folder bertanggal, simpan N terakhir) dengan timer harian `deploy/rm-cadangan.timer`; pemulihan: `deploy/pulihkan.sh`.
+
 ## Deploy di server Linux (systemd)
 
 Contoh untuk RHEL/Rocky 9 dengan user `dev`, kode di `/home/dev/rm`. Unit systemd ada di folder `deploy/`.
@@ -165,7 +171,7 @@ sudo systemctl restart rm-api rm-web
 
 Migrasi skema metadata dijalankan otomatis saat `rm-api` start. Job yang sedang berjalan dihentikan dengan rapi dan dilanjutkan dari checkpoint setelah restart.
 
-**Backup harian** — `~/bin/rm-backup.sh` menjalankan `pg_dump -Fc` database `universal_migrator` ke `~/backup/universal_migrator-YYYYmmdd-HHMMSS.dump`, memeriksa hasilnya dengan `pg_restore --list`, dan menyimpan 7 hari terakhir. Dijadwalkan di crontab user `dev`:
+**Backup harian** — untuk pemasangan baru pakai `deploy/cadangkan.sh` + `deploy/rm-cadangan.timer` (lihat [docs/PEMASANGAN.md](docs/PEMASANGAN.md#11-cadangan-dan-pemulihan)); skrip itu juga menyalin `server/.env` (berisi `RM_SECRET_KEY`). Di VM uji saat ini masih berjalan `~/bin/rm-backup.sh` menjalankan `pg_dump -Fc` database `universal_migrator` ke `~/backup/universal_migrator-YYYYmmdd-HHMMSS.dump`, memeriksa hasilnya dengan `pg_restore --list`, dan menyimpan 7 hari terakhir. Dijadwalkan di crontab user `dev`:
 
 ```
 30 2 * * * $HOME/bin/rm-backup.sh >> $HOME/backup/backup.log 2>&1
@@ -516,7 +522,7 @@ Peran menentukan *apa* yang boleh dilakukan, cakupan menentukan *pada apa*. View
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `TEST_SLOW_FACTOR` | `1` | Hanya untuk tes: pengali semua timeout tes integrasi di mesin lambat |
 
-Frontend: `API_URL` (default `http://127.0.0.1:4000`) jika API berjalan di alamat lain; `WEB_PORT` untuk `npm run dev:all`.
+Frontend: `API_URL` (default `http://127.0.0.1:4000`) jika API berjalan di alamat lain. Nilainya ditetapkan saat `npm run build` (tersimpan di `.next/`), jadi set saat build, bukan hanya di unit `rm-web`. `WEB_PORT` untuk `npm run dev:all`.
 
 ---
 
