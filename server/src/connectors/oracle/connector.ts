@@ -411,9 +411,10 @@ export class OracleConnector implements SourceConnector, TargetConnector {
   }
 
   async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
-    const order = table.primaryKey.length ? ` ORDER BY ${table.primaryKey.map(quoteOra).join(", ")}` : ""
+    // t.col: ORDER BY resolves a bare name to the select list's alias first (date/time columns are selected as text)
+    const order = table.primaryKey.length ? ` ORDER BY ${table.primaryKey.map((k) => `t.${quoteOra(k)}`).join(", ")}` : ""
     const rows = await this.query(
-      `SELECT ${oracleSelectList(table.columns)} FROM ${qualifiedOra(table.namespace, table.name)}${order} FETCH FIRST ${Math.max(1, Math.min(limit, 1000))} ROWS ONLY`
+      `SELECT ${oracleSelectList(table.columns)} FROM ${qualifiedOra(table.namespace, table.name)} t${order} FETCH FIRST ${Math.max(1, Math.min(limit, 1000))} ROWS ONLY`
     )
     return rows.map((r) => canonicalOracleRow(r, table))
   }
@@ -741,7 +742,9 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     }
     const cols = oracleSelectList(table.columns)
     const keyCols = keyColumns.map((k) => table.columns.find((c) => c.name === k))
-    const order = keyColumns.map(quoteOra).join(", ")
+    // the table's columns, not the select list's aliases: DATE/TIMESTAMP keys are selected as text (TO_CHAR) under their
+    // own name, and text order is not time order for TIMESTAMP WITH TIME ZONE (offsets), so the keyset could skip rows
+    const order = keyColumns.map((k) => `t.${quoteOra(k)}`).join(", ")
 
     return {
       point: scn ? { scn, snapshot: 1 } : null,
@@ -779,7 +782,7 @@ export class OracleConnector implements SourceConnector, TargetConnector {
             if (last) conds.push(keysetCondition(keyColumns, keyCols, last, binds))
             const where = conds.length ? ` WHERE ${conds.join(" AND ")}` : ""
             const res = await conn.execute<Row>(
-              `SELECT ${cols} FROM ${ref}${asOf}${where} ORDER BY ${order} FETCH FIRST ${limit} ROWS ONLY`,
+              `SELECT ${cols} FROM ${ref}${asOf} t${where} ORDER BY ${order} FETCH FIRST ${limit} ROWS ONLY`,
               binds as oracledb.BindParameters,
               QUERY_OPTS
             )

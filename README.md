@@ -4,7 +4,7 @@
 
 Nama sebelumnya: Universal DB Migrator (nama paket, service, dan database tetap `universal-db-migrator` / `rm-*` agar deploy yang berjalan tidak terganggu).
 
-Tools migrasi data antar database — **PostgreSQL, MySQL, MongoDB, dan Oracle** (Oracle: cabang `fase2/oracle`, dalam review), ke arah mana pun (bolak-balik). Mirip MongoDB Relational Migrator, tetapi:
+Tools migrasi data antar database — **PostgreSQL, MySQL, MongoDB, Oracle, dan SQL Server** (SQL Server: cabang `fase2/sqlserver`, dalam review), ke arah mana pun (bolak-balik). Mirip MongoDB Relational Migrator, tetapi:
 
 - **banyak job berjalan paralel** (antrean dengan prioritas, dependensi antar-job, jadwal cron, dan kuota per koneksi);
 - **pipeline dengan processor** ala StreamSets/Talend (filter, kolom turunan, masking, lookup, konversi tipe, dll.) plus pratinjau per tahap;
@@ -13,9 +13,8 @@ Tools migrasi data antar database — **PostgreSQL, MySQL, MongoDB, dan Oracle**
 - validasi hasil (jumlah baris, sampel, penuh), error records yang bisa dicoba ulang, log, metrik per tahap, multi-user dengan peran.
 
 Status Fase 2:
-- **selesai (di `main`):** notifikasi (Telegram, email, webhook), jadwal cron, cakupan akses per pengguna, serta perbaikan dari uji matriks 9 arah, uji ketahanan, uji stres, dan uji hak akses di VM;
-- **dalam review (cabang `fase2/oracle`, belum digabung):** konektor Oracle (snapshot + CDC LogMiner), dua arah dengan PostgreSQL, MySQL, dan MongoDB — lihat [Oracle](#oracle) dan `laporan/oracle/LAPORAN.md`;
-- **berikutnya:** SQL Server.
+- **selesai (di `main`):** notifikasi (Telegram, email, webhook), jadwal cron, cakupan akses per pengguna, konektor Oracle (snapshot + CDC LogMiner, lihat [Oracle](#oracle)), serta perbaikan dari uji matriks, ketahanan, stres, dan hak akses di VM;
+- **dalam review (cabang `fase2/sqlserver`, belum digabung):** konektor SQL Server (snapshot SNAPSHOT isolation + CDC bawaan SQL Server), dua arah dengan PostgreSQL, MySQL, MongoDB, Oracle, dan SQL Server — lihat [SQL Server](#sql-server) dan `laporan/sqlserver/LAPORAN.md`.
 
 Laporan uji ada di folder `laporan/` (lihat [Laporan uji](#laporan-uji)).
 
@@ -35,7 +34,7 @@ Laporan uji ada di folder `laporan/` (lihat [Laporan uji](#laporan-uji)).
 ```
 Browser ──► Next.js :3000 ──(/api/* diteruskan)──► API + worker :4000 ──► PostgreSQL metadata
                                                         │
-                                                        └──► database sumber & target (PG / MySQL / MongoDB)
+                                                        └──► database sumber & target (PG / MySQL / MongoDB / Oracle / SQL Server)
 ```
 
 ---
@@ -228,6 +227,8 @@ Di form koneksi MongoDB isi *Replica set* = `rs0` (atau pakai connection string 
 
 **Oracle** (19c ke atas; diuji di Oracle Free 23ai dan Oracle XE 21c; 19c dan RAC belum diuji, kode tidak memakai fitur khusus 21c/23ai; pada RAC, CDC membaca thread redo semua instance dengan jeda jendela 3,5 dtk) — lihat [Oracle](#oracle) untuk persiapan lengkap DBA.
 
+**SQL Server** (2019 ke atas; diuji di SQL Server 2022 Developer di Linux) — CDC bawaan SQL Server (`sp_cdc_enable_db` / `sp_cdc_enable_table`, SQL Server Agent berjalan). Edisi produksi harus mendukung CDC: Standard atau Enterprise (bukan Express; Developer hanya untuk uji). Lihat [SQL Server](#sql-server) untuk persiapan lengkap DBA.
+
 Halaman **Koneksi → Skema → Prasyarat CDC** dan tombol **Cek rencana** di pipeline memeriksa semua ini dan menampilkan perintah perbaikannya.
 
 ---
@@ -315,6 +316,103 @@ Nama dari sumber lain diubah ke HURUF BESAR saat target Oracle (dan ke huruf kec
 - `ALTER TABLE … MOVE`/`SHRINK` sumber saat CDC tertinggal: ROWID lama tidak berlaku, baris yang berubah sebelum MOVE dibaca dari keadaan sekarang (lihat `laporan/oracle/`).
 - Redo posisional (redo yang lebih tua dari DDL terakhir) didekode tepat bila kolom hanya ditambahkan. Setelah `DROP COLUMN` posisi bergeser: karena isi baris selalu dibaca ulang dari tabel, yang terdampak hanya kunci lama dari redo (kunci yang letaknya setelah kolom yang dihapus, dan tabel tanpa kunci).
 - Tabel indeks (IOT), tabel bersarang, dan tipe objek tidak didukung untuk CDC (Prasyarat CDC menandainya).
+
+---
+
+## SQL Server
+
+Konektor SQL Server memakai driver `mssql` (tedious, JavaScript murni, tanpa ODBC). Di form koneksi:
+
+- **Host** = nama server; instance bernama ditulis `server\INSTANCE` (port dicari lewat SQL Server Browser, kolom port diabaikan). Instance bernama belum diuji di VM.
+- **Database** = satu database per koneksi; **Schema yang dibaca** (opsional, mis. `dbo, sales`) membatasi tabel yang ditampilkan.
+- TLS: *Tidak pakai TLS* (`encrypt=false`), *Wajib TLS* (terenkripsi, sertifikat server dipercaya tanpa diperiksa — cocok untuk sertifikat self-signed bawaan SQL Server), *verifikasi* (terenkripsi dan sertifikat harus sah untuk nama host; CA internal dipasang lewat `NODE_EXTRA_CA_CERTS` di layanan `rm-api`).
+
+### Persiapan DBA
+
+Edisi: CDC butuh SQL Server Agent, jadi **Express tidak bisa** dipakai sebagai sumber CDC (snapshot saja tetap bisa). Di Linux, Agent diaktifkan dengan `MSSQL_AGENT_ENABLED=true` atau `mssql-conf set sqlagent.enabled true`.
+
+```sql
+-- 1. sekali per database (sysadmin): CDC dan snapshot isolation untuk snapshot konsisten tanpa mengunci tabel
+USE nama_db;
+EXEC sys.sp_cdc_enable_db;
+ALTER DATABASE nama_db SET ALLOW_SNAPSHOT_ISOLATION ON;
+
+-- 2. per tabel yang direplikasi (db_owner); @supports_net_changes tidak dibutuhkan
+EXEC sys.sp_cdc_enable_table @source_schema = N'dbo', @source_name = N'pelanggan', @role_name = NULL;
+
+-- 3. login pembaca CDC dengan hak minimum (aplikasi tidak pernah menulis ke sumber)
+CREATE LOGIN rm_cdc WITH PASSWORD = '…';
+CREATE USER rm_cdc FOR LOGIN rm_cdc;
+ALTER ROLE db_datareader ADD MEMBER rm_cdc;       -- membaca tabel (snapshot)
+GRANT SELECT ON SCHEMA::cdc TO rm_cdc;            -- tabel cdc.*_CT, fungsi fn_cdc_get_all_changes_*, lsn_time_mapping
+GRANT VIEW DATABASE STATE TO rm_cdc;              -- status job capture (sys.dm_cdc_log_scan_sessions)
+GRANT VIEW DEFINITION TO rm_cdc;                  -- kolom computed, indeks, foreign key
+
+-- 4. login target (database tujuan): membuat tabel, MERGE, IDENTITY_INSERT
+CREATE USER rm_app FOR LOGIN rm_app;
+ALTER ROLE db_owner ADD MEMBER rm_app;            -- atau db_ddladmin + db_datawriter + db_datareader + ALTER pada tabel ber-IDENTITY
+
+-- retensi perubahan (default 3 hari = 4320 menit): harus lebih lama dari jeda job terlama
+EXEC sys.sp_cdc_change_job @job_type = N'cleanup', @retention = 4320;
+```
+
+Aplikasi **tidak pernah** mengaktifkan CDC, snapshot isolation, atau grant sendiri: halaman **Prasyarat CDC** memeriksa semuanya (edisi dan versi, snapshot isolation, CDC database, CDC per tabel, kolom yang belum ditangkap, job capture berjalan, retensi, hak `VIEW DATABASE STATE`) dan menampilkan perintah di atas untuk DBA. Untuk VM uji, `server/scripts/sqlserver-uji.sh` memasang SQL Server 2022 Developer di podman dan menyiapkan semua ini.
+
+**Mengubah struktur tabel sumber** (prosedur DBA):
+
+- `ADD COLUMN`: capture instance yang ada tidak menangkap kolom baru. Buat capture instance kedua (`EXEC sys.sp_cdc_enable_table … @capture_instance = N'dbo_pelanggan_v2'`) segera setelah `ALTER TABLE`; job membaca instance baru mulai dari awalnya dan menambahkan kolom itu ke target. Nilai yang ditulis ke kolom baru sebelum instance kedua dibuat tidak tertangkap (validasi penuh menemukannya; sentuh ulang barisnya atau ulangi snapshot). Hapus instance lama (`sp_cdc_disable_table … @capture_instance = N'dbo_pelanggan'`) hanya setelah job melewati awal instance baru; bila terlalu cepat, job berhenti dengan pesan jelas (bukan kehilangan perubahan diam-diam).
+- `DROP COLUMN`: diizinkan; kolom tidak dikirim lagi dan nilai lama di target dibiarkan.
+- `ALTER COLUMN` (melebar, mis. `int` → `bigint`, `nvarchar(100)` → `nvarchar(400)`): diizinkan; target diperlebar otomatis.
+- Ganti nama kolom: **ditolak SQL Server** untuk tabel ber-CDC (Msg 4928). Ganti nama tabel (`sp_rename`) diizinkan: capture instance tetap sama, jadi job terus membaca perubahannya ke tabel target lama dan mencatat nama barunya di log; ubah pipeline ke nama baru sebelum snapshot ulang atau validasi.
+- `DROP TABLE` tabel sumber: capture instance-nya ikut terhapus; job mencatatnya di log dan tabel lain tetap berjalan.
+- `TRUNCATE TABLE`: **ditolak SQL Server** untuk tabel ber-CDC (Msg 4711); pakai `DELETE` (tercatat di CDC).
+
+### Cara kerja CDC
+
+- Snapshot dibaca dalam transaksi `SNAPSHOT` (bukan kunci baca). Titik sambung ke CDC diambil dengan kunci tabel bersama yang sangat singkat (`TABLOCK, HOLDLOCK`, menunggu maks 5 dtk): saat kunci dipegang tidak ada transaksi tulis yang terbuka di tabel itu, jadi waktu commit di tengah kunci memisahkan tepat apa yang sudah ada di snapshot dan apa yang dibaca CDC. Bila kunci tidak didapat dalam 3 percobaan, tabel ber-kunci memakai titik 1 detik lebih awal (perubahan 1 detik itu diterapkan ulang, aman karena idempotent); tabel tanpa kunci gagal dengan pesan jelas.
+- CDC membaca `cdc.fn_cdc_get_all_changes_<instance>(…, 'all update old')` per jendela LSN (maks 2.000 transaksi), menggabungkan tabel menurut LSN dan urutan di dalam transaksi. Posisi = LSN commit; lag dihitung dari `cdc.lsn_time_mapping`.
+- Perubahan kunci primer tampil sebagai hapus + sisip; kolom `(max)`/LOB yang tidak diubah oleh `UPDATE` bernilai `NULL` di tabel perubahan, jadi dikirim sebagai "tidak berubah" (nilai target tetap).
+- *Idle* hanya bila job capture sudah membaca log sampai ujung (sesi scan log kosong < 15 dtk). Job capture yang berhenti (> 60 dtk tanpa sesi scan) ditandai di log job, dan lag terus naik.
+- Bila job cleanup CDC sudah menghapus perubahan sejak checkpoint (job dijeda lebih lama dari retensi), job berhenti dengan pesan yang menyarankan *Ulangi snapshot*.
+- Tidak ada objek yang dibuat aplikasi di sumber (tanpa slot atau tabel bantu): *Selesaikan CDC* hanya menutup sesi.
+
+### Pemetaan tipe
+
+| SQL Server (sumber) | Kanonik | SQL Server (target) dari kanonik |
+| --- | --- | --- |
+| `tinyint` (0–255), `smallint` | int16 | `smallint` |
+| `int` / `bigint` | int32 / int64 | `int` / `bigint` |
+| `bit` | boolean | `bit` |
+| `decimal(p,s)`, `numeric(p,s)` | decimal(p,s) | `decimal(p,s)` (p > 38 dipotong ke 38; tanpa presisi → `decimal(38,10)` + peringatan) |
+| `money` / `smallmoney` | decimal(19,4) / decimal(10,4) | `decimal(…)` |
+| `real`, `float(≤24)` / `float` | float32 / float64 | `real` / `float` (NaN/Infinity → error records) |
+| `char/varchar(n)`, `nchar/nvarchar(n)` | string(n) | `nvarchar(2n)` (`nvarchar` menghitung unit UTF-16, emoji butuh dua; n > 2.000 → `nvarchar(max)`; kunci maks `nvarchar(450)`) |
+| `varchar/nvarchar(max)`, `text`, `ntext`, `xml` | text | `nvarchar(max)` |
+| `date` / `time(n)` | date / time | `date` / `time(n)` |
+| `datetime` (1/300 dtk) / `smalldatetime` | timestamp(3) / timestamp(0) | `datetime2(p)` |
+| `datetime2(n)` | timestamp(n) | `datetime2(n)` |
+| `datetimeoffset(n)` | timestamptz (disimpan UTC) | `datetimeoffset(n)` |
+| `uniqueidentifier` | uuid (huruf kecil) | `uniqueidentifier` |
+| `binary/varbinary(n|max)`, `image`, `rowversion` | binary | `varbinary(max)` (kunci `varbinary(900)`) |
+| `json` (SQL Server 2025) | json | `nvarchar(max)` |
+| JSON/dokumen dari sumber lain | json | `nvarchar(max)` berisi teks JSON |
+| `sql_variant` | string (nilai sebagai teks; tipe per nilai hilang) | — |
+| `geography`, `geometry` | text (WKT lewat `STAsText()`, SRID hilang) | — |
+| `hierarchyid` | string (`/1/2/`) | — |
+
+- Kolom **computed** tidak dibaca ke target (Prasyarat menyebutnya); kolom `rowversion`/computed di tabel target dilewati saat menulis.
+- Kolom **IDENTITY** di target: baris ditulis dengan `SET IDENTITY_INSERT … ON` agar nilai kunci sumber tetap.
+- Penulisan target memakai `MERGE … WITH (HOLDLOCK)` per batch; satu perintah maks 2.100 parameter dan 1.000 baris (`VALUES`), jadi batch dipecah otomatis. Baris yang ditolak masuk *error records* satu per satu.
+- Nama dikutip `[…]`; batas identifier 128 karakter. Kolom kunci dan unique bertipe teks di target memakai collation `Latin1_General_100_BIN2` (peka huruf besar/kecil, seperti PostgreSQL/MySQL `utf8mb4_bin`), supaya `'Aa'` dan `'aA'` tidak bentrok.
+- `''` (string kosong) tetap bukan `NULL` (berbeda dengan Oracle; ke/dari Oracle berlaku aturan Oracle).
+
+### Batasan SQL Server
+
+- Edisi Express tidak punya SQL Server Agent: tidak bisa menjadi sumber CDC.
+- Ganti nama kolom dan `TRUNCATE` ditolak SQL Server untuk tabel ber-CDC (lihat prosedur DBA di atas); `ADD COLUMN` butuh capture instance kedua (maks 2 instance per tabel).
+- `UPDATE` yang tidak mengubah nilai (`SET a = a`) tidak dicatat SQL Server, jadi tidak sampai ke target.
+- `sql_variant`, `geography`/`geometry`, dan `hierarchyid` dibaca sebagai teks (tipe per nilai / SRID hilang).
+- Instance bernama (`server\INSTANCE`) dan Azure SQL belum diuji.
 
 ---
 
@@ -466,10 +564,11 @@ Semua uji dijalankan di VM uji (RHEL 9.5, 2 vCPU, 7,8 GB RAM, disk lambat) terha
 | Laporan | Isi |
 | --- | --- |
 | `laporan/fase2/` | Fase 2: notifikasi dan jadwal. Termasuk `hasil-jadwal-notifikasi.json` dari `server/scripts/uji-jadwal-notifikasi.ts`: run cron sungguhan, run yang dilewati, semua format kanal lewat penerima lokal |
-| `laporan/matriks-db/` | 9 arah PostgreSQL/MySQL/MongoDB: snapshot, CDC, jeda/lanjut, validasi (`server/scripts/matrix.ts`) |
+| `laporan/matriks-db/` | 9 arah PostgreSQL/MySQL/MongoDB, ditambah arah Oracle (7) dan SQL Server (9): snapshot, CDC, jeda/lanjut, validasi (`server/scripts/matrix.ts`) |
 | `laporan/ketahanan/` | 33 skenario gangguan × 9 arah: DDL, target/sumber mati, kill -9, nilai ekstrem (`server/scripts/ketahanan.ts`) |
 | `laporan/stres/` | Beban, batas, dan soak 60 menit (`server/scripts/stress.ts`) |
-| `laporan/oracle/` | Oracle (cabang `fase2/oracle`, dalam review): matriks 7 arah dengan Oracle, ketahanan ora-pg/pg-ora, metrik, temuan, batasan |
+| `laporan/oracle/` | Oracle: matriks 7 arah dengan Oracle, ketahanan ora-pg/pg-ora, metrik, temuan, batasan |
+| `laporan/sqlserver/` | SQL Server (cabang `fase2/sqlserver`, dalam review): matriks 9 arah, ketahanan, beban, UI, temuan, batasan |
 | `laporan/hak-akses/` | Cakupan akses per pengguna: 94 pemeriksaan termasuk 32 rute di luar cakupan (`server/scripts/uji-hak-akses.ts`) |
 
 ## Catatan & batasan

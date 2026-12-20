@@ -9,6 +9,8 @@
  * arah: pg-my my-pg pg-mg mg-pg my-mg mg-my pg-pg my-my mg-mg   (pg = PostgreSQL, my = MySQL, mg = MongoDB)
  *       ora-pg pg-ora ora-my my-ora ora-mg mg-ora ora-ora       (ora = Oracle; schema uji RM_MX_<arah>_SRC/_TGT di
  *       PDB uji, password dari ~/oracle-rm.env; sumber Oracle dibaca lewat user CDC C##RM_CDC)
+ *       sql-pg pg-sql sql-my my-sql sql-mg mg-sql sql-ora ora-sql sql-sql   (sql = SQL Server; database uji
+ *       rm_mx_<arah>_src/_tgt, password dari ~/sqlserver-rm.env; sumber dibaca lewat login CDC rm_cdc, target rm_app)
  *
  * Langkah: buat DB sumber/target (PG/MySQL: mx_<arah>_src/_tgt, MongoDB: rm_mx_<arah>_src/_tgt), isi data uji
  * (5.000 customer + 15.000 order + baris tepi), buat koneksi/pipeline/job snapshot_cdc lewat API, tunggu snapshot,
@@ -29,10 +31,15 @@ import pg from "pg"
 import mysql from "mysql2/promise"
 import { Decimal128, Double, Int32, MongoClient } from "mongodb"
 import oracledb from "oracledb"
+import mssql from "mssql"
 
-type Eng = "pg" | "my" | "mg" | "ora"
-const ENG_NAME: Record<Eng, string> = { pg: "PostgreSQL", my: "MySQL", mg: "MongoDB", ora: "Oracle" }
-const DIRS = ["pg-my", "my-pg", "pg-mg", "mg-pg", "my-mg", "mg-my", "pg-pg", "my-my", "mg-mg", "ora-pg", "pg-ora", "ora-my", "my-ora", "ora-mg", "mg-ora", "ora-ora"]
+type Eng = "pg" | "my" | "mg" | "ora" | "sql"
+const ENG_NAME: Record<Eng, string> = { pg: "PostgreSQL", my: "MySQL", mg: "MongoDB", ora: "Oracle", sql: "SQL Server" }
+const DIRS = [
+  "pg-my", "my-pg", "pg-mg", "mg-pg", "my-mg", "mg-my", "pg-pg", "my-my", "mg-mg",
+  "ora-pg", "pg-ora", "ora-my", "my-ora", "ora-mg", "mg-ora", "ora-ora",
+  "sql-pg", "pg-sql", "sql-my", "my-sql", "sql-mg", "mg-sql", "sql-ora", "ora-sql", "sql-sql",
+]
 
 const arah = process.argv[2]
 const keep = process.argv.includes("--keep")
@@ -105,8 +112,24 @@ if (oraInvolved) {
   ORA.system = env("ORACLE_PASSWORD")
   ORA.cdc = env("RM_CDC_PASSWORD")
 }
+// SQL Server: sa (buat/hapus database uji), rm_cdc (pembaca CDC) dan rm_app (target) dari ~/sqlserver-rm.env
+const sqlInvolved = srcEng === "sql" || tgtEng === "sql"
+const MS = { sa: "", cdc: "", app: "", host: "127.0.0.1", port: 1433 }
+if (sqlInvolved) {
+  let raw: string
+  try {
+    raw = readFileSync(path.join(home, "sqlserver-rm.env"), "utf8")
+  } catch {
+    console.error("~/sqlserver-rm.env tidak ada: jalankan server/scripts/sqlserver-uji.sh pasang dulu. Berhenti.")
+    process.exit(3)
+  }
+  const env = (k: string) => new RegExp(`^${k}=(.*)$`, "m").exec(raw)?.[1]?.trim() ?? ""
+  MS.sa = env("MSSQL_SA_PASSWORD")
+  MS.cdc = env("RM_CDC_PASSWORD")
+  MS.app = env("RM_APP_PASSWORD")
+}
 const oraOwnerPass = "Rm" + Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 8).toUpperCase()
-const secretValues = [S.pgPass, S.pgSuperPass, S.myRootPass, S.adminPass, secret("rm_secret_key"), secret("mysql_rm_password"), mongoPass, mongoUri, ORA.system, ORA.cdc, oraOwnerPass]
+const secretValues = [S.pgPass, S.pgSuperPass, S.myRootPass, S.adminPass, secret("rm_secret_key"), secret("mysql_rm_password"), mongoPass, mongoUri, ORA.system, ORA.cdc, oraOwnerPass, MS.sa, MS.cdc, MS.app]
   .filter((s) => s && s.length >= 4)
   .flatMap((s) => [s, encodeURIComponent(s)])
 function redact(s: string): string {
@@ -327,6 +350,64 @@ const ORA_FETCH = {
       ? { type: oracledb.STRING }
       : undefined,
 }
+// SQL Server: nvarchar (Unicode), datetime2(3) seperti timestamp(3) PG, bit untuk boolean
+const SQL_DDL = [
+  `CREATE TABLE dbo.mx_customers (id int PRIMARY KEY, name nvarchar(200) NOT NULL, email nvarchar(255) NULL, balance decimal(12,2) NULL,
+     active bit NULL, score float NULL, born date NULL, created_at datetime2(3) NULL, notes nvarchar(max) NULL)`,
+  `CREATE TABLE dbo.mx_orders (id int PRIMARY KEY, customer_id int NULL, total decimal(12,2) NULL, status nvarchar(40) NULL, placed_at datetime2(3) NULL)`,
+]
+/** who: "sa" (master atau database uji), "app" (rm_app). */
+async function msPool(db: string, who: "sa" | "app" = "sa") {
+  const pool = new mssql.ConnectionPool({
+    server: MS.host,
+    port: MS.port,
+    user: who === "sa" ? "sa" : "rm_app",
+    password: who === "sa" ? MS.sa : MS.app,
+    database: db,
+    options: { encrypt: true, trustServerCertificate: true },
+    requestTimeout: 600_000,
+  })
+  pool.on("error", () => {})
+  await pool.connect()
+  return pool
+}
+/** nilai logis → parameter mssql (teks untuk decimal/tanggal, CAST di SQL) */
+function msParam(req: mssql.Request, name: string, col: string, v: unknown) {
+  if (v === undefined || v === null) {
+    req.input(name, LTYPE[col] === "int" ? mssql.Int : LTYPE[col] === "bool" ? mssql.Bit : LTYPE[col] === "dbl" ? mssql.Float : mssql.NVarChar(mssql.MAX), null)
+    return
+  }
+  if (LTYPE[col] === "int") req.input(name, mssql.Int, v)
+  else if (LTYPE[col] === "bool") req.input(name, mssql.Bit, v ? 1 : 0)
+  else if (LTYPE[col] === "dbl") req.input(name, mssql.Float, v)
+  else req.input(name, mssql.NVarChar(mssql.MAX), String(v))
+}
+function msExpr(col: string, ph: string): string {
+  if (LTYPE[col] === "date") return `CAST(${ph} AS date)`
+  if (LTYPE[col] === "ts") return `CAST(${ph} AS datetime2(3))`
+  if (LTYPE[col] === "dec") return `CAST(${ph} AS decimal(12,2))`
+  return ph
+}
+/** SELECT-daftar kolom SQL Server: decimal/bigint/tanggal sebagai teks persis (server, UTC), bukan lewat Date JS */
+async function msSelectList(pool: mssql.ConnectionPool, schema: string, table: string): Promise<string> {
+  const r = await pool
+    .request()
+    .input("s", mssql.NVarChar, schema)
+    .input("t", mssql.NVarChar, table)
+    .query(`SELECT COLUMN_NAME AS c, DATA_TYPE AS t FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = @s AND TABLE_NAME = @t ORDER BY ORDINAL_POSITION`)
+  return r.recordset
+    .map(({ c, t }: { c: string; t: string }) => {
+      const q = `[${c.replace(/]/g, "]]")}]`
+      if (t === "date") return `CONVERT(varchar(10), ${q}, 23) AS ${q}`
+      if (["datetime2", "datetime", "smalldatetime"].includes(t)) return `CONVERT(varchar(27), ${q}, 121) AS ${q}`
+      if (t === "datetimeoffset") return `CONVERT(varchar(27), CONVERT(datetime2(7), SWITCHOFFSET(${q}, '+00:00')), 121) + 'Z' AS ${q}`
+      if (["decimal", "numeric", "money", "smallmoney", "bigint"].includes(t)) return `CONVERT(varchar(50), ${q}) AS ${q}`
+      if (t === "uniqueidentifier") return `LOWER(CONVERT(char(36), ${q})) AS ${q}`
+      return q
+    })
+    .join(", ")
+}
+
 /** nilai logis → bind Oracle, dan ekspresi placeholder-nya */
 function oraValue(col: string, v: unknown): unknown {
   if (v === undefined || v === null) return null
@@ -390,7 +471,7 @@ async function mongo() {
 }
 
 const dbName = (eng: Eng, role: "src" | "tgt") =>
-  eng === "mg" ? `rm_mx_${tag}_${role}` : eng === "ora" ? `RM_MX_${tag}_${role}`.toUpperCase() : `mx_${tag}_${role}`
+  eng === "mg" || eng === "sql" ? `rm_mx_${tag}_${role}` : eng === "ora" ? `RM_MX_${tag}_${role}`.toUpperCase() : `mx_${tag}_${role}`
 const validDb = (db: string) => db.startsWith("mx_") || db.startsWith("rm_mx_") || /^RM_MX_[A-Z0-9_]+$/.test(db)
 const SRC_DB = dbName(srcEng, "src")
 const TGT_DB = dbName(tgtEng, "tgt")
@@ -420,6 +501,32 @@ async function createDb(eng: Eng, db: string) {
       await c.execute(`GRANT CREATE SESSION, CREATE TABLE TO ${db}`)
     } finally {
       await c.close()
+    }
+  }
+  else if (eng === "sql") {
+    const a = await msPool("master")
+    try {
+      await a.request().query(`CREATE DATABASE [${db}]`)
+      await a.request().query(`ALTER DATABASE [${db}] SET ALLOW_SNAPSHOT_ISOLATION ON`)
+    } finally {
+      await a.close()
+    }
+    // hak minimum pembaca CDC (rm_cdc) dan pemilik target (rm_app), seperti sqlserver-uji.sh db
+    const d = await msPool(db)
+    try {
+      if (db === SRC_DB) await d.request().query(`EXEC sys.sp_cdc_enable_db`)
+      for (const q of [
+        `CREATE USER rm_cdc FOR LOGIN rm_cdc`,
+        `CREATE USER rm_app FOR LOGIN rm_app`,
+        `ALTER ROLE db_datareader ADD MEMBER rm_cdc`,
+        `GRANT VIEW DATABASE STATE TO rm_cdc`,
+        `GRANT VIEW DEFINITION TO rm_cdc`,
+        `ALTER ROLE db_owner ADD MEMBER rm_app`,
+        ...(db === SRC_DB ? [`GRANT SELECT ON SCHEMA::cdc TO rm_cdc`] : []),
+      ])
+        await d.request().query(q)
+    } finally {
+      await d.close()
     }
   }
   // MongoDB: database dibuat otomatis saat koleksi pertama ditulis
@@ -455,6 +562,18 @@ async function dropDb(eng: Eng, db: string) {
       }
     } finally {
       await c.close()
+    }
+  } else if (eng === "sql") {
+    const a = await msPool("master")
+    try {
+      const r = await a.request().input("d", mssql.NVarChar, db).query(`SELECT DB_ID(@d) AS id`)
+      if (r.recordset[0].id !== null) {
+        // job capture/cleanup CDC database ikut terhapus bersama database-nya
+        await a.request().query(`ALTER DATABASE [${db}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE`)
+        await a.request().query(`DROP DATABASE [${db}]`)
+      }
+    } finally {
+      await a.close()
     }
   } else {
     await (await mongo()).db(db).dropDatabase()
@@ -566,6 +685,34 @@ async function seed(eng: Eng, db: string) {
     } finally {
       await a.close()
     }
+  } else if (eng === "sql") {
+    const c = await msPool(db)
+    try {
+      for (const ddl of SQL_DDL) await c.request().query(ddl)
+      for (const table of Object.keys(data) as Table[]) {
+        const cols = COLS[table]
+        // ≤ 2.100 parameter per perintah
+        const per = Math.floor(2000 / cols.length)
+        for (let i = 0; i < data[table].length; i += per) {
+          const chunk = data[table].slice(i, i + per)
+          const req = c.request()
+          const tuples = chunk.map((r, ri) => `(${cols.map((col, ci) => (msParam(req, `p${ri}_${ci}`, col, r[col]), msExpr(col, `@p${ri}_${ci}`))).join(",")})`)
+          await req.query(`INSERT INTO dbo.${table} (${cols.join(",")}) VALUES ${tuples.join(",")}`)
+        }
+      }
+      for (const t of ["mx_customers", "mx_orders"]) {
+        await c.request().query(`EXEC sys.sp_cdc_enable_table @source_schema = N'dbo', @source_name = N'${t}', @role_name = NULL`)
+        await c.request().query(`UPDATE STATISTICS dbo.${t}`)
+      }
+      // job capture baru: tunggu sesi scan log pertama, supaya prasyarat dan lag dari awal benar
+      for (let i = 0; i < 60; i++) {
+        const r = await c.request().query(`SELECT COUNT(*) AS n FROM sys.dm_cdc_log_scan_sessions WHERE session_id > 0`)
+        if (r.recordset[0].n > 0) break
+        await sleep(1000)
+      }
+    } finally {
+      await c.close()
+    }
   } else {
     const d = (await mongo()).db(db)
     for (const table of Object.keys(data) as Table[]) {
@@ -653,6 +800,31 @@ async function applyOps(eng: Eng, db: string, ops: Op[], tx: boolean) {
     } finally {
       await c.close()
     }
+  } else if (eng === "sql") {
+    const pool = await msPool(db)
+    const tr = tx ? pool.transaction() : null
+    try {
+      if (tr) await tr.begin()
+      const req = () => (tr ? tr.request() : pool.request())
+      for (const op of ops) {
+        const r = req()
+        if (op.kind === "insert") {
+          const cols = COLS[op.table]
+          cols.forEach((col, i) => msParam(r, `p${i}`, col, (op.row as unknown as Row)[col]))
+          await r.query(`INSERT INTO dbo.${op.table} (${cols.join(",")}) VALUES (${cols.map((col, i) => msExpr(col, `@p${i}`)).join(",")})`)
+        } else if (op.kind === "update") {
+          const set = { ...op.set, ...Object.fromEntries((op.unset ?? []).map((k) => [k, null])) }
+          const keys = Object.keys(set)
+          keys.forEach((k, i) => msParam(r, `p${i}`, k, set[k]))
+          r.input("id", mssql.Int, op.id)
+          await r.query(`UPDATE dbo.${op.table} SET ${keys.map((k, i) => `${k} = ${msExpr(k, `@p${i}`)}`).join(", ")} WHERE id = @id`)
+        } else if (op.kind === "delete") await r.input("id", mssql.Int, op.id).query(`DELETE FROM dbo.${op.table} WHERE id = @id`)
+        else await r.input("a", mssql.Int, op.to).input("b", mssql.Int, op.from).query(`UPDATE dbo.${op.table} SET id = @a WHERE id = @b`)
+      }
+      if (tr) await tr.commit()
+    } finally {
+      await pool.close()
+    }
   } else {
     const client = await mongo()
     const d = client.db(db)
@@ -714,6 +886,15 @@ async function readAll(eng: Eng, db: string, schema: string | null, table: Table
       const r = await c.execute<Row>(`SELECT ${await oraSelectList(c, db, table.toUpperCase())} FROM ${db}.${table.toUpperCase()}`, [], ORA_FETCH as oracledb.ExecuteOptions)
       // kolom Oracle huruf besar; pembanding memakai nama logis huruf kecil ("_id" tetap)
       return (r.rows ?? []).map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k.toLowerCase(), v])))
+    } finally {
+      await c.close()
+    }
+  }
+  if (eng === "sql") {
+    const c = await msPool(db)
+    try {
+      const sch = schema ?? "dbo"
+      return (await c.request().query(`SELECT ${await msSelectList(c, sch, table)} FROM [${sch}].[${table}]`)).recordset as Row[]
     } finally {
       await c.close()
     }
@@ -808,10 +989,10 @@ interface CompareResult {
 }
 const srcKey = srcEng === "mg" ? "_id" : "id"
 const tgtKey = tgtEng === "mg" ? "_id" : srcEng === "mg" ? "_id" : "id"
-const tgtSchema = tgtEng === "pg" ? "public" : null
+const tgtSchema = tgtEng === "pg" ? "public" : tgtEng === "sql" ? "dbo" : null
 
 async function compareTable(table: Table): Promise<CompareResult> {
-  const [src, tgt] = await Promise.all([readAll(srcEng, SRC_DB, srcEng === "pg" ? "public" : null, table), readAll(tgtEng, TGT_DB, tgtSchema, table)])
+  const [src, tgt] = await Promise.all([readAll(srcEng, SRC_DB, srcEng === "pg" ? "public" : srcEng === "sql" ? "dbo" : null, table), readAll(tgtEng, TGT_DB, tgtSchema, table)])
   const keyOf = (v: unknown) => String(typeof v === "object" && v !== null ? (v as any).toString() : v)
   const tmap = new Map(tgt.map((r) => [keyOf(r[tgtKey]), r]))
   const res: CompareResult = {
@@ -921,6 +1102,23 @@ async function targetTypes(): Promise<unknown> {
       await c.close()
     }
   }
+  if (tgtEng === "sql") {
+    const c = await msPool(TGT_DB)
+    try {
+      return (
+        await c.request().query(
+          `SELECT TABLE_SCHEMA + '.' + TABLE_NAME AS t, COLUMN_NAME AS c,
+                  DATA_TYPE + COALESCE('(' + CASE WHEN CHARACTER_MAXIMUM_LENGTH = -1 THEN 'max' ELSE CONVERT(varchar(10), CHARACTER_MAXIMUM_LENGTH) END + ')',
+                    CASE WHEN DATA_TYPE IN ('decimal','numeric') THEN '(' + CONVERT(varchar(3), NUMERIC_PRECISION) + ',' + CONVERT(varchar(3), NUMERIC_SCALE) + ')' END,
+                    CASE WHEN DATA_TYPE IN ('datetime2','datetimeoffset','time') THEN '(' + CONVERT(varchar(3), DATETIME_PRECISION) + ')' END, '') AS type,
+                  IS_NULLABLE AS is_nullable, COLLATION_NAME AS collation
+             FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME IN ('mx_customers','mx_orders') ORDER BY 1, ORDINAL_POSITION`
+        )
+      ).recordset
+    } finally {
+      await c.close()
+    }
+  }
   const c = await myConn(TGT_DB)
   try {
     return (
@@ -995,6 +1193,18 @@ async function sourceLeftovers(): Promise<Record<string, unknown>> {
       await c.close()
     }
   }
+  if (srcEng === "sql") {
+    const a = await msPool("master")
+    try {
+      const r = await a
+        .request()
+        .input("d", mssql.NVarChar, SRC_DB)
+        .query(`SELECT session_id, program_name, status, CONVERT(varchar(19), login_time, 120) AS login_time FROM sys.dm_exec_sessions WHERE login_name = N'rm_cdc' AND database_id = DB_ID(@d)`)
+      return { sqlServerCdcSessions: r.recordset }
+    } finally {
+      await a.close()
+    }
+  }
   try {
     const ops = await (await mongo())
       .db("admin")
@@ -1009,6 +1219,7 @@ function leftoverCount(l: Record<string, any>): number {
   if (srcEng === "pg") return l.slots.length + l.publications.length
   if (srcEng === "my") return (l.binlogDumpOrSourceConnections as any[]).filter((r) => String(r.COMMAND).startsWith("Binlog Dump")).length
   if (srcEng === "ora") return (l.oracleCdcSessions as any[]).length
+  if (srcEng === "sql") return (l.sqlServerCdcSessions as any[]).length
   return Array.isArray(l.mongoOpsOnSourceDb) ? l.mongoOpsOnSourceDb.filter((o: any) => o.changeStream).length : 0
 }
 
@@ -1040,9 +1251,14 @@ function connBody(eng: Eng, role: "src" | "tgt", db: string) {
     if (role === "src") return { name, type: "oracle", ...net, database: ORA.pdb, username: "C##RM_CDC", password: ORA.cdc, options: { cdbService: ORA.cdb, schemas: [db], ...ssl }, maxConcurrentJobs: 2 }
     return { name, type: "oracle", ...net, database: ORA.pdb, username: db, password: oraOwnerPass, options: { ...ssl }, maxConcurrentJobs: 2 }
   }
+  if (eng === "sql") {
+    // sumber: login CDC rm_cdc (hak minimum); target: rm_app (db_owner database target). TLS dengan sertifikat container (trust)
+    if (role === "src") return { name, type: "sqlserver", host: MS.host, port: MS.port, database: db, username: "rm_cdc", password: MS.cdc, options: { ssl: "require", schemas: ["dbo"] }, maxConcurrentJobs: 2 }
+    return { name, type: "sqlserver", host: MS.host, port: MS.port, database: db, username: "rm_app", password: MS.app, options: { ssl: "require" }, maxConcurrentJobs: 2 }
+  }
   return { name, type: "mongodb", host: "192.168.0.180", port: 27017, database: db, username: mongoUser, password: mongoPass, options: { uri: mongoUriNoCred }, maxConcurrentJobs: 2 }
 }
-const tableKey = (eng: Eng, db: string, t: Table) => (eng === "pg" ? `public.${t}` : eng === "ora" ? `${db}.${t.toUpperCase()}` : `${db}.${t}`)
+const tableKey = (eng: Eng, db: string, t: Table) => (eng === "pg" ? `public.${t}` : eng === "sql" ? `dbo.${t}` : eng === "ora" ? `${db}.${t.toUpperCase()}` : `${db}.${t}`)
 
 async function waitFor<T>(label: string, timeoutMs: number, fn: () => Promise<T | null | undefined | false>, everyMs = 1000): Promise<T> {
   const start = Date.now()
@@ -1240,7 +1456,7 @@ async function main() {
     sourceConnectionId: ids.src,
     targetConnectionId: ids.tgt,
     tables,
-    targetNamespace: tgtEng === "pg" ? "public" : TGT_DB,
+    targetNamespace: tgtEng === "pg" ? "public" : tgtEng === "sql" ? "dbo" : TGT_DB,
   })
   const plan = await api("POST", "/api/pipelines/plan", { sourceConnectionId: ids.src, targetConnectionId: ids.tgt, definition: draft.definition })
   result.details.plan = { errors: plan.errors, warnings: plan.warnings, statements: plan.statements, columns: plan.tables ?? plan.columns }

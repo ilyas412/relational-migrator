@@ -1,0 +1,512 @@
+{
+  "arah": "sql-my",
+  "sumber": "SQL Server",
+  "target": "MySQL",
+  "updatedAt": "2026-12-19T14:39:24.217Z",
+  "scenarios": {
+    "ddl_tambah_kolom": {
+      "title": "Kolom baru ditambahkan di sumber saat CDC (ADD COLUMN / field baru)",
+      "verdict": "LOLOS",
+      "note": "kolom baru ikut tereplikasi",
+      "seconds": 47,
+      "teardown": [],
+      "details": {
+        "withColor": {
+          "same": true,
+          "sourceCount": 2020,
+          "targetCount": 2020,
+          "missing": 0,
+          "extra": 0,
+          "diffs": 0,
+          "examples": []
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: DDL di tabel sumber selama CDC: dbo.kt_items: ALTER TABLE kt_items ADD color nvarchar(20); dbo.kt_items: ALTER TABLE kt_items ADD color nvarchar(20). Kolom yang dihapus tidak dikirim lagi (nilai lama di target tetap); kolom yang diubah tipenya dibaca dengan tipe baru (target yang lebih sempit menola"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"0000002c00000355001a\"},\"position\":{\"lsn\":\"0000002c00000e8a0003\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002c00000355001a\",\"preparedAt\":\"2026-12-19 14:18:59.637\"},\"positionLabel\":\"LSN 0000002C:00000E8A:0003\"}"
+        }
+      }
+    },
+    "ddl_hapus_kolom": {
+      "title": "Kolom dihapus di sumber saat CDC (DROP COLUMN / $unset)",
+      "verdict": "LOLOS",
+      "note": "replikasi tetap jalan setelah kolom dihapus",
+      "seconds": 49,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 4377,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2018,
+            "targetCount": 2018,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"0000002c0000035f001a\"},\"position\":{\"lsn\":\"0000002c000006bf0005\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002c0000035f001a\",\"preparedAt\":\"2026-12-19 14:19:51.517\"},\"positionLabel\":\"LSN 0000002C:000006BF:0005\"}"
+        }
+      }
+    },
+    "ddl_truncate": {
+      "title": "TRUNCATE tabel sumber saat CDC (Mongo: deleteMany semua dokumen)",
+      "verdict": "LOLOS",
+      "note": "target ikut dikosongkan",
+      "seconds": 40,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 5014,
+          "cmp": {
+            "same": true,
+            "sourceCount": 5,
+            "targetCount": 5,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"0000002c00000355001a\"},\"position\":{\"lsn\":\"0000002c000009490007\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002c00000355001a\",\"preparedAt\":\"2026-12-19 14:20:34.410\"},\"positionLabel\":\"LSN 0000002C:00000949:0007\"}"
+        }
+      }
+    },
+    "backlog_setelah_jeda": {
+      "title": "Mengejar backlog: 6.000 transaksi kecil ditulis selama job dijeda, lalu dilanjutkan",
+      "verdict": "LOLOS",
+      "note": "6.000 transaksi tertunda diterapkan dalam 7.0 dtk (~854 transaksi/dtk)",
+      "seconds": 498,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 6975,
+          "cmp": {
+            "same": true,
+            "sourceCount": 5000,
+            "targetCount": 5000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"0000002c0000035d001a\"},\"position\":{\"lsn\":\"0000002e00003bfa0003\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002c0000035d001a\",\"preparedAt\":\"2026-12-19 14:21:20.413\"},\"positionLabel\":\"LSN 0000002E:00003BFA:0003\"}"
+        }
+      }
+    },
+    "target_mati": {
+      "title": "Server target mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC",
+      "verdict": "LOLOS",
+      "note": "pulih dan identik 34 dtk setelah target kembali (gangguan 72 dtk)",
+      "seconds": 142,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 33515,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2034,
+            "targetCount": 2034,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "downSecs": 72.224,
+        "job": {
+          "status": "running",
+          "phase": "starting",
+          "error": null,
+          "retryCount": 3,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Koneksi terputus / gangguan sementara: connect ECONNREFUSED 127.0.0.1:3306. Dicoba lagi otomatis dalam 60 detik (percobaan 3/5) dan lanjut dari checkpoint terakhir",
+            "error: Job gagal: connect ECONNREFUSED 127.0.0.1:3306",
+            "warn: Koneksi terputus / gangguan sementara: connect ECONNREFUSED 127.0.0.1:3306. Dicoba lagi otomatis dalam 30 detik (percobaan 2/5) dan lanjut dari checkpoint terakhir",
+            "error: Job gagal: connect ECONNREFUSED 127.0.0.1:3306",
+            "warn: Koneksi terputus / gangguan sementara: Connection lost: The server closed the connection.. Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir",
+            "error: Job gagal: Connection lost: The server closed the connection."
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"0000002c00000352001a\"},\"position\":{\"lsn\":\"0000002c000009240006\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002c00000352001a\",\"preparedAt\":\"2026-12-19 14:29:30.407\"},\"positionLabel\":\"LSN 0000002C:00000924:0006\"}"
+        }
+      }
+    },
+    "sumber_mati": {
+      "title": "Server sumber mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC",
+      "verdict": "LOLOS",
+      "note": "pulih dan identik 7 dtk setelah sumber kembali (gangguan 50 dtk)",
+      "seconds": 99,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 7387,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2044,
+            "targetCount": 2044,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "downSecs": 50.128,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 2,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Koneksi terputus / gangguan sementara: Gagal membaca skema sumber: Failed to connect to 127.0.0.1:1433 - Could not connect (sequence). Dicoba lagi otomatis dalam 30 detik (percobaan 2/5) dan lanjut dari checkpoint terakhir",
+            "error: Job gagal: Gagal membaca skema sumber: Failed to connect to 127.0.0.1:1433 - Could not connect (sequence)",
+            "warn: Koneksi terputus / gangguan sementara: Failed to connect to 127.0.0.1:1433 - Could not connect (sequence). Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir",
+            "error: Job gagal: Failed to connect to 127.0.0.1:1433 - Could not connect (sequence)"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"0000002c00000356001a\"},\"position\":{\"lsn\":\"0000002c000009f30007\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002c00000356001a\",\"preparedAt\":\"2026-12-19 14:31:56.097\"},\"positionLabel\":\"LSN 0000002C:000009F3:0007\"}"
+        }
+      }
+    },
+    "putus_replikasi": {
+      "title": "Koneksi replikasi diputus paksa (terminate walsender / KILL binlog dump / jaringan 8 dtk)",
+      "verdict": "LOLOS",
+      "note": "pulih, identik 2 dtk kemudian",
+      "seconds": 38,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2182,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2034,
+            "targetCount": 2034,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"0000002c0000035a001a\"},\"position\":{\"lsn\":\"0000002c000006c00006\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002c0000035a001a\",\"preparedAt\":\"2026-12-19 14:33:32.150\"},\"positionLabel\":\"LSN 0000002C:000006C0:0006\"}"
+        }
+      }
+    },
+    "api_mati_cdc": {
+      "title": "Proses aplikasi dibunuh (kill -9) saat menerapkan transaksi besar CDC",
+      "verdict": "LOLOS",
+      "note": "tanpa hilang/ganda, identik 5 dtk setelah restart",
+      "seconds": 63,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 5101,
+          "cmp": {
+            "same": true,
+            "sourceCount": 14017,
+            "targetCount": 14017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"0000002c0000035e001a\"},\"position\":{\"lsn\":\"0000002e0000249c0007\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002c0000035e001a\",\"preparedAt\":\"2026-12-19 14:34:08.927\"},\"positionLabel\":\"LSN 0000002E:0000249C:0007\"}"
+        }
+      }
+    },
+    "api_mati_snapshot": {
+      "title": "Proses aplikasi dibunuh (kill -9) di tengah snapshot",
+      "verdict": "LOLOS",
+      "note": "snapshot diulang/dilanjutkan tanpa hilang/ganda",
+      "seconds": 52,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 5094,
+          "cmp": {
+            "same": true,
+            "sourceCount": 15017,
+            "targetCount": 15017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"0000002e000008fc001a\"},\"position\":{\"lsn\":\"0000002e00000e0b0007\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002e000008fc001a\",\"preparedAt\":\"2026-12-19 14:35:18.890\"},\"positionLabel\":\"LSN 0000002E:00000E0B:0007\"}"
+        }
+      }
+    },
+    "tulis_saat_snapshot": {
+      "title": "Sumber terus ditulis (insert/update/delete) selama snapshot",
+      "verdict": "LOLOS",
+      "note": "9 putaran tulis selama snapshot; hasil konsisten",
+      "seconds": 62,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 7125,
+          "cmp": {
+            "same": true,
+            "sourceCount": 15225,
+            "targetCount": 15225,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "rounds": 9,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"0000002e00000c2b0003\"},\"position\":{\"lsn\":\"0000002e000012a50007\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002e00000c2b0003\",\"preparedAt\":\"2026-12-19 14:36:12.460\"},\"positionLabel\":\"LSN 0000002E:000012A5:0007\"}"
+        }
+      }
+    },
+    "transaksi_terbuka": {
+      "title": "Transaksi sumber terbuka lama saat job dimulai, di-commit 30 dtk kemudian",
+      "verdict": "LOLOS",
+      "note": "isi transaksi yang terbuka saat snapshot tidak hilang",
+      "seconds": 65,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2187,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2008,
+            "targetCount": 2008,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"0000002c00000357001a\"},\"position\":{\"lsn\":\"0000002c0000084e0008\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002c00000357001a\",\"preparedAt\":\"2026-12-19 14:37:09.123\"},\"positionLabel\":\"LSN 0000002C:0000084E:0008\"}"
+        }
+      }
+    },
+    "nilai_ekstrem": {
+      "title": "Nilai ekstrem/aneh khas mesin sumber (snapshot dan CDC)",
+      "verdict": "LOLOS",
+      "note": "12 sama, 0 error record, 0 beda/hilang tanpa error; 0 baris normal ikut gagal; job running",
+      "seconds": 50,
+      "teardown": [],
+      "details": {
+        "rows": [
+          {
+            "id": 700001,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700002,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700003,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700004,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700005,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700007,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710001,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710002,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710003,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710004,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710005,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710007,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          }
+        ],
+        "normalBad": 0,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"0000002c0000035a001a\"},\"position\":{\"lsn\":\"0000002c0000082a0003\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002c0000035a001a\",\"preparedAt\":\"2026-12-19 14:38:12.907\"},\"positionLabel\":\"LSN 0000002C:0000082A:0003\"}"
+        }
+      }
+    },
+    "tanpa_kunci_primer": {
+      "title": "Tabel tanpa primary key ikut dipilih; sumber melakukan UPDATE/DELETE saat CDC",
+      "verdict": "LOLOS",
+      "note": "isi tabel tanpa PK sama (multiset)",
+      "seconds": 45,
+      "teardown": [],
+      "details": {
+        "items": {
+          "ok": true,
+          "ms": 95,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2002,
+            "targetCount": 2002,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"0000002c0000035f001a\"},\"position\":{\"lsn\":\"0000002c00000ef00006\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_nopk\"],\"startLsn\":\"0000002c0000035f001a\",\"preparedAt\":\"2026-12-19 14:39:03.060\"},\"positionLabel\":\"LSN 0000002C:00000EF0:0006\"}"
+        }
+      }
+    }
+  }
+}

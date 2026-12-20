@@ -11,7 +11,7 @@ export default function AuthLayout({
         <Logo />
         <div className="relative mt-auto mb-auto max-w-lg">
           <p className="mb-4 inline-flex rounded-full bg-highlight px-3 py-1 text-xs font-semibold text-highlight-foreground">
-            PostgreSQL · MySQL · MongoDB · Oracle
+            PostgreSQL · MySQL · MongoDB · Oracle · SQL Server
           </p>
           <h1 className="text-4xl leading-[1.1] font-bold tracking-tight text-balance">
             Pindahkan data antar database, bolak-balik, tanpa drama.

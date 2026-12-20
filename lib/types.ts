@@ -1,5 +1,5 @@
 export type Role = "admin" | "operator" | "viewer"
-export type DbType = "postgresql" | "mysql" | "mongodb" | "oracle"
+export type DbType = "postgresql" | "mysql" | "mongodb" | "oracle" | "sqlserver"
 export type JobMode = "snapshot" | "snapshot_cdc" | "cdc"
 export type JobStatus =
   | "draft"

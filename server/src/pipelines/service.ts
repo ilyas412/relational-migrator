@@ -8,6 +8,7 @@ import { mapRecord, rowHash } from "../core/transform.js"
 import { toDisplay } from "../core/serde.js"
 import { canonicalToPg } from "../connectors/postgres/types.js"
 import { canonicalToMysql } from "../connectors/mysql/types.js"
+import { canonicalToSqlServer } from "../connectors/sqlserver/types.js"
 import { fitMysqlRow } from "../connectors/mysql/rowsize.js"
 import { canonicalToMongo } from "../connectors/mongodb/types.js"
 import { canonicalToOracle } from "../connectors/oracle/types.js"
@@ -22,7 +23,9 @@ export function typeMapperFor(type: DbType) {
           ? canonicalToMysql(col)
           : type === "oracle"
             ? canonicalToOracle(col)
-            : canonicalToMongo(col),
+            : type === "sqlserver"
+              ? canonicalToSqlServer(col)
+              : canonicalToMongo(col),
     fitTable: type === "mysql" ? fitMysqlRow : undefined,
   }
 }

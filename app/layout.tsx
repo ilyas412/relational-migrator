@@ -11,7 +11,7 @@ export const metadata: Metadata = {
     template: "%s · Portage",
   },
   description:
-    "Portage: migrasi data antar PostgreSQL, MySQL, MongoDB, dan Oracle — snapshot, CDC, banyak job paralel.",
+    "Portage: migrasi data antar PostgreSQL, MySQL, MongoDB, Oracle, dan SQL Server — snapshot, CDC, banyak job paralel.",
 }
 
 export default function RootLayout({

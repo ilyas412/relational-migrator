@@ -1,6 +1,6 @@
 import type { CanonicalType, Row, TableSchema } from "../core/canonical.js"
 
-export type DbType = "postgresql" | "mysql" | "mongodb" | "oracle"
+export type DbType = "postgresql" | "mysql" | "mongodb" | "oracle" | "sqlserver"
 
 export interface ConnectionOptions {
   /** TLS: disable | require (no CA check) | verify (CA check). */

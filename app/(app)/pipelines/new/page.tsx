@@ -267,15 +267,19 @@ export default function NewPipelinePage() {
             {target && target.type !== "mongodb" && (
               <Field
                 label={
-                  target.type === "postgresql"
-                    ? "Schema target (opsional)"
-                    : "Database target (opsional)"
+                  target.type === "mysql"
+                    ? "Database target (opsional)"
+                    : "Schema target (opsional)"
                 }
                 htmlFor="np-ns"
                 hint={
                   target.type === "postgresql"
                     ? "Kosong = public. Schema dibuat otomatis jika belum ada."
-                    : "Kosong = database di koneksi target."
+                    : target.type === "sqlserver"
+                      ? "Kosong = dbo. Schema dibuat otomatis jika belum ada."
+                      : target.type === "oracle"
+                        ? "Kosong = schema user koneksi target."
+                        : "Kosong = database di koneksi target."
                 }
               >
                 <Input

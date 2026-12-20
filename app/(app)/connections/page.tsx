@@ -143,7 +143,7 @@ function ConnectionsInner() {
         <EmptyState
           icon={<CableIcon />}
           title="Belum ada koneksi"
-          description="Tambahkan database sumber dan target. Mendukung PostgreSQL, MySQL, dan MongoDB — ke arah mana pun."
+          description="Tambahkan database sumber dan target. Mendukung PostgreSQL, MySQL, MongoDB, Oracle, dan SQL Server — ke arah mana pun."
           action={
             canEdit && (
               <Button variant="ink" onClick={() => setFormOpen(true)}>
