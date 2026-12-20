@@ -1,0 +1,15 @@
+[Unit]
+Description=Portage - cadangan harian database metadata dan server/.env
+# Butuh PostgreSQL metadata hidup; tidak perlu menghentikan rm-api (pg_dump konsisten tanpa mengunci tulisan).
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Sesuaikan user dan path dengan pemasangan Anda. Password database metadata dibaca dari ~/.pgpass user ini.
+User=dev
+Group=dev
+ExecStart=/home/dev/rm/deploy/cadangkan.sh -d /home/dev/cadangan-portage -n 14
+# Jangan bersaing dengan job migrasi: prioritas CPU/IO rendah.
+Nice=10
+IOSchedulingClass=idle
