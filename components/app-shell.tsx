@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import * as React from "react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
@@ -44,30 +45,21 @@ function isActive(pathname: string, href: string) {
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cn("inline-flex items-center gap-2.5", className)}>
-      <span className="relative inline-flex size-9 items-center justify-center rounded-[0.9rem_1.1rem_0.9rem_1.2rem] bg-primary text-primary-foreground shadow-clay">
-        <svg
-          viewBox="0 0 24 24"
-          className="size-5"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-        >
-          <ellipse cx="7" cy="6.5" rx="4" ry="2" />
-          <path d="M3 6.5v5c0 1.1 1.8 2 4 2" />
-          <ellipse cx="17" cy="12.5" rx="4" ry="2" />
-          <path d="M13 12.5v5c0 1.1 1.8 2 4 2s4-.9 4-2v-5" />
-          <path d="M11 6.5h3.5a2 2 0 0 1 2 2V10" />
-        </svg>
-      </span>
+      <Image
+        src="/brand/portage-icon.svg"
+        width={36}
+        height={36}
+        alt=""
+        unoptimized
+        priority
+        className="size-9 drop-shadow-sm"
+      />
       <span className="leading-tight">
-        <span className="block text-[15px] font-bold tracking-tight">
-          Migrator
+        <span className="block text-[17px] font-bold tracking-tight">
+          Portage
         </span>
         <span className="block text-[11px] font-medium text-muted-foreground">
-          Universal DB
+          Migrasi database
         </span>
       </span>
     </span>

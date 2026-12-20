@@ -1,4 +1,8 @@
-# Universal DB Migrator
+# Portage
+
+<img src="public/brand/portage-logo-horizontal.svg" alt="Portage" height="56">
+
+Nama sebelumnya: Universal DB Migrator (nama paket, service, dan database tetap `universal-db-migrator` / `rm-*` agar deploy yang berjalan tidak terganggu).
 
 Tools migrasi data antar database — **PostgreSQL, MySQL, MongoDB, dan Oracle** (Oracle: cabang `fase2/oracle`, dalam review), ke arah mana pun (bolak-balik). Mirip MongoDB Relational Migrator, tetapi:
 

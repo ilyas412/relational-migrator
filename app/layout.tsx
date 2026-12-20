@@ -7,11 +7,11 @@ import { Providers } from "@/components/providers"
 
 export const metadata: Metadata = {
   title: {
-    default: "Universal DB Migrator",
-    template: "%s · Universal DB Migrator",
+    default: "Portage",
+    template: "%s · Portage",
   },
   description:
-    "Migrasi data antar PostgreSQL, MySQL, dan MongoDB — snapshot, CDC, banyak job paralel.",
+    "Portage: migrasi data antar PostgreSQL, MySQL, MongoDB, dan Oracle — snapshot, CDC, banyak job paralel.",
 }
 
 export default function RootLayout({
