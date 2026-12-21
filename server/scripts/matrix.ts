@@ -1393,11 +1393,21 @@ async function journalWarnings(sinceMs: number) {
 
 // ───────────────────────── alur satu arah ─────────────────────────
 type StepState = { ok: boolean | null; note?: string }
+function codeCommit(): string | null {
+  try {
+    return execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: path.dirname(new URL(import.meta.url).pathname), encoding: "utf8" }).trim()
+  } catch {
+    return null
+  }
+}
+
 const result: any = {
   arah,
   sumber: ENG_NAME[srcEng],
   target: ENG_NAME[tgtEng],
   databases: { source: SRC_DB, target: TGT_DB },
+  // commit of the code the API under test runs (RM_KODE_COMMIT; default: this checkout), for laporan/regresi
+  commit: process.env.RM_KODE_COMMIT ?? codeCommit(),
   startedAt: new Date().toISOString(),
   steps: {
     snapshot: { ok: null },

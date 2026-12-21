@@ -17,6 +17,18 @@ Status Fase 2:
 
 Laporan uji ada di folder `laporan/` (lihat [Laporan uji](#laporan-uji)).
 
+## Database yang didukung
+
+Semua 25 arah sumber → target lolos penuh uji matriks (snapshot, validasi snapshot, CDC, validasi CDC, jeda/lanjut, tanpa sisa) pada commit `main` yang tertulis di tiap sel. Versi yang diuji: PostgreSQL 16, MySQL 8, MongoDB (replica set), Oracle Free 23ai (juga 21c, lihat `laporan/oracle`), SQL Server 2022 Developer (juga 2019, lihat `laporan/sqlserver-2019` bila cabangnya sudah digabung). Rincian dan cara mengulang: `laporan/regresi/LAPORAN.md`.
+
+| Sumber ↓ / Target → | PostgreSQL | MySQL | MongoDB | Oracle | SQL Server |
+|---|---|---|---|---|---|
+| **PostgreSQL** | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` |
+| **MySQL** | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` |
+| **MongoDB** | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` |
+| **Oracle** | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` |
+| **SQL Server** | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` |
+
 ---
 
 ## Isi folder

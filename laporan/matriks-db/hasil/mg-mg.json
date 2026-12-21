@@ -6,11 +6,12 @@
     "source": "rm_mx_mg_mg_src",
     "target": "rm_mx_mg_mg_tgt"
   },
-  "startedAt": "2026-12-14T16:25:33.359Z",
+  "commit": "6d73947",
+  "startedAt": "2026-12-21T10:37:53.455Z",
   "steps": {
     "snapshot": {
       "ok": true,
-      "note": "20000 baris, 15.3 dtk, 1309 baris/dtk"
+      "note": "20000 baris, 8.3 dtk, 2410 baris/dtk"
     },
     "validasiSnapshot": {
       "ok": true,
@@ -18,7 +19,7 @@
     },
     "cdc": {
       "ok": true,
-      "note": "identik 1.3 dtk setelah perubahan terakhir; lag ≤1 dtk setelah 2.3 dtk; lag puncak 1319 ms (sampel 1 dtk), 2320 ms (per menit)"
+      "note": "identik 4.6 dtk setelah perubahan terakhir; lag ≤1 dtk setelah 4.6 dtk; lag puncak 1110 ms (sampel 1 dtk), 1110 ms (per menit)"
     },
     "validasiCdc": {
       "ok": true,
@@ -26,7 +27,7 @@
     },
     "jedaLanjut": {
       "ok": true,
-      "note": "jeda 9 dtk; identik 4.4 dtk setelah lanjut; validator passed; ganda 0"
+      "note": "jeda 9 dtk; identik 4.3 dtk setelah lanjut; validator passed; ganda 0"
     },
     "bersih": {
       "ok": true,
@@ -37,7 +38,7 @@
     "seed": {
       "customers": 5000,
       "orders": 15000,
-      "seconds": 10.822
+      "seconds": 4.731
     },
     "prerequisites": [
       {
@@ -215,10 +216,10 @@
       "autoValidate": "none"
     },
     "snapshot": {
-      "seconds": 15.274,
-      "secondsFromCreate": 16.519,
+      "seconds": 8.299,
+      "secondsFromCreate": 8.405,
       "rowsWritten": 20000,
-      "rowsPerSecond": 1309,
+      "rowsPerSecond": 2410,
       "tables": [
         {
           "table": "rm_mx_mg_mg_src.mx_customers",
@@ -309,22 +310,6 @@
     },
     "targetTypesAfterSnapshot": {
       "mx_customers": {
-        "score": {
-          "double": 5000
-        },
-        "balance": {
-          "decimal": 5000
-        },
-        "born": {
-          "date": 5000
-        },
-        "name": {
-          "string": 5000
-        },
-        "notes": {
-          "null": 500,
-          "string": 4449
-        },
         "active": {
           "bool": 5000
         },
@@ -335,13 +320,32 @@
         "_id": {
           "int": 5000
         },
+        "notes": {
+          "string": 4449,
+          "null": 500
+        },
+        "score": {
+          "double": 5000
+        },
         "created_at": {
           "date": 5000
+        },
+        "balance": {
+          "decimal": 5000
+        },
+        "born": {
+          "date": 5000
+        },
+        "name": {
+          "string": 5000
         }
       },
       "mx_orders": {
         "placed_at": {
           "date": 15000
+        },
+        "status": {
+          "string": 15000
         },
         "customer_id": {
           "int": 15000
@@ -351,9 +355,6 @@
         },
         "total": {
           "decimal": 15000
-        },
-        "status": {
-          "string": 15000
         }
       }
     },
@@ -366,7 +367,7 @@
         "batch": 2000,
         "pkChange": "tidak diuji: _id MongoDB tidak bisa diubah (immutable)"
       },
-      "mutationSeconds": 40.113,
+      "mutationSeconds": 23.324,
       "ok": true,
       "lastCompare": {
         "ok": true,
@@ -397,11 +398,11 @@
           }
         ]
       },
-      "secondsToConverge": 1.304,
-      "secondsToLagZero": 2.336,
-      "peakLagMs": 1319,
+      "secondsToConverge": 4.564,
+      "secondsToLagZero": 4.586,
+      "peakLagMs": 1110,
       "perMinute": {
-        "peakLagMs": 2320,
+        "peakLagMs": 1110,
         "cdcEvents": 2250
       }
     },
@@ -479,8 +480,8 @@
       }
     },
     "jedaLanjut": {
-      "secondsToPause": 1.021,
-      "pausedSeconds": 8.968,
+      "secondsToPause": 1.024,
+      "pausedSeconds": 9.43,
       "sourceStateWhilePaused": {
         "mongoOpsOnSourceDb": []
       },
@@ -515,9 +516,9 @@
           }
         ]
       },
-      "secondsToConverge": 4.386,
-      "secondsToLagZero": 4.396,
-      "peakLagMs": 8010,
+      "secondsToConverge": 4.349,
+      "secondsToLagZero": 4.355,
+      "peakLagMs": 8917,
       "validator": {
         "status": "passed",
         "summary": {
@@ -601,16 +602,16 @@
           "run_number": 2,
           "worker_id": "rm-api-1",
           "status": "completed",
-          "started_at": "2026-12-14T16:27:00.099Z",
-          "finished_at": "2026-12-14T16:27:08.225Z",
+          "started_at": "2026-12-21T10:38:53.058Z",
+          "finished_at": "2026-12-21T10:39:01.182Z",
           "error": null
         },
         {
           "run_number": 1,
           "worker_id": "rm-api-1",
           "status": "paused",
-          "started_at": "2026-12-14T16:25:46.089Z",
-          "finished_at": "2026-12-14T16:26:50.644Z",
+          "started_at": "2026-12-21T10:37:59.036Z",
+          "finished_at": "2026-12-21T10:38:43.026Z",
           "error": null
         }
       ]
@@ -625,38 +626,37 @@
       "examples": []
     },
     "jobLogs": {
-      "total": 18,
+      "total": 17,
       "warnOrError": [
         {
-          "ts": "2026-12-14T16:27:00.203Z",
+          "ts": "2026-12-21T10:38:53.159Z",
           "level": "warn",
-          "message": "Jam server sumber tertinggal 22,2 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          "message": "Jam server sumber tertinggal 35,2 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
         },
         {
-          "ts": "2026-12-14T16:26:01.370Z",
+          "ts": "2026-12-21T10:38:07.340Z",
           "level": "warn",
-          "message": "Jam server sumber tertinggal 22,2 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          "message": "Jam server sumber tertinggal 35,2 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
         }
       ],
       "last": [
-        "2026-12-14T16:27:08.218Z info CDC dihentikan dan job diselesaikan",
-        "2026-12-14T16:27:02.205Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-12-14T16:27:00.203Z warn Jam server sumber tertinggal 22,2 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.",
-        "2026-12-14T16:27:00.200Z info CDC dilanjutkan dari checkpoint resume token @ 2026-12-14 16:26:23Z #2000",
-        "2026-12-14T16:27:00.197Z info Job dimulai di worker rm-api-1 (run ke-2)",
-        "2026-12-14T16:26:50.631Z info Job dijeda",
-        "2026-12-14T16:26:47.514Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-12-14T16:26:05.392Z info CDC mengalir · lag 1,2 dtk",
-        "2026-12-14T16:26:03.393Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-12-14T16:26:01.370Z warn Jam server sumber tertinggal 22,2 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.",
-        "2026-12-14T16:26:01.365Z info CDC dimulai dari cluster time 2026-12-14 16:25:25Z #2",
-        "2026-12-14T16:26:01.364Z info Snapshot selesai untuk semua tabel",
-        "2026-12-14T16:26:01.363Z info Snapshot rm_mx_mg_mg_src.mx_orders selesai: 15.000 baris ditulis dalam 11,8 dtk",
-        "2026-12-14T16:25:59.577Z info Snapshot rm_mx_mg_mg_src.mx_orders: 12.000 / ~15.000 baris (80%) · 1.600 baris/dtk · ≈ 1,9 dtk lagi",
-        "2026-12-14T16:25:54.072Z info Snapshot rm_mx_mg_mg_src.mx_customers selesai: 5.000 baris ditulis dalam 4,5 dtk",
-        "2026-12-14T16:25:49.576Z info Snapshot 2 tabel (paralel 2)",
-        "2026-12-14T16:25:49.575Z info CDC disiapkan",
-        "2026-12-14T16:25:49.572Z info Job dimulai di worker rm-api-1 (run ke-1)"
+        "2026-12-21T10:39:01.175Z info CDC dihentikan dan job diselesaikan",
+        "2026-12-21T10:38:55.161Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-21T10:38:53.159Z warn Jam server sumber tertinggal 35,2 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.",
+        "2026-12-21T10:38:53.155Z info CDC dilanjutkan dari checkpoint resume token @ 2026-12-21 10:38:00Z #2006",
+        "2026-12-21T10:38:53.153Z info Job dimulai di worker rm-api-1 (run ke-2)",
+        "2026-12-21T10:38:43.018Z info Job dijeda",
+        "2026-12-21T10:38:37.354Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-21T10:38:12.347Z info CDC mengalir · lag 1,1 dtk",
+        "2026-12-21T10:38:09.347Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-21T10:38:07.340Z warn Jam server sumber tertinggal 35,2 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.",
+        "2026-12-21T10:38:07.336Z info CDC dimulai dari cluster time 2026-12-21 10:37:24Z #2",
+        "2026-12-21T10:38:07.336Z info Snapshot selesai untuk semua tabel",
+        "2026-12-21T10:38:07.335Z info Snapshot rm_mx_mg_mg_src.mx_orders selesai: 15.000 baris ditulis dalam 6,4 dtk",
+        "2026-12-21T10:38:03.851Z info Snapshot rm_mx_mg_mg_src.mx_customers selesai: 5.000 baris ditulis dalam 2,9 dtk",
+        "2026-12-21T10:38:00.977Z info Snapshot 2 tabel (paralel 2)",
+        "2026-12-21T10:38:00.977Z info CDC disiapkan",
+        "2026-12-21T10:38:00.958Z info Job dimulai di worker rm-api-1 (run ke-1)"
       ]
     },
     "journal": {
@@ -666,339 +666,229 @@
     },
     "throughput": [
       {
-        "minute": "2026-12-14T16:25:00.000Z",
-        "written": 17000,
+        "minute": "2026-12-21T10:38:00.000Z",
+        "written": 22275,
+        "errors": 0,
+        "cdcEvents": 2275,
+        "lagMs": 8917,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-21T10:39:00.000Z",
+        "written": 0,
         "errors": 0,
         "cdcEvents": 0,
-        "lagMs": null,
-        "backlogBytes": null
-      },
-      {
-        "minute": "2026-12-14T16:26:00.000Z",
-        "written": 5250,
-        "errors": 0,
-        "cdcEvents": 2250,
-        "lagMs": 2320,
-        "backlogBytes": null
-      },
-      {
-        "minute": "2026-12-14T16:27:00.000Z",
-        "written": 25,
-        "errors": 0,
-        "cdcEvents": 25,
-        "lagMs": 8010,
+        "lagMs": 0,
         "backlogBytes": null
       }
     ],
     "lagSamples": [
       [
-        "16:25:45",
-        null,
-        null,
-        "queued"
-      ],
-      [
-        "16:25:50",
+        "10:37:59",
         null,
         "connecting",
         "running"
       ],
       [
-        "16:25:55",
+        "10:38:04",
         null,
         "connecting",
         "running"
       ],
       [
-        "16:26:00",
+        "10:38:09",
         null,
-        "connecting",
-        "running"
-      ],
-      [
-        "16:26:06",
-        1199,
         "streaming",
         "running"
       ],
       [
-        "16:26:07",
-        1199,
+        "10:38:13",
+        1104,
         "streaming",
         "running"
       ],
       [
-        "16:26:08",
-        1199,
+        "10:38:14",
+        1104,
         "streaming",
         "running"
       ],
       [
-        "16:26:09",
-        1199,
+        "10:38:15",
+        1105,
         "streaming",
         "running"
       ],
       [
-        "16:26:10",
-        1198,
+        "10:38:16",
+        1105,
         "streaming",
         "running"
       ],
       [
-        "16:26:11",
-        1198,
+        "10:38:17",
+        1104,
         "streaming",
         "running"
       ],
       [
-        "16:26:12",
-        1199,
+        "10:38:18",
+        1104,
         "streaming",
         "running"
       ],
       [
-        "16:26:13",
-        1199,
+        "10:38:19",
+        1105,
         "streaming",
         "running"
       ],
       [
-        "16:26:14",
-        1199,
+        "10:38:20",
+        1105,
         "streaming",
         "running"
       ],
       [
-        "16:26:15",
-        1199,
+        "10:38:21",
+        1106,
         "streaming",
         "running"
       ],
       [
-        "16:26:16",
-        1200,
+        "10:38:22",
+        1106,
         "streaming",
         "running"
       ],
       [
-        "16:26:17",
-        1200,
+        "10:38:23",
+        1105,
         "streaming",
         "running"
       ],
       [
-        "16:26:18",
-        1200,
+        "10:38:24",
+        1105,
         "streaming",
         "running"
       ],
       [
-        "16:26:19",
-        1200,
+        "10:38:25",
+        1105,
         "streaming",
         "running"
       ],
       [
-        "16:26:20",
-        1201,
+        "10:38:26",
+        1105,
         "streaming",
         "running"
       ],
       [
-        "16:26:21",
-        1201,
+        "10:38:27",
+        1105,
         "streaming",
         "running"
       ],
       [
-        "16:26:22",
-        1203,
+        "10:38:28",
+        1105,
         "streaming",
         "running"
       ],
       [
-        "16:26:23",
-        1203,
+        "10:38:29",
+        1106,
         "streaming",
         "running"
       ],
       [
-        "16:26:24",
-        1203,
+        "10:38:30",
+        1106,
         "streaming",
         "running"
       ],
       [
-        "16:26:25",
-        1203,
+        "10:38:31",
+        1106,
         "streaming",
         "running"
       ],
       [
-        "16:26:26",
-        1203,
+        "10:38:32",
+        1106,
         "streaming",
         "running"
       ],
       [
-        "16:26:27",
-        1203,
+        "10:38:33",
+        1107,
         "streaming",
         "running"
       ],
       [
-        "16:26:28",
-        1202,
+        "10:38:34",
+        1107,
         "streaming",
         "running"
       ],
       [
-        "16:26:29",
-        1202,
+        "10:38:35",
+        1110,
         "streaming",
         "running"
       ],
       [
-        "16:26:30",
-        1204,
+        "10:38:36",
+        1110,
         "streaming",
         "running"
       ],
       [
-        "16:26:31",
-        1204,
+        "10:38:37",
+        1110,
         "streaming",
         "running"
       ],
       [
-        "16:26:32",
-        1204,
+        "10:38:38",
+        1110,
         "streaming",
         "running"
       ],
       [
-        "16:26:33",
-        1204,
-        "streaming",
+        "10:38:39",
+        0,
+        "idle",
         "running"
       ],
       [
-        "16:26:34",
-        1203,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:35",
-        1203,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:36",
-        1204,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:37",
-        1204,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:38",
-        1203,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:39",
-        1203,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:40",
-        1203,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:41",
-        1203,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:42",
-        1204,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:43",
-        1204,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:44",
-        1203,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:45",
-        1203,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:46",
-        1319,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:47",
-        1319,
-        "streaming",
-        "running"
-      ],
-      [
-        "16:26:51",
+        "10:38:44",
         0,
         "idle",
         "paused"
       ],
       [
-        "16:26:56",
+        "10:38:49",
         0,
         "idle",
         "paused"
       ],
       [
-        "16:27:01",
-        null,
-        "connecting",
-        "running"
-      ],
-      [
-        "16:27:03",
-        8010,
+        "10:38:55",
+        8917,
         "streaming",
         "running"
       ],
       [
-        "16:27:04",
-        8010,
+        "10:38:56",
+        8917,
         "streaming",
         "running"
       ],
       [
-        "16:27:06",
+        "10:39:00",
         0,
         "idle",
         "running"
@@ -1006,5 +896,5 @@
     ]
   },
   "errors": [],
-  "finishedAt": "2026-12-14T16:27:12.177Z"
+  "finishedAt": "2026-12-21T10:39:04.710Z"
 }
