@@ -6,6 +6,8 @@ import { liftUriCredentials, redactUri } from "../../src/connections/repo.js"
 import { MAX_ACCOUNT_FAILURES, loginBlocked, loginKeys, recordLoginFailure } from "../../src/auth/sessions.js"
 import { DUMMY_HASH, verifyPassword } from "../../src/security/passwords.js"
 import http from "node:http"
+import Fastify from "fastify"
+import { TRUST_PROXY } from "../../src/http/server.js"
 import { PermanentError, sendToChannel } from "../../src/notifications/channels.js"
 
 describe("tujuan notifikasi internal (SSRF)", () => {
@@ -95,5 +97,39 @@ describe("pembatas percobaan login", () => {
   it("hash pengganti untuk email tak dikenal tidak pernah cocok", async () => {
     expect(await verifyPassword("", DUMMY_HASH)).toBe(false)
     expect(await verifyPassword("rahasia12345", DUMMY_HASH)).toBe(false)
+  })
+})
+
+describe("IP klien untuk pembatas login (X-Forwarded-For)", () => {
+  const ipOf = async (remoteAddress: string, xff?: string) => {
+    const app = Fastify({ trustProxy: TRUST_PROXY })
+    app.get("/ip", async (req) => ({ ip: req.ip }))
+    const r = await app.inject({ method: "GET", url: "/ip", remoteAddress, headers: xff ? { "x-forwarded-for": xff } : {} })
+    await app.close()
+    return r.json().ip as string
+  }
+
+  it("klien langsung dari luar tidak bisa memilih IP lewat X-Forwarded-For", async () => {
+    expect(await ipOf("203.0.113.7", "1.2.3.4")).toBe("203.0.113.7")
+  })
+
+  it("lewat proxy lokal (Next.js/Nginx) yang dipakai alamat yang ditambahkan proxy, bukan sisipan klien", async () => {
+    // Nginx menambahkan IP asli (203.0.113.7) di belakang header palsu klien; Next.js menambahkan 127.0.0.1
+    expect(await ipOf("127.0.0.1", "1.2.3.4, 203.0.113.7, 127.0.0.1")).toBe("203.0.113.7")
+  })
+})
+
+
+describe("injeksi lewat nama tabel/kolom", () => {
+  it("tiap konektor SQL meng-escape karakter kutipnya sendiri; Oracle menolak kutip ganda", async () => {
+    const { quoteIdent } = await import("../../src/connectors/postgres/types.js")
+    const { quoteId } = await import("../../src/connectors/mysql/types.js")
+    const { quoteMs } = await import("../../src/connectors/sqlserver/types.js")
+    const { quoteOra } = await import("../../src/connectors/oracle/types.js")
+    expect(quoteIdent(`aneh"; DROP TABLE pelanggan; --`)).toBe(`"aneh""; DROP TABLE pelanggan; --"`)
+    expect(quoteId("aneh`; DROP TABLE pelanggan; --")).toBe("`aneh``; DROP TABLE pelanggan; --`")
+    expect(quoteMs("aneh]; DROP TABLE pelanggan; --")).toBe("[aneh]]; DROP TABLE pelanggan; --]")
+    expect(() => quoteOra(`aneh"; DROP TABLE pelanggan; --`)).toThrow(/kutip ganda/)
+    expect(quoteOra("aneh'; DROP TABLE pelanggan; --")).toBe(`"aneh'; DROP TABLE pelanggan; --"`)
   })
 })

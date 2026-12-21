@@ -9,6 +9,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs"
 import path from "node:path"
 import crypto from "node:crypto"
 import http from "node:http"
+import net from "node:net"
 import pg from "pg"
 
 const [API, WEB, OUT, SERVER_LOG] = process.argv.slice(2)
@@ -133,7 +134,7 @@ async function main() {
     { m: "POST", p: "/api/connections", min: "operator", body: {} },
     { m: "PUT", p: `/api/connections/${cB.id}`, min: "operator", body: {}, scopedB: true },
     { m: "DELETE", p: "/api/connections/:buang", min: "operator", throwaway: thrConn },
-    { m: "DELETE", p: `/api/connections/${cB.id}`, min: "admin", scopedB: true }, // hanya dicek tertolak untuk non-admin (koneksi dipakai pipeline)
+    { m: "DELETE", p: `/api/connections/${cB.id}`, min: "operator", scopedB: true }, // operator boleh menghapus koneksi (README); di sini 409 karena masih dipakai pB/jB
     { m: "POST", p: `/api/connections/${cB.id}/test`, min: "viewer", scopedB: true },
     { m: "GET", p: `/api/connections/${cB.id}/schema`, min: "viewer", scopedB: true },
     { m: "POST", p: `/api/connections/${cB.id}/schema`, min: "viewer", body: {}, scopedB: true },
@@ -166,7 +167,7 @@ async function main() {
     { m: "GET", p: "/api/pipelines", min: "viewer" },
     { m: "GET", p: `/api/pipelines/${pB.id}`, min: "viewer", scopedB: true },
     { m: "GET", p: `/api/pipelines/${pB.id}/versions`, min: "viewer", scopedB: true },
-    { m: "POST", p: "/api/pipelines", min: "operator", body: { name: "x", sourceConnectionId: cB.id, targetConnectionId: cT.id, definition: { tables: [] } }, scopedB: true },
+    { m: "POST", p: "/api/pipelines", min: "operator", body: { name: "x", sourceConnectionId: cB.id, targetConnectionId: cT.id, definition: pB.definition }, scopedB: true },
     { m: "PUT", p: `/api/pipelines/${pB.id}`, min: "operator", body: {}, scopedB: true },
     { m: "DELETE", p: "/api/pipelines/:buang", min: "operator", throwaway: thrPipe },
     { m: "POST", p: "/api/pipelines/draft", min: "operator", body: { sourceConnectionId: cB.id, targetConnectionId: cT.id, tables: ["public.pelanggan"] }, scopedB: true },
@@ -269,11 +270,16 @@ async function main() {
   // job yang gagal (sumber tidak ada) supaya log, error, dan notifikasi terisi
   const pBad = await as(admin, "POST", "/api/pipelines", { name: "gagal", sourceConnectionId: cBad.id, targetConnectionId: cT.id, definition: pA.definition })
   if (pBad.body.pipeline) {
-    const jBad = await job("jGagal", pBad.body.pipeline.id, true)
+    // sumber salah: membuat job bisa langsung ditolak (500/400); catat status dan pesannya (dicari penanda di bawah)
+    const rBad = await as(admin, "POST", "/api/jobs", { name: "jGagal", pipelineId: pBad.body.pipeline.id, mode: "snapshot", start: true, settings: { autoValidate: "none" } })
+    report.jobSumberSalah = { status: rBad.status, pesan: String(rBad.body?.error ?? rBad.body?.message ?? "").slice(0, 300) }
+    const jBad = rBad.body.job
+    if (jBad) {
     await new Promise((r) => setTimeout(r, 6000))
     await as(admin, "GET", `/api/jobs/${jBad.id}`)
     await as(admin, "GET", `/api/jobs/${jBad.id}/logs?limit=500`)
     await as(admin, "GET", `/api/jobs/${jBad.id}/errors`)
+    }
   }
   await as(admin, "GET", "/api/audit")
   await as(admin, "GET", "/api/notifications/history")
@@ -311,6 +317,16 @@ async function main() {
   }
   const saved = await as(admin, "POST", "/api/notifications/channels", { name: "ssrf", type: "webhook", config: { url: "http://127.0.0.1:18911/hook", format: "json" }, secret: {}, events: ["job.failed"], enabled: true })
   ssrf.simpanKanal = { status: saved.status, cuplikan: saved.text.slice(0, 200) }
+  // SMTP ke port internal: dulu bisa dipakai memindai port di jaringan dalam (koneksi TCP sampai)
+  let smtpHits = 0
+  const smtp = net.createServer((sock) => {
+    smtpHits++
+    sock.end("554 bukan server SMTP\r\n")
+  })
+  await new Promise<void>((r) => smtp.listen(18912, "127.0.0.1", r))
+  const rs = await as(admin, "POST", "/api/notifications/test", { type: "email", name: "ssrf-smtp", config: { host: "127.0.0.1", port: 18912, security: "none", username: "", from: "a@contoh.id", to: ["b@contoh.id"] }, secret: {} })
+  ssrf.smtp = { status: rs.status, cuplikan: rs.text.slice(0, 220), koneksiSampai: smtpHits }
+  smtp.close()
   ssrf.permintaanSampai = hits
   ssrf.isiHalamanTerbaca = seen.some((t) => t.includes("RAHASIA-INTERNAL-ISI-HALAMAN"))
   recv.close()
@@ -323,7 +339,7 @@ async function main() {
   const dWeird = (await as(admin, "POST", "/api/pipelines/draft", { sourceConnectionId: cA.id, targetConnectionId: cT.id, tables: [weird], targetNamespace: "public" })).body
   // filter processor dengan teks mirip SQL: harus dibandingkan sebagai string biasa
   const def = dWeird.definition
-  if (def?.tables?.[0]) def.tables[0].processors = [{ type: "filter", expression: "`kol\"om /* x */` != \"x'; DROP TABLE pelanggan; --\"" }]
+  if (def?.tables?.[0]) def.tables[0].processors = [{ id: "f1", kind: "filter", expression: "`kol\"om /* x */` != \"x'; DROP TABLE pelanggan; --\"" }]
   const pW = await as(admin, "POST", "/api/pipelines", { name: "aneh", sourceConnectionId: cA.id, targetConnectionId: cT.id, definition: def })
   let jW: any = null
   if (pW.body.pipeline) {
@@ -337,6 +353,9 @@ async function main() {
   const stillThere = await pgDo("st_aman_a", async (c) => (await c.query("SELECT count(*)::int AS n FROM pelanggan")).rows[0].n)
   const copied = await pgDo("st_aman_t", async (c) => (await c.query(`SELECT count(*)::int AS n FROM "aneh'; DROP TABLE pelanggan; --"`).catch(() => ({ rows: [{ n: -1 }] }))).rows[0].n)
   report.injeksi = {
+    tabelDiDraft: def?.tables?.length ?? 0,
+    draftGalat: dWeird.error ?? null,
+    pipelineGalat: pW.body.pipeline ? null : pW.text.slice(0, 300),
     skema: sch.status,
     sampel: { status: smp.status, baris: smp.body?.rows?.length ?? null },
     pipeline: pW.status,

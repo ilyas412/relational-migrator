@@ -1,0 +1,36 @@
+{
+  "web": "http://127.0.0.1:3100",
+  "loginStatus": 200,
+  "halaman": {
+    "/login": {
+      "judul": "Portage",
+      "teks": 387
+    },
+    "/": {
+      "judul": "Portage",
+      "teks": 943
+    },
+    "/connections": {
+      "judul": "Portage",
+      "teks": 1707
+    },
+    "/pipelines": {
+      "judul": "Portage",
+      "teks": 1060
+    },
+    "/pipelines/new": {
+      "judul": "Portage",
+      "teks": 805
+    },
+    "/jobs": {
+      "judul": "Portage",
+      "teks": 958
+    },
+    "/settings": {
+      "judul": "Portage",
+      "teks": 697
+    }
+  },
+  "galat": [],
+  "pelanggaranCsp": 0
+}
