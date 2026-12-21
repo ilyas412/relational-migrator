@@ -20,8 +20,20 @@ export async function jobLog(jobId: string, level: LogLevel, message: string, de
   if (level === "error") log.error(message, { jobId, ...details })
 }
 
+/**
+ * Resolves when the signal aborts, at once if it already has. A plain addEventListener("abort") on a signal that
+ * already fired never runs: a pause that arrived while CDC was starting left the job waiting forever
+ * (laporan/stabilitas, temuan recovery.test.ts).
+ */
+export const whenAborted = (signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) return resolve()
+    signal.addEventListener("abort", () => resolve(), { once: true })
+  })
+
 export const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve) => {
+    if (signal?.aborted) return resolve()
     const t = setTimeout(resolve, ms)
     signal?.addEventListener("abort", () => {
       clearTimeout(t)
