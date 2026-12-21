@@ -10,7 +10,7 @@ import type { CdcPosition, CdcStream, CdcTransaction, ChangeEvent, ChunkState, S
 import { SnapshotSchemaChangedError } from "../connectors/types.js"
 import { getConnection, getSchemaFor, mergeSchemaCache, toConfig } from "../connections/repo.js"
 import { getCheckpoint, getJobTables, jobSettings, type JobRow, type JobTableRow } from "../jobs/repo.js"
-import { JobMetrics, PgKeyMap, SourceClock, jobLog, saveErrorRecords, throttle, type PendingError } from "./support.js"
+import { whenAborted, JobMetrics, PgKeyMap, SourceClock, jobLog, saveErrorRecords, throttle, type PendingError } from "./support.js"
 import { writeWithIsolation } from "./writer.js"
 import { approxRowBytes, batchMaxBytes } from "../connectors/batching.js"
 import { diffColumns, evolveMapping, isEmptyDiff, observedDrift, widenFromDocuments, type SchemaDiff } from "./schema-evolution.js"
@@ -1233,7 +1233,11 @@ export class JobRunner {
       )
     }
 
-    const stopped = new Promise<void>((resolve) => this.stop.signal.addEventListener("abort", () => resolve()))
+    // Test seam: widen the window between starting the stream and waiting on it (a pause that lands here used to be
+    // lost, the job hung "running"). Only set by test/integration/pause-cdc-start.test.ts.
+    const startDelay = Number(process.env.RM_TEST_CDC_START_DELAY_MS ?? 0)
+    if (startDelay > 0) await new Promise((r) => setTimeout(r, startDelay))
+    const stopped = whenAborted(this.stop.signal)
     try {
       await Promise.race([this.stream.done, stopped, fatalPromise])
     } finally {
