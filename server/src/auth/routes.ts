@@ -2,14 +2,16 @@ import type { FastifyInstance } from "fastify"
 import { z } from "zod"
 import { pool, withTransaction } from "../db/pool.js"
 import { config } from "../config.js"
-import { hashPassword, passwordProblem, verifyPassword } from "../security/passwords.js"
+import { DUMMY_HASH, hashPassword, passwordProblem, verifyPassword } from "../security/passwords.js"
 import {
   SESSION_COOKIE,
+  MAX_ACCOUNT_FAILURES,
   clearLoginFailures,
   createSession,
   deleteSession,
   deleteUserSessions,
   loginBlocked,
+  loginKeys,
   recordLoginFailure,
 } from "./sessions.js"
 import { parseBody, requireUser } from "../http/context.js"
@@ -62,19 +64,23 @@ export async function authRoutes(app: FastifyInstance) {
 
   app.post("/api/auth/login", async (req, reply) => {
     const body = parseBody(z.object({ email, password: z.string().min(1, "Password wajib diisi") }), req.body)
-    const key = `${req.ip}|${body.email}`
-    if (loginBlocked(key)) throw new HttpError(429, "Terlalu banyak percobaan login. Coba lagi 15 menit lagi.")
+    const keys = loginKeys(req.ip, body.email)
+    if (loginBlocked(keys.pair) || loginBlocked(keys.account, MAX_ACCOUNT_FAILURES)) {
+      throw new HttpError(429, "Terlalu banyak percobaan login. Coba lagi 15 menit lagi.")
+    }
     const { rows } = await pool.query(
       "SELECT id, email, name, role, access_scope, password_hash, active FROM users WHERE email = $1",
       [body.email]
     )
     const row = rows[0]
-    const ok = row ? await verifyPassword(body.password, row.password_hash) : false
+    // an unknown email costs the same scrypt work as a wrong password, so response time does not reveal accounts
+    const ok = await verifyPassword(body.password, row?.password_hash ?? DUMMY_HASH)
     if (!row || !ok || !row.active) {
-      recordLoginFailure(key)
+      recordLoginFailure(keys.pair)
+      recordLoginFailure(keys.account)
       throw unauthorized(row && ok && !row.active ? "Akun ini dinonaktifkan" : "Email atau password salah")
     }
-    clearLoginFailures(key)
+    clearLoginFailures(keys.pair)
     await pool.query("UPDATE users SET last_login_at = now() WHERE id = $1", [row.id])
     const session = await createSession(row.id, req.ip, req.headers["user-agent"])
     setSessionCookie(reply, session.token, session.expires)

@@ -7,6 +7,9 @@ import { formatDurationId, messages, renderText, subscriptionOf, type OutgoingMe
 import { stepLagAlert, type AlertState } from "../../src/notifications/service.js"
 import { nextCronRuns } from "../../src/scheduler/scheduler.js"
 
+// the local webhook/SMTP receivers of these tests listen on 127.0.0.1, an internal address blocked by default
+process.env.RM_NOTIFY_ALLOW_PRIVATE = "1"
+
 const job = { id: "11111111-1111-1111-1111-111111111111", name: "nyata", mode: "snapshot_cdc" }
 
 const msg = (over: Partial<OutgoingMessage> = {}): OutgoingMessage => ({

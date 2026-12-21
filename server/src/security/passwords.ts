@@ -11,6 +11,16 @@ const scrypt = promisify(crypto.scrypt) as (
 const PARAMS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }
 const KEYLEN = 64
 
+/**
+ * A valid scrypt hash of a random secret nobody knows: verifying against it when an email does not exist takes the
+ * same time as a wrong password (no account enumeration by timing) and never succeeds.
+ */
+export const DUMMY_HASH = [
+  "scrypt", 16384, 8, 1,
+  crypto.randomBytes(16).toString("base64"),
+  crypto.scryptSync(crypto.randomBytes(32), crypto.randomBytes(16), 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }).toString("base64"),
+].join("$")
+
 /** Hash format: scrypt$N$r$p$salt$hash (base64). */
 export async function hashPassword(password: string): Promise<string> {
   const salt = crypto.randomBytes(16)

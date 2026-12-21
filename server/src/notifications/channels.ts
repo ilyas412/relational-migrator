@@ -2,6 +2,7 @@ import crypto from "node:crypto"
 import nodemailer from "nodemailer"
 import { z } from "zod"
 import { renderText, severityIcon, type OutgoingMessage } from "./messages.js"
+import { BlockedDestinationError, assertPublicHost } from "../security/destinations.js"
 
 /** Per-type settings. Everything secret lives in the matching secret schema and is stored encrypted. */
 export const telegramConfig = z.object({
@@ -118,10 +119,11 @@ export function renderEmailHtml(m: OutgoingMessage): string {
   return `<!doctype html><html><body style="font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:14px;line-height:1.5;color:#1f2937">
 <div style="max-width:560px;border-left:4px solid ${color};padding:4px 0 4px 16px">
 <h2 style="margin:0 0 12px;font-size:16px;color:${color}">${escapeHtml(m.title)}</h2>${lines}${link}
-</div><p style="margin-top:24px;font-size:12px;color:#6b7280">Dikirim oleh Relational Migrator.</p></body></html>`
+</div><p style="margin-top:24px;font-size:12px;color:#6b7280">Dikirim oleh Portage.</p></body></html>`
 }
 
 async function sendEmail(config: z.infer<typeof emailConfig>, secret: z.infer<typeof emailSecret>, m: OutgoingMessage) {
+  await assertDestination({ type: "email", config })
   const transport = nodemailer.createTransport({
     host: config.host,
     port: config.port,
@@ -219,6 +221,8 @@ async function sendWebhook(config: z.infer<typeof webhookConfig>, secret: z.infe
     headers["x-rm-timestamp"] = ts
     headers["x-rm-signature"] = signWebhook(secret.signingKey, ts, body)
   }
+  // outside the try below: a blocked destination is a permanent refusal, not a network error to retry
+  await assertDestination({ type: "webhook", config })
   let res: Response
   try {
     res = await fetch(config.url, { method: "POST", headers, body, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) })
@@ -229,6 +233,21 @@ async function sendWebhook(config: z.infer<typeof webhookConfig>, secret: z.infe
   const msg = `Webhook menjawab ${res.status}: ${await readBody(res)}`
   if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) throw new PermanentError(msg)
   throw new Error(msg)
+}
+
+/**
+ * Refuses webhook URLs and SMTP hosts that resolve to internal addresses (see security/destinations.ts). A blocked
+ * destination is a permanent failure: retrying cannot change it.
+ */
+export async function assertDestination(spec: { type: string; config: Record<string, unknown> }): Promise<void> {
+  const host = spec.type === "webhook" ? new URL(String(spec.config.url)).hostname : spec.type === "email" ? String(spec.config.host) : null
+  if (!host) return
+  try {
+    await assertPublicHost(host)
+  } catch (err) {
+    if (err instanceof BlockedDestinationError) throw new PermanentError(err.message)
+    throw err
+  }
 }
 
 /** Validates a channel spec; throws a ZodError with readable messages. */

@@ -1,0 +1,99 @@
+// Audit keamanan Fase 3 (laporan/keamanan/LAPORAN.md): blokir tujuan notifikasi internal (SSRF), kredensial di
+// connection string, dan kunci pembatas percobaan login.
+import { afterEach, describe, expect, it } from "vitest"
+import { assertPublicHost, isBlockedAddress } from "../../src/security/destinations.js"
+import { liftUriCredentials, redactUri } from "../../src/connections/repo.js"
+import { MAX_ACCOUNT_FAILURES, loginBlocked, loginKeys, recordLoginFailure } from "../../src/auth/sessions.js"
+import { DUMMY_HASH, verifyPassword } from "../../src/security/passwords.js"
+import http from "node:http"
+import { PermanentError, sendToChannel } from "../../src/notifications/channels.js"
+
+describe("tujuan notifikasi internal (SSRF)", () => {
+  afterEach(() => {
+    delete process.env.RM_NOTIFY_ALLOW_PRIVATE
+  })
+
+  it("alamat loopback, privat, link-local, metadata cloud, dan IPv6 lokal diblokir", () => {
+    for (const a of ["127.0.0.1", "127.8.9.1", "10.1.2.3", "172.16.0.1", "172.31.255.254", "192.168.0.62", "169.254.169.254", "100.64.0.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:169.254.169.254", "224.0.0.1"]) {
+      expect(isBlockedAddress(a), a).toBe(true)
+    }
+  })
+
+  it("alamat publik tidak diblokir", () => {
+    for (const a of ["8.8.8.8", "1.1.1.1", "172.32.0.1", "2606:4700:4700::1111", "::ffff:8.8.8.8"]) expect(isBlockedAddress(a), a).toBe(false)
+  })
+
+  it("nama host yang menunjuk ke loopback ditolak, dengan saran variabel lingkungan", async () => {
+    await expect(assertPublicHost("localhost")).rejects.toThrow(/RM_NOTIFY_ALLOW_PRIVATE/)
+    await expect(assertPublicHost("[::1]")).rejects.toThrow(/internal/)
+    await expect(assertPublicHost("169.254.169.254")).rejects.toThrow(/169\.254\.169\.254/)
+  })
+
+  it("pengiriman webhook ke 127.0.0.1 gagal permanen dan permintaannya tidak pernah sampai", async () => {
+    let hits = 0
+    const recv = http.createServer((_req, res) => {
+      hits++
+      res.end("isi halaman internal")
+    })
+    await new Promise<void>((r) => recv.listen(0, "127.0.0.1", r))
+    const port = (recv.address() as { port: number }).port
+    const m = { eventId: null, kind: "job.failed", severity: "error", title: "uji", body: "uji", link: null, jobId: null, createdAt: new Date().toISOString() } as any
+    try {
+      const err = await sendToChannel({ type: "webhook", config: { url: `http://127.0.0.1:${port}/hook`, format: "json" }, secret: {} }, m).catch((e) => e)
+      expect(err).toBeInstanceOf(PermanentError)
+      expect(String(err.message)).toMatch(/internal/)
+      expect(hits).toBe(0)
+    } finally {
+      recv.close()
+    }
+  })
+
+  it("RM_NOTIFY_ALLOW_PRIVATE=1 mematikan blokir untuk instalasi internal", async () => {
+    process.env.RM_NOTIFY_ALLOW_PRIVATE = "1"
+    await expect(assertPublicHost("127.0.0.1")).resolves.toBeUndefined()
+  })
+})
+
+describe("kredensial di connection string MongoDB", () => {
+  it("user dan password dipindah ke kolom koneksi; connection string tidak lagi memuatnya", () => {
+    const out = liftUriCredentials({ username: null, password: null, options: { uri: "mongodb+srv://app:Rah%40sia:1@cluster0.example.net/?retryWrites=true" } })
+    expect(out.username).toBe("app")
+    expect(out.password).toBe("Rah@sia:1")
+    expect(out.options.uri).toBe("mongodb+srv://cluster0.example.net/?retryWrites=true")
+  })
+
+  it("isian form username/password yang diisi menang atas isi connection string", () => {
+    const out = liftUriCredentials({ username: "form", password: "dariform", options: { uri: "mongodb://uri:darimana@h1:27017,h2:27017/db" } })
+    expect(out).toMatchObject({ username: "form", password: "dariform", options: { uri: "mongodb://h1:27017,h2:27017/db" } })
+  })
+
+  it("connection string tanpa kredensial tidak berubah", () => {
+    const body = { username: "u", password: null, options: { uri: "mongodb://h:27017/?replicaSet=rs0" } }
+    expect(liftUriCredentials(body)).toBe(body)
+  })
+
+  it("respons API menyamarkan password yang masih tersimpan di connection string", () => {
+    expect(redactUri("mongodb://app:PenandaRahasia123@h:27017/db")).toBe("mongodb://app:***@h:27017/db")
+    expect(redactUri("mongodb://h:27017/db")).toBe("mongodb://h:27017/db")
+  })
+})
+
+describe("pembatas percobaan login", () => {
+  it("batas per akun berlaku walau IP berganti", () => {
+    const email = `brute-${Date.now()}@contoh.id`
+    for (let i = 0; i < MAX_ACCOUNT_FAILURES; i++) {
+      const k = loginKeys(`203.0.113.${i}`, email)
+      expect(loginBlocked(k.pair)).toBe(false)
+      recordLoginFailure(k.pair)
+      recordLoginFailure(k.account)
+    }
+    const fresh = loginKeys("198.51.100.7", email)
+    expect(loginBlocked(fresh.pair)).toBe(false)
+    expect(loginBlocked(fresh.account, MAX_ACCOUNT_FAILURES)).toBe(true)
+  })
+
+  it("hash pengganti untuk email tak dikenal tidak pernah cocok", async () => {
+    expect(await verifyPassword("", DUMMY_HASH)).toBe(false)
+    expect(await verifyPassword("rahasia12345", DUMMY_HASH)).toBe(false)
+  })
+})

@@ -23,7 +23,9 @@ export async function buildServer(): Promise<FastifyInstance> {
   const app = Fastify({
     logger: false,
     bodyLimit: 10 * 1024 * 1024,
-    trustProxy: true,
+    // X-Forwarded-For is believed only from proxies on this machine (Next.js, Nginx): req.ip becomes the real client,
+    // and a client that sends its own X-Forwarded-For cannot pick its IP (it used to reset the login limiter).
+    trustProxy: "loopback",
   })
   app.setReplySerializer((payload) => JSON.stringify(payload, jsonReplacer))
   await app.register(cookie)

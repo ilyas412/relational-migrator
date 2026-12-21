@@ -513,6 +513,7 @@ Peran menentukan *apa* yang boleh dilakukan, cakupan menentukan *pada apa*. View
 | `SCHEDULE_TZ` | zona waktu komputer | Zona waktu cron bawaan, mis. `Asia/Jakarta` (bisa ditimpa di Pengaturan → Notifikasi & jadwal) |
 | `NOTIFY_DISPATCH_MS` / `NOTIFY_ALERT_MS` | `5000` / `15000` | Interval kirim antrean notifikasi / cek lag CDC |
 | `TELEGRAM_API_BASE` | `https://api.telegram.org` | Hanya bila Telegram harus lewat proxy/mirror internal |
+| `RM_NOTIFY_ALLOW_PRIVATE` | `0` | Webhook dan SMTP notifikasi ke alamat internal (loopback, jaringan privat, link-local/metadata cloud `169.254.169.254`, IPv6 lokal) ditolak saat kanal disimpan, diuji, dan dikirim (cegah SSRF). Set `1` bila webhook/SMTP memang di jaringan internal |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `TEST_SLOW_FACTOR` | `1` | Hanya untuk tes: pengali semua timeout tes integrasi di mesin lambat |
 

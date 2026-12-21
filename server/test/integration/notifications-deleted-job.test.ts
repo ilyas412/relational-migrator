@@ -8,6 +8,8 @@ import { pgAdmin, recreatePgDb } from "./helpers.js"
 const META = "rm_meta_notif_del"
 // must be set before the app modules load (server/.env only fills variables that are not set)
 process.env.DATABASE_URL = `postgres://postgres@127.0.0.1:5432/${META}`
+// its webhook points at 127.0.0.1 on purpose (an unreachable port); keep the behaviour from before the internal-address block
+process.env.RM_NOTIFY_ALLOW_PRIVATE = "1"
 
 type Pool = typeof import("../../src/db/pool.js")
 type Service = typeof import("../../src/notifications/service.js")

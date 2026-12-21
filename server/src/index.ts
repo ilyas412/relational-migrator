@@ -1,3 +1,4 @@
+import { migrateUriCredentials } from "./connections/repo.js"
 import { config } from "./config.js"
 import { log } from "./logger.js"
 import { runMigrations } from "./db/migrate.js"
@@ -22,6 +23,8 @@ async function main() {
   // touch the secret key early so a broken key fails at startup
   void config.secretKey
   await runMigrations()
+  const moved = await migrateUriCredentials()
+  if (moved) log.info("kredensial dipindahkan dari connection string ke kolom password terenkripsi", { koneksi: moved })
   await refreshAppSettings(0)
 
   const app = await buildServer()
