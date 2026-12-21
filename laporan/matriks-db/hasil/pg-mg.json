@@ -6,11 +6,12 @@
     "source": "mx_pg_mg_src",
     "target": "rm_mx_pg_mg_tgt"
   },
-  "startedAt": "2026-11-30T12:15:42.357Z",
+  "commit": "6d73947",
+  "startedAt": "2026-12-21T10:29:46.004Z",
   "steps": {
     "snapshot": {
       "ok": true,
-      "note": "20000 baris, 5.6 dtk, 3602 baris/dtk"
+      "note": "20000 baris, 7.2 dtk, 2784 baris/dtk"
     },
     "validasiSnapshot": {
       "ok": true,
@@ -18,7 +19,7 @@
     },
     "cdc": {
       "ok": true,
-      "note": "identik 4.1 dtk setelah perubahan terakhir; lag ≤1 dtk setelah 4.2 dtk; lag puncak 1948 ms (sampel 1 dtk), 1948 ms (per menit)"
+      "note": "identik 4.0 dtk setelah perubahan terakhir; lag ≤1 dtk setelah 4.1 dtk; lag puncak 1028 ms (sampel 1 dtk), 1028 ms (per menit)"
     },
     "validasiCdc": {
       "ok": true,
@@ -26,7 +27,7 @@
     },
     "jedaLanjut": {
       "ok": true,
-      "note": "jeda 7 dtk; identik 4.0 dtk setelah lanjut; validator passed; ganda 0"
+      "note": "jeda 7 dtk; identik 3.9 dtk setelah lanjut; validator passed; ganda 0"
     },
     "bersih": {
       "ok": true,
@@ -37,7 +38,7 @@
     "seed": {
       "customers": 5000,
       "orders": 15000,
-      "seconds": 0.712
+      "seconds": 1
     },
     "prerequisites": [
       {
@@ -247,10 +248,10 @@
       "autoValidate": "none"
     },
     "snapshot": {
-      "seconds": 5.553,
-      "secondsFromCreate": 6.112,
+      "seconds": 7.185,
+      "secondsFromCreate": 7.701,
       "rowsWritten": 20000,
-      "rowsPerSecond": 3602,
+      "rowsPerSecond": 2784,
       "tables": [
         {
           "table": "public.mx_customers",
@@ -341,57 +342,57 @@
     },
     "targetTypesAfterSnapshot": {
       "mx_customers": {
+        "born": {
+          "date": 5000
+        },
         "email": {
           "string": 4849,
           "null": 151
+        },
+        "name": {
+          "string": 5000
+        },
+        "created_at": {
+          "date": 5000
+        },
+        "score": {
+          "double": 5000
         },
         "_id": {
           "int": 5000
         },
         "notes": {
-          "null": 551,
-          "string": 4449
+          "string": 4449,
+          "null": 551
         },
         "active": {
           "bool": 5000
         },
-        "score": {
-          "double": 5000
-        },
         "balance": {
           "decimal": 5000
         },
-        "created_at": {
-          "date": 5000
-        },
         "id": {
           "int": 5000
-        },
-        "name": {
-          "string": 5000
-        },
-        "born": {
-          "date": 5000
         }
       },
       "mx_orders": {
+        "placed_at": {
+          "date": 15000
+        },
+        "status": {
+          "string": 15000
+        },
         "_id": {
           "int": 15000
         },
-        "placed_at": {
-          "date": 15000
+        "total": {
+          "decimal": 15000
         },
         "customer_id": {
           "int": 15000
         },
         "id": {
           "int": 15000
-        },
-        "total": {
-          "decimal": 15000
-        },
-        "status": {
-          "string": 15000
         }
       }
     },
@@ -404,7 +405,7 @@
         "batch": 2000,
         "pkChange": "mx_customers id 3000 → 300000"
       },
-      "mutationSeconds": 0.772,
+      "mutationSeconds": 0.768,
       "ok": true,
       "lastCompare": {
         "ok": true,
@@ -435,11 +436,11 @@
           }
         ]
       },
-      "secondsToConverge": 4.145,
-      "secondsToLagZero": 4.152,
-      "peakLagMs": 1948,
+      "secondsToConverge": 4.05,
+      "secondsToLagZero": 4.058,
+      "peakLagMs": 1028,
       "perMinute": {
-        "peakLagMs": 1948,
+        "peakLagMs": 1028,
         "cdcEvents": 2251
       }
     },
@@ -517,18 +518,18 @@
       }
     },
     "jedaLanjut": {
-      "secondsToPause": 1.03,
-      "pausedSeconds": 6.54,
+      "secondsToPause": 1.024,
+      "pausedSeconds": 6.501,
       "sourceStateWhilePaused": {
         "slots": [
           {
-            "slot_name": "rm_slot_13_3de9cc8ed087",
+            "slot_name": "rm_slot_1662_bc954ba1fb86",
             "active": false
           }
         ],
         "publications": [
           {
-            "pubname": "rm_pub_13_3de9cc8ed087"
+            "pubname": "rm_pub_1662_bc954ba1fb86"
           }
         ]
       },
@@ -563,9 +564,9 @@
           }
         ]
       },
-      "secondsToConverge": 3.953,
-      "secondsToLagZero": 3.959,
-      "peakLagMs": 6990,
+      "secondsToConverge": 3.859,
+      "secondsToLagZero": 3.866,
+      "peakLagMs": 0,
       "validator": {
         "status": "passed",
         "summary": {
@@ -649,16 +650,16 @@
           "run_number": 2,
           "worker_id": "rm-api-1",
           "status": "completed",
-          "started_at": "2026-11-30T12:16:08.659Z",
-          "finished_at": "2026-11-30T12:16:15.782Z",
+          "started_at": "2026-12-21T10:30:14.737Z",
+          "finished_at": "2026-12-21T10:30:21.864Z",
           "error": null
         },
         {
           "run_number": 1,
           "worker_id": "rm-api-1",
           "status": "paused",
-          "started_at": "2026-11-30T12:15:44.605Z",
-          "finished_at": "2026-11-30T12:16:01.851Z",
+          "started_at": "2026-12-21T10:29:48.723Z",
+          "finished_at": "2026-12-21T10:30:08.491Z",
           "error": null
         }
       ]
@@ -677,22 +678,22 @@
       "total": 16,
       "warnOrError": [],
       "last": [
-        "2026-11-30T12:16:15.776Z info CDC dihentikan dan job diselesaikan",
-        "2026-11-30T12:16:15.776Z info Sumber daya CDC di sumber dihapus",
-        "2026-11-30T12:16:10.723Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-11-30T12:16:08.719Z info CDC dilanjutkan dari checkpoint LSN 1/A19A8EC0",
-        "2026-11-30T12:16:08.717Z info Job dimulai di worker rm-api-1 (run ke-2)",
-        "2026-11-30T12:16:01.844Z info Job dijeda",
-        "2026-11-30T12:15:57.179Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-11-30T12:15:55.179Z info CDC mengalir · lag 948 ms",
-        "2026-11-30T12:15:51.164Z info CDC idle, sudah sinkron dengan sumber",
-        "2026-11-30T12:15:50.159Z info CDC dimulai dari LSN 1/A191F3F0",
-        "2026-11-30T12:15:50.158Z info Snapshot selesai untuk semua tabel",
-        "2026-11-30T12:15:50.123Z info Snapshot public.mx_customers selesai: 5.000 baris ditulis dalam 2,8 dtk",
-        "2026-11-30T12:15:49.902Z info Snapshot public.mx_orders selesai: 15.000 baris ditulis dalam 2,4 dtk",
-        "2026-11-30T12:15:47.021Z info Snapshot 2 tabel (paralel 2)",
-        "2026-11-30T12:15:47.019Z info CDC disiapkan",
-        "2026-11-30T12:15:46.729Z info Job dimulai di worker rm-api-1 (run ke-1)"
+        "2026-12-21T10:30:21.858Z info CDC dihentikan dan job diselesaikan",
+        "2026-12-21T10:30:21.857Z info Sumber daya CDC di sumber dihapus",
+        "2026-12-21T10:30:15.802Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-21T10:30:14.797Z info CDC dilanjutkan dari checkpoint LSN 24/9956EC68",
+        "2026-12-21T10:30:14.796Z info Job dimulai di worker rm-api-1 (run ke-2)",
+        "2026-12-21T10:30:08.483Z info Job dijeda",
+        "2026-12-21T10:30:02.915Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-21T10:30:00.915Z info CDC mengalir · lag 707 ms",
+        "2026-12-21T10:29:56.916Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-21T10:29:55.910Z info CDC dimulai dari LSN 24/994E7988",
+        "2026-12-21T10:29:55.909Z info Snapshot selesai untuk semua tabel",
+        "2026-12-21T10:29:55.844Z info Snapshot public.mx_orders selesai: 15.000 baris ditulis dalam 4,4 dtk",
+        "2026-12-21T10:29:55.844Z info Snapshot public.mx_customers selesai: 5.000 baris ditulis dalam 4,7 dtk",
+        "2026-12-21T10:29:50.825Z info Snapshot 2 tabel (paralel 2)",
+        "2026-12-21T10:29:50.824Z info CDC disiapkan",
+        "2026-12-21T10:29:50.358Z info Job dimulai di worker rm-api-1 (run ke-1)"
       ]
     },
     "journal": {
@@ -702,85 +703,67 @@
     },
     "throughput": [
       {
-        "minute": "2026-11-30T12:15:00.000Z",
-        "written": 22251,
+        "minute": "2026-12-21T10:29:00.000Z",
+        "written": 20000,
         "errors": 0,
-        "cdcEvents": 2251,
-        "lagMs": 1948,
-        "backlogBytes": 371864
+        "cdcEvents": 0,
+        "lagMs": 0,
+        "backlogBytes": 67192
       },
       {
-        "minute": "2026-11-30T12:16:00.000Z",
-        "written": 25,
+        "minute": "2026-12-21T10:30:00.000Z",
+        "written": 2276,
         "errors": 0,
-        "cdcEvents": 25,
-        "lagMs": 6990,
-        "backlogBytes": 15304
+        "cdcEvents": 2276,
+        "lagMs": 1028,
+        "backlogBytes": 373112
       }
     ],
     "lagSamples": [
       [
-        "12:15:45",
+        "10:29:49",
         null,
         "connecting",
         "running"
       ],
       [
-        "12:15:50",
+        "10:29:54",
         null,
         "connecting",
         "running"
       ],
       [
-        "12:15:55",
+        "10:29:59",
         0,
         "idle",
         "running"
       ],
       [
-        "12:15:57",
-        1948,
+        "10:30:03",
+        1028,
         "streaming",
         "running"
       ],
       [
-        "12:15:58",
-        1948,
+        "10:30:04",
+        1028,
         "streaming",
         "running"
       ],
       [
-        "12:16:00",
-        0,
-        "idle",
-        "running"
-      ],
-      [
-        "12:16:05",
+        "10:30:09",
         0,
         "idle",
         "paused"
       ],
       [
-        "12:16:10",
-        null,
-        "connecting",
-        "running"
+        "10:30:14",
+        0,
+        "idle",
+        "queued"
       ],
       [
-        "12:16:11",
-        6990,
-        "streaming",
-        "running"
-      ],
-      [
-        "12:16:12",
-        6990,
-        "streaming",
-        "running"
-      ],
-      [
-        "12:16:15",
+        "10:30:19",
         0,
         "idle",
         "running"
@@ -788,5 +771,5 @@
     ]
   },
   "errors": [],
-  "finishedAt": "2026-11-30T12:16:20.868Z"
+  "finishedAt": "2026-12-21T10:30:27.091Z"
 }
