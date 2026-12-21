@@ -50,7 +50,8 @@ beforeAll(async () => {
     (c) => c.query(`CREATE TABLE items (id integer PRIMARY KEY, v text); INSERT INTO items SELECT g, 'v' || g FROM generate_series(1, 500) g;`),
     "notif_src"
   )
-  server = await startServer(META, 4021, { NOTIFY_DISPATCH_MS: "300", NOTIFY_ALERT_MS: "500" })
+  // the webhook receiver of this test listens on 127.0.0.1, an internal address blocked by default
+  server = await startServer(META, 4021, { NOTIFY_DISPATCH_MS: "300", NOTIFY_ALERT_MS: "500", RM_NOTIFY_ALLOW_PRIVATE: "1" })
   api = new Api(server.base)
   await api.post("/api/auth/setup", { name: "Admin", email: "admin@test.id", password: "rahasia12345" })
   ids.src = (await api.post("/api/connections", pgConn("src", "notif_src"))).connection.id

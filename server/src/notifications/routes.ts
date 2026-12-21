@@ -4,7 +4,7 @@ import { pool } from "../db/pool.js"
 import { parseBody, requireUser, uuidParam } from "../http/context.js"
 import { badRequest, notFound } from "../http/errors.js"
 import { audit } from "../audit.js"
-import { CHANNEL_TYPES, channelSchemas, parseChannel, type ChannelSpec, type ChannelType } from "./channels.js"
+import { assertDestination, CHANNEL_TYPES, channelSchemas, parseChannel, type ChannelSpec, type ChannelType } from "./channels.js"
 import { SUBSCRIPTIONS } from "./messages.js"
 import { openSecret, sealSecret, sendTest, wakeDispatcher, type ChannelRow } from "./service.js"
 
@@ -30,6 +30,15 @@ function validChannel(type: ChannelType, config: unknown, secret: Record<string,
       throw badRequest(err.issues.map((i) => (i.path.length ? `${i.path.join(".")}: ${i.message}` : i.message)).join("; "), err.issues)
     }
     throw err
+  }
+}
+
+/** A webhook/SMTP destination on an internal address is refused when the channel is saved or tested. */
+async function refuseInternalDestination(spec: ChannelSpec) {
+  try {
+    await assertDestination(spec)
+  } catch (err) {
+    throw badRequest((err as Error).message)
   }
 }
 
@@ -109,6 +118,7 @@ export async function notificationRoutes(app: FastifyInstance) {
     const user = requireUser(req, "admin")
     const body = parseBody(channelBody, req.body)
     const spec = validChannel(body.type, body.config, mergeSecret({}, body.secret, body.type))
+    await refuseInternalDestination(spec)
     await checkJobs(body.jobIds)
     const { rows } = await pool.query<ChannelRow>(
       `INSERT INTO notification_channels(name, type, config, secret, events, job_ids, enabled, created_by)
@@ -131,6 +141,7 @@ export async function notificationRoutes(app: FastifyInstance) {
       // the key changed: the stored secret is lost, the request has to supply it again
     }
     const spec = validChannel(row.type, body.config, mergeSecret(stored, body.secret, row.type))
+    await refuseInternalDestination(spec)
     await checkJobs(body.jobIds)
     const { rows } = await pool.query<ChannelRow>(
       `UPDATE notification_channels SET name = $2, config = $3, secret = $4, events = $5, job_ids = $6, enabled = $7, updated_at = now()
@@ -176,6 +187,7 @@ export async function notificationRoutes(app: FastifyInstance) {
       }
     }
     const spec = validChannel(body.type, body.config, mergeSecret(stored, body.secret, body.type))
+    await refuseInternalDestination(spec)
     try {
       await sendTest({ name: channelName ?? "Uji", type: spec.type, config: spec.config, secret: spec.secret })
     } catch (err) {

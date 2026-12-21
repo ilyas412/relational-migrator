@@ -38,6 +38,49 @@ export function toConfig(row: ConnectionRow): ConnectionConfig {
   }
 }
 
+const URI_USERINFO = /^([a-z][a-z0-9+.-]*:\/\/)([^@/?#]*)@/i
+
+/**
+ * A connection string with `user:password@` (MongoDB "uri" option) would keep the password in plain text in the
+ * options column and show it to everyone who can read the connection. The credentials move to username/password
+ * (the password is stored encrypted like any other) and the string keeps only host and options.
+ */
+export function liftUriCredentials<T extends { username?: string | null; password?: string | null; options?: { uri?: string } }>(body: T): T {
+  const uri = body.options?.uri
+  const m = uri ? URI_USERINFO.exec(uri) : null
+  if (!uri || !m) return body
+  const colon = m[2].indexOf(":")
+  const user = decodeURIComponent(colon >= 0 ? m[2].slice(0, colon) : m[2])
+  const pass = colon >= 0 ? decodeURIComponent(m[2].slice(colon + 1)) : undefined
+  return {
+    ...body,
+    username: body.username || user || body.username,
+    password: body.password || pass || body.password,
+    options: { ...body.options, uri: m[1] + uri.slice(m[0].length) },
+  }
+}
+
+/** Masks a password still inside a connection string (rows saved before liftUriCredentials). */
+export function redactUri(uri: string): string {
+  return uri.replace(URI_USERINFO, (_all, scheme: string, info: string) => (info.includes(":") ? `${scheme}${info.slice(0, info.indexOf(":"))}:***@` : `${scheme}${info}@`))
+}
+
+/** One-time move of credentials out of stored connection strings (connections saved before this check existed). */
+export async function migrateUriCredentials(): Promise<number> {
+  const { rows } = await pool.query<ConnectionRow>("SELECT * FROM connections WHERE options->>'uri' ~ '^[A-Za-z][A-Za-z0-9+.-]*://[^@/?#]*@'")
+  for (const row of rows) {
+    const current = { username: row.username, password: row.password_enc ? decryptSecret(row.password_enc) : null, options: row.options ?? {} }
+    const lifted = liftUriCredentials(current)
+    await pool.query("UPDATE connections SET username = $2, password_enc = $3, options = $4, updated_at = now() WHERE id = $1", [
+      row.id,
+      lifted.username ?? null,
+      encryptPassword(lifted.password),
+      JSON.stringify(lifted.options),
+    ])
+  }
+  return rows.length
+}
+
 export function publicConnection(row: ConnectionRow) {
   return {
     id: row.id,
@@ -48,7 +91,7 @@ export function publicConnection(row: ConnectionRow) {
     database: row.database,
     username: row.username,
     hasPassword: Boolean(row.password_enc),
-    options: row.options ?? {},
+    options: row.options?.uri ? { ...row.options, uri: redactUri(row.options.uri) } : (row.options ?? {}),
     maxConcurrentJobs: row.max_concurrent_jobs,
     maxParallelReaders: row.max_parallel_readers,
     rowsPerSecond: row.rows_per_second,

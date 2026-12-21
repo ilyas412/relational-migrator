@@ -7,7 +7,7 @@ import { badRequest, conflict, HttpError } from "../http/errors.js"
 import { audit } from "../audit.js"
 import { DEFAULT_PORTS, withConnector } from "../connectors/registry.js"
 import type { ConnectionConfig } from "../connectors/types.js"
-import { encryptPassword, getCatalog, getConnection, getConnectionConfig, getSchemaFor, publicConnection, toConfig } from "./repo.js"
+import { liftUriCredentials, encryptPassword, getCatalog, getConnection, getConnectionConfig, getSchemaFor, publicConnection, toConfig } from "./repo.js"
 import { toDisplay } from "../core/serde.js"
 
 const optionsSchema = z
@@ -92,7 +92,7 @@ export async function connectionRoutes(app: FastifyInstance) {
   // Test a connection that is not saved yet (or edited values of a saved one).
   app.post("/api/connections/test", async (req) => {
     const user = requireUser(req, "operator")
-    const body = parseBody(baseSchema.extend({ id: z.string().uuid().optional() }), req.body)
+    const body = liftUriCredentials(parseBody(baseSchema.extend({ id: z.string().uuid().optional() }), req.body))
     // the stored password of a saved connection is only used for someone allowed to use that connection
     if (body.id) await assertConnectionAccess(user, body.id)
     let password = body.password ?? null
@@ -114,7 +114,7 @@ export async function connectionRoutes(app: FastifyInstance) {
 
   app.post("/api/connections", async (req) => {
     const user = requireUser(req, "operator")
-    const body = parseBody(baseSchema, req.body)
+    const body = liftUriCredentials(parseBody(baseSchema, req.body))
     try {
       const { rows } = await pool.query(
         `INSERT INTO connections(name, type, host, port, database, username, password_enc, options,
@@ -150,7 +150,7 @@ export async function connectionRoutes(app: FastifyInstance) {
   app.put("/api/connections/:id", async (req) => {
     const user = requireUser(req, "operator")
     const { id } = parseBody(uuidParam, req.params)
-    const body = parseBody(baseSchema.extend({ keepPassword: z.boolean().default(true) }), req.body)
+    const body = liftUriCredentials(parseBody(baseSchema.extend({ keepPassword: z.boolean().default(true) }), req.body))
     const current = await getConnection(id)
     if (current.type !== body.type) {
       const { rows } = await pool.query("SELECT 1 FROM pipelines WHERE source_connection_id = $1 OR target_connection_id = $1 LIMIT 1", [id])

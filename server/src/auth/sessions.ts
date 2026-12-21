@@ -56,19 +56,28 @@ export async function purgeExpiredSessions() {
 const rank: Record<Role, number> = { viewer: 1, operator: 2, admin: 3 }
 export const hasRole = (user: SessionUser, min: Role) => rank[user.role] >= rank[min]
 
-/** Simple in-memory limiter for failed logins: 5 failures per 15 minutes per ip+email. */
+/**
+ * Simple in-memory limiter for failed logins, per 15 minutes: 5 failures per ip+email, and 20 per email from any
+ * address (an attacker who changes IP still cannot keep guessing one account's password).
+ */
 const failures = new Map<string, { count: number; first: number }>()
 const WINDOW_MS = 15 * 60_000
 const MAX_FAILURES = 5
+export const MAX_ACCOUNT_FAILURES = 20
 
-export function loginBlocked(key: string): boolean {
+/** Limiter keys for one login attempt: the ip+email key and the account-wide key. */
+export function loginKeys(ip: string, email: string) {
+  return { pair: `${ip}|${email}`, account: `*|${email}` }
+}
+
+export function loginBlocked(key: string, max = MAX_FAILURES): boolean {
   const entry = failures.get(key)
   if (!entry) return false
   if (Date.now() - entry.first > WINDOW_MS) {
     failures.delete(key)
     return false
   }
-  return entry.count >= MAX_FAILURES
+  return entry.count >= max
 }
 
 export function recordLoginFailure(key: string) {
