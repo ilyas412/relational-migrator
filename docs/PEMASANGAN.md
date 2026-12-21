@@ -131,6 +131,7 @@ Lalu buka `server/.env` dengan editor dan sesuaikan sisanya. Aplikasi membaca fi
 | `NOTIFY_DISPATCH_MS` | `5000` | Interval pengiriman antrean notifikasi. |
 | `NOTIFY_ALERT_MS` | `15000` | Interval pemeriksaan lag CDC untuk peringatan. |
 | `TELEGRAM_API_BASE` | `https://api.telegram.org` | Hanya bila Telegram harus lewat proxy/mirror internal. |
+| `RM_NOTIFY_ALLOW_PRIVATE` | `0` | `1` = webhook/SMTP notifikasi boleh menuju alamat internal (127.0.0.1, 10/8, 172.16/12, 192.168/16, link-local, nama yang menunjuk ke sana). Bawaan diblokir untuk mencegah SSRF; kanal yang menuju alamat internal gagal permanen dengan pesan yang menyebut variabel ini. Set `1` hanya bila server notifikasi memang di jaringan lokal. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. Log ditulis ke stdout (journal), JSON per baris. |
 | `TEST_SLOW_FACTOR` | `1` | Hanya untuk tes integrasi di mesin lambat; tidak dipakai produksi. |
 
@@ -270,7 +271,10 @@ Lalu di `server/.env` set `COOKIE_SECURE=true`, ubah `-H 0.0.0.0` menjadi `-H 12
 sudo systemctl daemon-reload && sudo systemctl restart rm-api rm-web
 ```
 
-Catatan: API mempercayai `X-Forwarded-For` untuk mencatat IP pengguna di audit log; karena itu API harus tetap mendengar di `127.0.0.1` saja.
+Catatan: API mempercayai `X-Forwarded-For` hanya dari proxy di mesin yang sama (loopback: `rm-web` dan Nginx di server ini), untuk audit log dan batas login per IP. Karena itu API harus tetap mendengar di `127.0.0.1` saja.
+
+- Nginx di server yang sama (bagian ini): tidak perlu pengaturan apa pun.
+- Proxy atau load balancer di **mesin lain** di depan `rm-web`: belum ada variabel untuk mempercayainya (nilai `loopback` tetap di kode, `server/src/http/server.ts`). Akibatnya semua pengguna tercatat dengan IP proxy itu, dan batas 5 gagal per IP+akun berlaku bersama untuk semua yang login lewat proxy itu. Batas 20 gagal per akun (15 menit) tetap berlaku seperti biasa.
 
 ## 8. Admin pertama
 

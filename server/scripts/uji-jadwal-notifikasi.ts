@@ -4,6 +4,10 @@
  *   npx tsx scripts/uji-jadwal-notifikasi.ts            jalankan semua pemeriksaan lalu bersihkan
  *   npx tsx scripts/uji-jadwal-notifikasi.ts cleanup    hanya bersihkan sisa uji
  *
+ * Webhook/SMTP ke 127.0.0.1 diblokir bawaan (RM_NOTIFY_ALLOW_PRIVATE=0), jadi terhadap produksi uji ini berhenti
+ * dengan galat 400. Jalankan terhadap instance UJI dengan RM_NOTIFY_ALLOW_PRIVATE=1 dan UJI_API=http://127.0.0.1:<port>
+ * (lihat laporan/deploy-fase3/LAPORAN.md), jangan melonggarkan produksi.
+ *
  * Yang diperiksa:
  * - job terjadwal (cron tiap menit) mulai sendiri tepat waktu, dua kali berturut-turut, dan jadwal berikutnya dihitung ulang;
  * - run terjadwal yang datang saat run sebelumnya masih berjalan dilewati dan dikabarkan (schedule.skipped);
@@ -39,7 +43,7 @@ const S = {
 const SECRET_VALUES = Object.values(S).filter((v) => v.length >= 6)
 const redact = (s: string) => SECRET_VALUES.reduce((a, v) => a.split(v).join("***"), s)
 
-const API = "http://127.0.0.1:4000"
+const API = process.env.UJI_API ?? "http://127.0.0.1:4000"
 const OUT = path.resolve(import.meta.dirname, "../../laporan/fase2")
 const DB_SRC = "st_jadwal_src"
 const DB_TGT = "st_jadwal_tgt"
@@ -379,10 +383,11 @@ try {
     }
     hookServer.close()
     smtpServer.close()
+    if (error) record("jalannya uji", "uji berjalan sampai selesai", false, redact(error).split("\n")[0].slice(0, 300))
     const summary = { total: checks.length, lolos: checks.filter((c) => c.ok).length, gagal: checks.filter((c) => !c.ok).length }
     mkdirSync(OUT, { recursive: true })
     writeFileSync(path.join(OUT, "hasil-jadwal-notifikasi.json"), JSON.stringify({ startedAt: new Date(t0).toISOString(), durationS: Math.round((Date.now() - t0) / 1000), error: error ? redact(error) : null, summary, checks }, null, 2))
     say(`ringkasan: ${summary.lolos}/${summary.total} lolos, ${summary.gagal} gagal → ${path.join(OUT, "hasil-jadwal-notifikasi.json")}`)
   }
-  process.exit(0)
+  process.exit(error || checks.some((c) => !c.ok) ? 1 : 0)
 }
