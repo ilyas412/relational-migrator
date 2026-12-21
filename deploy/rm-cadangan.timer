@@ -1,0 +1,11 @@
+[Unit]
+Description=Portage - jadwal cadangan harian (02:30)
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+# Bila server mati pada jam itu, cadangan dibuat segera setelah menyala.
+Persistent=true
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target

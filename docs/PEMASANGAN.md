@@ -1,0 +1,388 @@
+# Memasang Portage dari nol
+
+Panduan ini untuk memasang Portage di server Linux sendiri: satu proses **API + worker** (Fastify, port 4000), satu proses **web** (Next.js, port 3000), dan satu database **PostgreSQL untuk metadata**. Semua perintah siap salin. Contoh memakai RHEL/Rocky/Alma 9 dan user `dev`; untuk Debian/Ubuntu perintah paketnya disebut terpisah.
+
+Nama paket, service, dan database lama (`universal-db-migrator`, `rm-api`, `rm-web`, `universal_migrator`) sengaja tidak diganti agar pemasangan yang sudah berjalan tidak terganggu.
+
+Isi:
+
+1. [Prasyarat](#1-prasyarat)
+2. [Ambil kode](#2-ambil-kode)
+3. [Database metadata](#3-database-metadata)
+4. [Konfigurasi `server/.env`](#4-konfigurasi-serverenv)
+5. [Build](#5-build)
+6. [Service systemd](#6-service-systemd)
+7. [Nginx dengan TLS](#7-nginx-dengan-tls)
+8. [Admin pertama](#8-admin-pertama)
+9. [Koneksi pertama dan job pertama](#9-koneksi-pertama-dan-job-pertama)
+10. [Prasyarat database sumber](#10-prasyarat-database-sumber)
+11. [Cadangan dan pemulihan](#11-cadangan-dan-pemulihan)
+12. [Meningkatkan versi](#12-meningkatkan-versi)
+13. [Pemecahan masalah](#13-pemecahan-masalah)
+
+---
+
+## 1. Prasyarat
+
+| Komponen | Versi | Catatan |
+|---|---|---|
+| OS | Linux x86_64 dengan systemd | Diuji di RHEL 9.5. Mac juga bisa untuk pengembangan (lihat README). |
+| Node.js | **22 LTS** (minimal 20.11) | Diuji dengan Node 22.23. Satu `node` dipakai API dan web. |
+| PostgreSQL untuk metadata | 13 ke atas | Diuji dengan PostgreSQL 16. Boleh server yang sama atau terpisah. |
+| git, openssl, klien `psql`/`pg_dump`/`pg_restore` | versi distro | `pg_dump` harus versi yang sama atau lebih baru dari server metadata. |
+| Nginx | versi distro | Hanya bila UI dibuka lewat HTTPS (disarankan). |
+
+**Ukuran server** (dari uji beban dan stres di VM 2 vCPU, 7,8 GB RAM, disk lambat):
+
+| | Minimal | Disarankan |
+|---|---|---|
+| CPU | 2 vCPU | 4 vCPU bila banyak job paralel |
+| RAM untuk Portage | 1 GB | 2 GB. RSS API tertinggi yang terukur: 604 MB (soak SQL Server 40 mnt), 520 MB (snapshot 1 juta baris), 458 MB (16 job paralel). Ditambah ±300 MB untuk web. |
+| Disk | 5 GB | 20 GB. Database metadata kecil (cadangan VM uji: 1,2 MB), yang tumbuh adalah log job, error records, dan journal. |
+
+RAM database sumber/target dan PostgreSQL metadata dihitung terpisah.
+
+**Pasang paket (RHEL/Rocky/Alma 9):**
+
+```bash
+sudo dnf module enable -y nodejs:22
+sudo dnf install -y nodejs git openssl postgresql-server postgresql
+node --version        # harus v22.x (atau minimal v20.11)
+```
+
+Debian/Ubuntu: pasang Node 22 dari NodeSource (`https://deb.nodesource.com`), lalu `sudo apt install -y git openssl postgresql postgresql-client`.
+
+Bila PostgreSQL metadata baru dipasang di server ini (RHEL):
+
+```bash
+sudo postgresql-setup --initdb
+sudo systemctl enable --now postgresql
+```
+
+## 2. Ambil kode
+
+Kode dipasang di folder milik user yang menjalankan service (contoh: `/home/dev/rm`).
+
+```bash
+cd /home/dev
+git clone https://github.com/ilyas412/relational-migrator.git rm
+cd rm
+git checkout main
+npm run setup         # = npm install && npm install --prefix server
+```
+
+`npm run setup` mengunduh dependensi web dan server (±1 GB di `node_modules`).
+
+## 3. Database metadata
+
+Database ini menyimpan pengguna, koneksi (password terenkripsi), pipeline, job, checkpoint, log, dan error records. Buat role dan database khusus:
+
+```bash
+# password acak untuk role metadata; simpan baik-baik (dipakai di ~/.pgpass, tidak di .env)
+PGPASS_METADATA=$(openssl rand -base64 24 | tr -d '/+=')
+sudo -u postgres psql -v ON_ERROR_STOP=1 -v pw="$PGPASS_METADATA" <<'SQL'
+CREATE ROLE rm LOGIN PASSWORD :'pw';
+CREATE DATABASE universal_migrator OWNER rm;
+SQL
+```
+
+Simpan password di `~/.pgpass` user `dev` (bukan di `.env`), lalu cek koneksinya:
+
+```bash
+echo "127.0.0.1:5432:*:rm:$PGPASS_METADATA" >> ~/.pgpass
+chmod 600 ~/.pgpass
+unset PGPASS_METADATA
+psql -h 127.0.0.1 -U rm -d universal_migrator -c 'SELECT 1'
+```
+
+Bila perintah terakhir gagal `Ident authentication failed`, `pg_hba.conf` distro masih memakai `ident` untuk `127.0.0.1`. Ubah baris `host all all 127.0.0.1/32 ident` (dan `::1/128`) menjadi `scram-sha-256`, lalu `sudo systemctl reload postgresql`. File-nya: `sudo -u postgres psql -tAc 'SHOW hba_file'`.
+
+`*` di `~/.pgpass` membuat password yang sama berlaku untuk database lain milik role ini, termasuk database `postgres` yang dipakai `deploy/pulihkan.sh` untuk membuat ulang database metadata bila hilang. Untuk itu role juga perlu hak membuat database: `sudo -u postgres psql -c 'ALTER ROLE rm CREATEDB'` (opsional; tanpa hak ini, buat database kosong dulu secara manual sebelum memulihkan).
+
+Tabel dibuat otomatis oleh migrasi saat API pertama kali start; tidak ada perintah manual.
+
+## 4. Konfigurasi `server/.env`
+
+```bash
+cd /home/dev/rm
+cp server/.env.example server/.env
+chmod 600 server/.env
+sed -i "s|^RM_SECRET_KEY=.*|RM_SECRET_KEY=$(openssl rand -base64 32)|" server/.env
+sed -i "s|^DATABASE_URL=.*|DATABASE_URL=postgres://rm@127.0.0.1:5432/universal_migrator|" server/.env
+```
+
+Lalu buka `server/.env` dengan editor dan sesuaikan sisanya. Aplikasi membaca file ini sendiri (`server/src/config.ts`); variabel yang sudah di-set di lingkungan (mis. dari unit systemd) **tidak ditimpa** oleh file.
+
+| Variabel | Bawaan | Arti |
+|---|---|---|
+| `DATABASE_URL` | `postgres://localhost:5432/universal_migrator` | Database metadata. Tanpa password: password diambil dari `~/.pgpass`. |
+| `RM_SECRET_KEY` | (kosong) | Kunci AES-256-GCM, 32 byte base64, untuk mengenkripsi password koneksi sumber/target di metadata. **Lihat catatan di bawah tabel.** |
+| `HOST` | `127.0.0.1` | Alamat dengar API. Biarkan `127.0.0.1`: API tidak punya TLS dan hanya perlu dijangkau proses web di server yang sama. |
+| `PORT` | `4000` | Port API. Bila diubah, web harus di-build ulang dengan `API_URL` yang sama (bagian 5). |
+| `WORKER_ENABLED` | `true` | `false` = proses ini hanya API, tidak menjalankan job (untuk memisah API dan worker). |
+| `WORKER_SLOTS` | `8` | Job yang boleh snapshot/mulai bersamaan di proses ini. Job berikutnya antre ("Menunggu slot worker kosong"). |
+| `WORKER_CDC_SLOTS` | `16` | Job yang boleh streaming CDC bersamaan. Terpisah dari `WORKER_SLOTS` karena job CDC berjalan sampai dihentikan. |
+| `WORKER_ID` | `hostname-pid` | Identitas worker. Di unit systemd dibuat tetap (`rm-api-1`) supaya setelah restart job miliknya langsung diambil lagi. Beri nilai berbeda untuk tiap proses worker. |
+| `WORKER_POLL_MS` | `2000` | Seberapa sering worker mencari job baru di antrean. |
+| `WORKER_LEASE_SECONDS` | `30` | Masa sewa job. Worker yang mati lebih lama dari ini dianggap hilang dan jobnya diambil worker lain dari checkpoint. |
+| `SESSION_TTL_HOURS` | `12` | Masa berlaku sesi login. |
+| `COOKIE_SECURE` | `false` | `true` bila UI dibuka lewat HTTPS (wajib di belakang Nginx TLS, bagian 7). Dengan `true`, cookie sesi tidak dikirim lewat HTTP biasa. |
+| `SCHEDULE_TZ` | zona waktu server | Zona waktu jadwal cron job, mis. `Asia/Jakarta`. Admin bisa menimpanya di **Pengaturan → Notifikasi & jadwal**. |
+| `NOTIFY_DISPATCH_MS` | `5000` | Interval pengiriman antrean notifikasi. |
+| `NOTIFY_ALERT_MS` | `15000` | Interval pemeriksaan lag CDC untuk peringatan. |
+| `TELEGRAM_API_BASE` | `https://api.telegram.org` | Hanya bila Telegram harus lewat proxy/mirror internal. |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. Log ditulis ke stdout (journal), JSON per baris. |
+| `TEST_SLOW_FACTOR` | `1` | Hanya untuk tes integrasi di mesin lambat; tidak dipakai produksi. |
+
+Variabel penyetelan lanjutan (tidak perlu diubah; hanya bila diminta saat pemecahan masalah):
+
+| Variabel | Bawaan | Arti |
+|---|---|---|
+| `RM_BATCH_MAX_BYTES` | (otomatis) | Batas byte per batch tulis ke target. |
+| `RM_MONGO_WRITE_PARALLEL` | (otomatis) | Jumlah bulk write paralel ke target MongoDB. |
+| `RM_SQLSERVER_POLL_MS` | `1000` | Interval polling tabel perubahan CDC SQL Server. |
+| `RM_SQLSERVER_WINDOW_TXS` | `2000` | Jumlah transaksi per jendela baca CDC SQL Server. |
+| `RM_SQLSERVER_LOCK_WAIT_MS` | `5000` | Lama menunggu kunci tabel sesaat saat menentukan titik sambung snapshot SQL Server. |
+| `RM_ORACLE_DEBUG` | (kosong) | Isi apa saja untuk mencetak baris LogMiner ke log (diagnosis saja; bisa memuat data). |
+
+Bukan di `server/.env`:
+
+| Variabel | Arti |
+|---|---|
+| `API_URL` | Alamat API tujuan Next.js untuk semua `/api/*` (bawaan `http://127.0.0.1:4000`). **Dibaca saat `npm run build`, bukan saat web start**: alamatnya tersimpan di hasil build (`.next/routes-manifest.json`). Mengubahnya di unit `rm-web` saja tidak berpengaruh. |
+| `NODE_ENV=production` | Mode produksi Next.js dan API; di-set di kedua unit systemd. |
+
+**Tentang `RM_SECRET_KEY`.** Password koneksi (sumber dan target) disimpan terenkripsi dengan kunci ini. Bila kunci hilang atau berubah, password yang tersimpan **tidak bisa didekripsi lagi**: semua koneksi gagal dan password tiap koneksi harus diisi ulang; cadangan database metadata saja tidak cukup untuk memulihkannya. Karena itu:
+
+- simpan salinan `server/.env` di tempat aman (password manager, brankas). `deploy/cadangkan.sh` ikut menyalinnya ke setiap cadangan;
+- jangan membuat kunci baru saat memasang ulang di server lain: salin `server/.env` lama;
+- bila `RM_SECRET_KEY` dibiarkan kosong, kunci dibuat otomatis sekali di `server/.data/secret.key` (chmod 600). File itu sama pentingnya, dan juga ikut dicadangkan. Disarankan tetap mengisi `RM_SECRET_KEY` agar kunci ada di satu tempat.
+
+## 5. Build
+
+```bash
+cd /home/dev/rm
+npm run build:all     # .next/ (web) dan server/dist/ (API + worker)
+```
+
+Bila API **tidak** di `127.0.0.1:4000` (mis. `PORT=4100`, atau API di server lain), build dengan alamatnya, dan ulangi setiap build berikutnya:
+
+```bash
+API_URL=http://127.0.0.1:4100 npm run build:all
+```
+
+Cek hasilnya: `grep -o '127.0.0.1:[0-9]*' .next/routes-manifest.json | sort -u` harus menunjukkan port API. Tanpa ini web diam-diam meneruskan ke port 4000 (di server dengan instance lain di 4000, permintaan masuk ke instance yang salah).
+
+Build 1–5 menit (42 dtk saat diuji di 2 vCPU, setelah `npm run setup`). Cek cepat sebelum memasang service (Ctrl+C untuk berhenti):
+
+```bash
+cd /home/dev/rm/server && node dist/index.js
+# di terminal lain:
+curl -s http://127.0.0.1:4000/api/health      # {"ok":true,...}
+```
+
+Saat start pertama, log menampilkan migrasi skema yang diterapkan.
+
+## 6. Service systemd
+
+Unit ada di `deploy/`. Sesuaikan `User`, `Group`, dan path bila tidak memakai user `dev` dan `/home/dev/rm`.
+
+`deploy/rm-api.service`, baris per baris:
+
+| Baris | Fungsi |
+|---|---|
+| `After=network-online.target postgresql.service mysqld.service` | Start setelah jaringan dan database lokal (bila ada di server yang sama). Unit yang tidak ada diabaikan. |
+| `Wants=network-online.target` | Menunggu jaringan benar-benar siap. |
+| `Type=simple` | Proses `node` adalah service itu sendiri. |
+| `User=dev`, `Group=dev` | Berjalan sebagai user biasa; `~/.pgpass` user ini yang dipakai. |
+| `WorkingDirectory=/home/dev/rm/server` | Folder server; `.env` dibaca dari sini. |
+| `Environment=NODE_ENV=production` | Mode produksi. |
+| `Environment=WORKER_ID=rm-api-1` | Identitas worker tetap (lihat tabel `.env`). |
+| `ExecStart=/usr/bin/node dist/index.js` | Menjalankan hasil build. Sesuaikan path `node` (`command -v node`). |
+| `Restart=always`, `RestartSec=3` | Hidup lagi 3 dtk setelah crash; job dilanjutkan dari checkpoint. |
+| `KillSignal=SIGTERM`, `TimeoutStopSec=60` | Saat stop/restart, job diberi waktu 60 dtk untuk menulis checkpoint dan berhenti rapi. |
+| `WantedBy=multi-user.target` | Start otomatis saat boot (setelah `enable`). |
+
+`deploy/rm-web.service`: sama, dengan `WorkingDirectory=/home/dev/rm`, `Environment=API_URL=http://127.0.0.1:4000` (hanya keterangan; alamat sebenarnya ditetapkan saat build, bagian 5), dan `ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 0.0.0.0 -p 3000` (`-H` alamat dengar, `-p` port). **Bila memakai Nginx (bagian 7), ganti `-H 0.0.0.0` menjadi `-H 127.0.0.1`** supaya UI hanya bisa dibuka lewat HTTPS.
+
+Pasang:
+
+```bash
+cd /home/dev/rm
+ss -ltnp | grep -E ':(3000|4000) '        # harus kosong; hentikan proses lama per PID (jangan pkill -f)
+sudo cp deploy/rm-api.service deploy/rm-web.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now rm-api rm-web
+systemctl status rm-api rm-web --no-pager
+curl -s http://127.0.0.1:4000/api/health
+```
+
+Log: `journalctl -u rm-api -f` dan `journalctl -u rm-web -f` (user biasa butuh grup `systemd-journal`).
+
+## 7. Nginx dengan TLS
+
+Semua permintaan cukup diteruskan ke web (port 3000); Next.js sendiri meneruskan `/api/*` ke API. UI memakai polling HTTP biasa, tanpa WebSocket atau SSE, jadi tidak perlu header `Upgrade`. Body permintaan API dibatasi 10 MB; samakan `client_max_body_size`.
+
+```bash
+sudo dnf install -y nginx            # Debian/Ubuntu: sudo apt install -y nginx
+```
+
+`/etc/nginx/conf.d/portage.conf` (ganti `portage.contoh.id` dan path sertifikat):
+
+```nginx
+server {
+    listen 80;
+    server_name portage.contoh.id;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;          # Nginx 1.25+: `listen 443 ssl;` lalu `http2 on;`
+    server_name portage.contoh.id;
+
+    ssl_certificate     /etc/pki/tls/certs/portage.crt;     # mis. dari Let's Encrypt: /etc/letsencrypt/live/<nama>/fullchain.pem
+    ssl_certificate_key /etc/pki/tls/private/portage.key;   # .../privkey.pem
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    client_max_body_size 10m;      # sama dengan batas body API (10 MB)
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300s;     # ekspor dan validasi penuh bisa lama
+    }
+}
+```
+
+```bash
+sudo nginx -t && sudo systemctl enable --now nginx
+sudo setsebool -P httpd_can_network_connect 1     # RHEL dengan SELinux: izinkan Nginx terhubung ke port 3000
+sudo firewall-cmd --permanent --add-service=https --add-service=http && sudo firewall-cmd --reload   # bila firewalld aktif
+```
+
+Lalu di `server/.env` set `COOKIE_SECURE=true`, ubah `-H 0.0.0.0` menjadi `-H 127.0.0.1` di `/etc/systemd/system/rm-web.service`, dan:
+
+```bash
+sudo systemctl daemon-reload && sudo systemctl restart rm-api rm-web
+```
+
+Catatan: API mempercayai `X-Forwarded-For` untuk mencatat IP pengguna di audit log; karena itu API harus tetap mendengar di `127.0.0.1` saja.
+
+## 8. Admin pertama
+
+Buka `https://portage.contoh.id` (atau `http://<server>:3000` tanpa Nginx). Selama belum ada pengguna, halaman **Setup** muncul: isi nama, email, dan password (minimal 10 karakter, dengan huruf dan angka). Akun ini menjadi **admin**. Setelah itu halaman setup tertutup permanen; pengguna lain dibuat admin di **Pengaturan → Pengguna** (peran admin, operator, viewer; cakupan akses per pengguna).
+
+Tanpa browser (mis. server tanpa akses UI), admin pertama bisa dibuat lewat API:
+
+```bash
+curl -s -X POST http://127.0.0.1:4000/api/auth/setup -H 'content-type: application/json' \
+  -d '{"name":"Admin","email":"admin@contoh.id","password":"<password-kuat>"}'
+```
+
+## 9. Koneksi pertama dan job pertama
+
+1. **Koneksi → Koneksi baru**: pilih jenis database, isi host, port, database, user, password, TLS. Klik **Tes koneksi**, lalu **Simpan koneksi**. Buat satu koneksi sumber dan satu target.
+2. Di kartu koneksi sumber klik **Skema**: daftar tabel dan kolom terbaca, dan **Prasyarat CDC** menunjukkan apa yang kurang untuk CDC beserta perintah perbaikannya.
+3. **Pipeline → Pipeline baru**: pilih sumber dan target, pilih tabel, periksa pemetaan, simpan. **Cek rencana** memeriksa prasyarat dan tipe sebelum job dibuat.
+4. **Job → Job baru**: pilih pipeline dan mode (**Snapshot** saja, atau **Snapshot + CDC**). Job berjalan; pantau di halaman detail job (fase, baris, lag, log, error records).
+5. Setelah snapshot selesai, jalankan **Validasi** di detail job (jumlah baris, sampel, atau penuh).
+
+## 10. Prasyarat database sumber
+
+Snapshot saja cukup dengan hak `SELECT`. CDC butuh persiapan di sisi DBA:
+
+| Sumber | Ringkas | Lengkap |
+|---|---|---|
+| PostgreSQL 10+ | `wal_level = logical`, role dengan `REPLICATION`; tabel tanpa PK: `REPLICA IDENTITY FULL` | [README: Menyiapkan database sumber](../README.md#menyiapkan-database-sumber-untuk-cdc) |
+| MySQL 5.7/8.x | binlog `ROW`, `binlog_row_image=FULL`, `server-id`; hak `REPLICATION SLAVE, REPLICATION CLIENT` | [README](../README.md#menyiapkan-database-sumber-untuk-cdc) |
+| MongoDB 4.0+ | replica set atau sharded cluster (change streams) | [README](../README.md#menyiapkan-database-sumber-untuk-cdc) |
+| Oracle 19c+ | ARCHIVELOG, supplemental logging, user dengan hak LogMiner | [README: Oracle](../README.md#oracle) |
+| SQL Server 2019+ | edisi Standard/Enterprise (Express tidak punya Agent), CDC database dan tabel, SQL Server Agent berjalan | [README: SQL Server](../README.md#sql-server) |
+
+Halaman **Prasyarat CDC** di aplikasi memeriksa semuanya dan menampilkan perintah perbaikan.
+
+## 11. Cadangan dan pemulihan
+
+Yang harus dicadangkan: **database metadata** dan **`server/.env`** (berisi `RM_SECRET_KEY`), plus `server/.data/secret.key` bila kunci dibuat otomatis. Data sumber/target tidak termasuk; itu tanggung jawab database masing-masing.
+
+**Cadangan manual:**
+
+```bash
+/home/dev/rm/deploy/cadangkan.sh -d /home/dev/cadangan-portage -n 14
+```
+
+Hasilnya folder `portage-YYYYmmdd-HHMMSS/` berisi `metadata.dump` (`pg_dump -Fc`), `env`, `secret.key` (bila ada), dan `INFO` (waktu, versi kode, jumlah tabel). Semua chmod 600, folder chmod 700. Skrip menolak berjalan bila folder tujuan bisa dibaca grup/orang lain, menyimpan `-n` cadangan terbaru, dan tidak menghentikan `rm-api` (`pg_dump` konsisten tanpa mengunci tulisan). Isi `.env` dan password tidak pernah dicetak.
+
+**Cadangan harian otomatis** (timer systemd, pukul 02:30):
+
+```bash
+sudo cp deploy/rm-cadangan.service deploy/rm-cadangan.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now rm-cadangan.timer
+systemctl list-timers rm-cadangan.timer --no-pager
+sudo systemctl start rm-cadangan.service && journalctl -u rm-cadangan.service -n 5 --no-pager   # uji sekali sekarang
+```
+
+Salin folder cadangan ke mesin lain secara berkala (mis. `rsync -a --chmod=D700,F600`): cadangan di disk yang sama tidak menolong bila disknya rusak.
+
+**Pemulihan:**
+
+```bash
+sudo systemctl stop rm-api                         # API harus mati; skrip menolak bila port API masih dipakai
+/home/dev/rm/deploy/pulihkan.sh -d /home/dev/cadangan-portage terbaru     # atau nama folder tertentu
+sudo systemctl start rm-api
+journalctl -u rm-api -n 20 --no-pager
+```
+
+`pulihkan.sh` memeriksa cadangan, meminta konfirmasi (`YA`; lewati dengan `-y`), membuat database metadata bila belum ada, lalu `pg_restore --clean` dalam satu transaksi (gagal = database tidak berubah). `server/.env` dan `secret.key` disalin dari cadangan hanya bila belum ada; bila sudah ada tetapi `RM_SECRET_KEY` berbeda, skrip memperingatkan. Pakai `-e` untuk menimpanya (mis. memasang ulang di server baru).
+
+Setelah pemulihan, checkpoint CDC kembali ke saat cadangan dibuat: job CDC melanjutkan dari posisi itu dan menerapkan ulang perubahan sesudahnya (upsert, tidak dobel untuk tabel berkunci). Slot replikasi PostgreSQL, binlog MySQL, oplog MongoDB, redo/archive Oracle, atau tabel perubahan SQL Server harus masih menyimpan posisi itu; bila tidak, pilih **Ulangi snapshot** di job.
+
+**Pindah ke server baru:** pasang bagian 1–5 di server baru (tanpa membuat `RM_SECRET_KEY` baru), salin folder cadangan, jalankan `pulihkan.sh -e <folder>`, lalu bagian 6–7.
+
+## 12. Meningkatkan versi
+
+Urutan: **cadangkan → pull → build → restart → cek log migrasi.**
+
+```bash
+cd /home/dev/rm
+# 1. Buka halaman Job di UI, filter "Berjalan". Sebaiknya tunggu job yang sedang SNAPSHOT selesai.
+#    Job CDC aman di-restart: berhenti rapi (checkpoint) dan lanjut sendiri setelah API hidup lagi.
+# 2. Cadangkan
+deploy/cadangkan.sh -d /home/dev/cadangan-portage -n 14
+# 3. Ambil kode baru
+git fetch origin && git checkout main && git pull --ff-only origin main
+# 4. Dependensi (bila package-lock berubah) dan build
+npm run setup
+npm run build:all          # API bukan di :4000? API_URL=http://127.0.0.1:<port> npm run build:all
+# 5. Restart
+sudo systemctl restart rm-api rm-web
+# 6. Cek migrasi dan kesehatan
+journalctl -u rm-api --since '-2 min' --no-pager | grep -iE 'migra|error' || true
+curl -s http://127.0.0.1:4000/api/health; echo
+```
+
+Migrasi skema metadata berjalan otomatis saat `rm-api` start, hanya maju, dan tercatat di tabel `schema_migrations`. Bila build gagal, service lama tetap berjalan dengan build sebelumnya sampai di-restart; perbaiki dulu, jangan restart. Bila versi baru bermasalah setelah migrasi: `git checkout <hash-lama>`, build, lalu pulihkan cadangan langkah 2 (migrasi tidak bisa dibatalkan otomatis).
+
+## 13. Pemecahan masalah
+
+| # | Gejala | Penyebab | Solusi |
+|---|---|---|---|
+| 1 | `rm-api` restart terus; log `password authentication failed` atau `Ident authentication failed` | Password metadata tidak ada di `~/.pgpass` user service, atau `pg_hba.conf` memakai `ident` | Bagian 3: isi `~/.pgpass` (chmod 600) untuk user di `User=`; ubah `ident` ke `scram-sha-256`. |
+| 2 | Semua koneksi gagal setelah pindah server/pasang ulang dengan `Unsupported state or unable to authenticate data` | `RM_SECRET_KEY` (atau `server/.data/secret.key`) berbeda dari saat koneksi disimpan | Pulihkan `server/.env` lama (`pulihkan.sh -e`). Bila kunci benar-benar hilang, isi ulang password tiap koneksi. |
+| 3 | Login berhasil tetapi langsung keluar lagi / tidak bisa login lewat HTTP | `COOKIE_SECURE=true` sementara UI dibuka lewat `http://` | Buka lewat HTTPS (bagian 7), atau `COOKIE_SECURE=false` bila memang tanpa TLS. |
+| 4 | `502 Bad Gateway` dari Nginx | `rm-web` mati, port salah, atau SELinux memblokir Nginx | `systemctl status rm-web`; `sudo setsebool -P httpd_can_network_connect 1`. |
+| 5 | `EADDRINUSE` saat service start | Proses lama (manual `npm start`/`node dist/index.js`) masih memegang port | `ss -ltnp | grep -E ':(3000|4000) '`, hentikan per PID. Jangan `pkill -f` (ikut membunuh shell sendiri). |
+| 6 | Disk sumber PostgreSQL penuh oleh WAL | Replication slot `rm_slot_…` tertinggal dari job yang tidak dibersihkan | Hapus job lewat aplikasi (slot ikut dihapus), atau `SELECT pg_drop_replication_slot('rm_slot_…')` untuk slot tanpa job. |
+| 7 | Job CDC MySQL gagal `BINLOG_GONE` | Binlog sudah di-purge sebelum job membaca (job lama dijeda terlalu lama, `binlog_expire_logs_seconds` kecil) | **Ulangi snapshot** di job; perbesar retensi binlog. |
+| 8 | Job CDC SQL Server tampak macet atau prasyarat "job capture" merah | SQL Server Agent mati, atau edisi Express (tanpa Agent) | Nyalakan Agent; CDC butuh Standard/Enterprise. Snapshot saja tetap bisa. (Laporan SQL Server, temuan 7.) |
+| 9 | Snapshot sumber Oracle gagal `ORA-01466` atau `ORA-00904` | Tabel di-ALTER (atau supplemental log baru ditambahkan) tepat sebelum/saat snapshot | Tunggu beberapa detik setelah DDL lalu ulangi; job baru otomatis menunggu. (Laporan Oracle, temuan 7 dan 16.) |
+| 10 | Job lambat atau "Menunggu slot worker kosong" | Semua `WORKER_SLOTS` terpakai, atau kuota per koneksi tercapai | Naikkan `WORKER_SLOTS` (RAM ±50 MB per job aktif), jalankan worker kedua dengan `WORKER_ID` berbeda, atau longgarkan kuota koneksi. (Laporan stres, T4.) |
+| 11 | Baris masuk **error records** setelah kolom sumber diperlebar (`int → bigint`, varchar lebih panjang) | Perubahan tipe di sumber tidak terlihat dari event CDC | Perlebar kolom target yang sama, lalu **Coba ulang** error records. (Laporan ketahanan, temuan 10.) |
+| 12 | Halaman `next dev` menolak dibuka dari IP lain | Mode pengembangan hanya melayani `localhost` | Pakai mode produksi (service `rm-web`), bukan `npm run dev`. |
+
+Log lebih rinci: set `LOG_LEVEL=debug` di `server/.env`, `sudo systemctl restart rm-api`, lalu `journalctl -u rm-api -f`. Kembalikan ke `info` setelahnya.
