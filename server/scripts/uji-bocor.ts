@@ -42,6 +42,10 @@ function proc(pid: number) {
 }
 
 async function main() {
+  const login = await fetch(API + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: secret("app_admin_email"), password: secret("app_admin_password") }) })
+  cookie = login.headers.get("set-cookie")!.split(";")[0]
+  await cleanup()
+
   // database uji
   const admin = await pgc("postgres")
   for (const db of [SRC, TGT]) {
@@ -54,8 +58,6 @@ async function main() {
   await s.query("INSERT INTO items SELECT g, md5(g::text), g % 1000, now() FROM generate_series(1, 50000) g")
   await s.end()
 
-  const login = await fetch(API + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: secret("app_admin_email"), password: secret("app_admin_password") }) })
-  cookie = login.headers.get("set-cookie")!.split(";")[0]
   const active = (await api("GET", "/api/jobs?status=running,queued,paused")).jobs
   if (active.length) throw new Error(`ada job aktif: ${active.map((j: any) => j.name).join(", ")}`)
 
@@ -96,7 +98,7 @@ async function main() {
     let tick = Date.now()
     while (!stop) {
       const r = Math.random()
-      if (r < 0.6) await c.query("INSERT INTO items(id, v, n) VALUES ($1, md5($1::text), $2)", [nextId++, k])
+      if (r < 0.6) await c.query("INSERT INTO items(id, v, n) VALUES ($1::bigint, md5($1::bigint::text), $2)", [nextId++, k])
       else if (r < 0.9) await c.query("UPDATE items SET n = n + 1, t = now() WHERE id = (SELECT id FROM items OFFSET floor(random() * 1000) LIMIT 1)")
       else await c.query("DELETE FROM items WHERE id = (SELECT id FROM items ORDER BY id OFFSET floor(random() * 1000) LIMIT 1)")
       ops++
@@ -204,7 +206,28 @@ async function main() {
   await admin.end()
 }
 
-main().catch((err) => {
+/** Sisa run sebelumnya yang gagal di tengah (job "bocor", pipeline, dua koneksi): batalkan lalu hapus. */
+async function cleanup() {
+  const jobs = ((await api("GET", "/api/jobs")).jobs as any[]).filter((j) => j.name === "bocor")
+  for (const j of jobs) {
+    if (["running", "queued", "paused"].includes(j.status)) {
+      await api("POST", `/api/jobs/${j.id}/cancel`).catch(() => {})
+      for (let i = 0; i < 60; i++) {
+        if (["cancelled", "completed", "failed"].includes((await api("GET", `/api/jobs/${j.id}`)).job.status)) break
+        await sleep(1000)
+      }
+    }
+    await api("DELETE", `/api/jobs/${j.id}`).catch((e) => say(`hapus job sisa: ${e.message}`))
+  }
+  for (const p of ((await api("GET", "/api/pipelines")).pipelines as any[]).filter((x) => x.name === "bocor"))
+    await api("DELETE", `/api/pipelines/${p.id}`).catch((e) => say(`hapus pipeline sisa: ${e.message}`))
+  for (const c of ((await api("GET", "/api/connections")).connections as any[]).filter((x) => /^bocor (sumber|target)$/.test(x.name)))
+    await api("DELETE", `/api/connections/${c.id}`).catch((e) => say(`hapus koneksi sisa: ${e.message}`))
+  if (jobs.length) say(`sisa run sebelumnya dibersihkan: ${jobs.length} job`)
+}
+
+main().catch(async (err) => {
   console.error(err)
+  await cleanup().catch(() => {})
   process.exit(1)
 })

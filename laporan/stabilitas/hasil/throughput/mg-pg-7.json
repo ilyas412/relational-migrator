@@ -1,0 +1,65 @@
+{
+  "putaran": 7,
+  "exit": 0,
+  "detik": 427,
+  "waktu": "2026-12-21T06:19:52.635Z",
+  "title": "Throughput CDC: 3.000 transaksi kecil vs 1 transaksi berisi 3.000 baris",
+  "verdict": "LOLOS",
+  "note": "3.000 insert kecil: ~11 baris/dtk; 1 transaksi 3.000 insert: identik 2.4 dtk setelah commit (~1040 baris/dtk); 1.500 update + 499 delete kecil: ditulis 145.2 dtk, identik 2.4 dtk kemudian (~14 op/dtk)",
+  "seconds": 425,
+  "teardown": [],
+  "details": {
+    "a": {
+      "ok": true,
+      "ms": 2522,
+      "cmp": {
+        "same": true,
+        "sourceCount": 5000,
+        "targetCount": 5000,
+        "missing": 0,
+        "extra": 0,
+        "diffs": 0,
+        "examples": []
+      }
+    },
+    "b": {
+      "ok": true,
+      "ms": 2368,
+      "cmp": {
+        "same": true,
+        "sourceCount": 8000,
+        "targetCount": 8000,
+        "missing": 0,
+        "extra": 0,
+        "diffs": 0,
+        "examples": []
+      }
+    },
+    "c": {
+      "ok": true,
+      "ms": 2366,
+      "cmp": {
+        "same": true,
+        "sourceCount": 7501,
+        "targetCount": 7501,
+        "missing": 0,
+        "extra": 0,
+        "diffs": 0,
+        "examples": []
+      }
+    },
+    "job": {
+      "status": "running",
+      "phase": "cdc",
+      "error": null,
+      "retryCount": 0,
+      "cdcState": null,
+      "errorRecords": 0,
+      "errorSamples": [],
+      "warnLogs": [
+        "warn: Jam server sumber tertinggal 34,9 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+      ],
+      "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1797833534}},\"position\":{\"token\":{\"_data\":\"826B28C4E0000000062B042C0100296E5A1004633C25D06B5640888182CDBFE595496B463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C0F9E000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-21 06:19:12Z #6\"}"
+    }
+  }
+}
