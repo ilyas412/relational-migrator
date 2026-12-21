@@ -1,0 +1,1860 @@
+{
+  "arah": "sql-sql",
+  "sumber": "SQL Server",
+  "target": "SQL Server",
+  "databases": {
+    "source": "rm_mx_sql_sql_src",
+    "target": "rm_mx_sql_sql_tgt"
+  },
+  "startedAt": "2026-12-21T09:30:03.365Z",
+  "steps": {
+    "snapshot": {
+      "ok": false,
+      "note": "19999 baris, 39.0 dtk, 512 baris/dtk"
+    },
+    "validasiSnapshot": {
+      "ok": false,
+      "note": "validator failed (1 beda, 20000 dibanding); independen BEDA; kosmetik decimal 0"
+    },
+    "cdc": {
+      "ok": false,
+      "note": "timeout 300 dtk menunggu CDC: target identik dengan sumber"
+    },
+    "validasiCdc": {
+      "ok": false,
+      "note": "validator failed (1 beda); independen BEDA; jumlah 5025/5024, 15725/15725"
+    },
+    "jedaLanjut": {
+      "ok": false,
+      "note": "jeda 8 dtk; identik - dtk setelah lanjut; validator failed; ganda 0"
+    },
+    "bersih": {
+      "ok": true,
+      "note": "CDC selesai, tanpa sisa slot/publication/pembaca; DB, job, pipeline, koneksi uji dihapus"
+    }
+  },
+  "details": {
+    "seed": {
+      "customers": 5000,
+      "orders": 15000,
+      "seconds": 21.496
+    },
+    "prerequisites": [
+      {
+        "key": "version",
+        "ok": true
+      },
+      {
+        "key": "snapshot_isolation",
+        "ok": true
+      },
+      {
+        "key": "cdc_database",
+        "ok": true
+      },
+      {
+        "key": "cdc_tables",
+        "ok": true
+      },
+      {
+        "key": "capture_job",
+        "ok": true
+      },
+      {
+        "key": "cdc_retention",
+        "ok": true
+      }
+    ],
+    "plan": {
+      "errors": [],
+      "warnings": [
+        {
+          "table": "dbo.mx_customers",
+          "column": "score",
+          "message": "float SQL Server tidak menyimpan NaN/Infinity; nilai seperti itu masuk error records."
+        }
+      ],
+      "statements": [
+        "CREATE TABLE [dbo].[mx_customers] (\n  [id] int NOT NULL,\n  [name] nvarchar(400) NOT NULL,\n  [email] nvarchar(510) NULL,\n  [balance] decimal(12,2) NULL,\n  [active] bit NULL,\n  [score] float NULL,\n  [born] date NULL,\n  [created_at] datetime2(3) NULL,\n  [notes] nvarchar(max) NULL,\n  PRIMARY KEY ([id])\n)  -- bila belum ada",
+        "CREATE TABLE [dbo].[mx_orders] (\n  [id] int NOT NULL,\n  [customer_id] int NULL,\n  [total] decimal(12,2) NULL,\n  [status] nvarchar(80) NULL,\n  [placed_at] datetime2(3) NULL,\n  PRIMARY KEY ([id])\n)  -- bila belum ada"
+      ],
+      "columns": [
+        {
+          "source": "dbo.mx_customers",
+          "target": "mx_customers",
+          "mode": "table",
+          "strategy": "primaryKey",
+          "estimatedRows": 5000,
+          "columns": [
+            {
+              "name": "id",
+              "type": "int32",
+              "nativeType": "int",
+              "nullable": false
+            },
+            {
+              "name": "name",
+              "type": "string",
+              "nativeType": "nvarchar(400)",
+              "nullable": false
+            },
+            {
+              "name": "email",
+              "type": "string",
+              "nativeType": "nvarchar(510)",
+              "nullable": true
+            },
+            {
+              "name": "balance",
+              "type": "decimal",
+              "nativeType": "decimal(12,2)",
+              "nullable": true
+            },
+            {
+              "name": "active",
+              "type": "boolean",
+              "nativeType": "bit",
+              "nullable": true
+            },
+            {
+              "name": "score",
+              "type": "float64",
+              "nativeType": "float",
+              "nullable": true
+            },
+            {
+              "name": "born",
+              "type": "date",
+              "nativeType": "date",
+              "nullable": true
+            },
+            {
+              "name": "created_at",
+              "type": "timestamp",
+              "nativeType": "datetime2(3)",
+              "nullable": true
+            },
+            {
+              "name": "notes",
+              "type": "text",
+              "nativeType": "nvarchar(max)",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "source": "dbo.mx_orders",
+          "target": "mx_orders",
+          "mode": "table",
+          "strategy": "primaryKey",
+          "estimatedRows": 15000,
+          "columns": [
+            {
+              "name": "id",
+              "type": "int32",
+              "nativeType": "int",
+              "nullable": false
+            },
+            {
+              "name": "customer_id",
+              "type": "int32",
+              "nativeType": "int",
+              "nullable": true
+            },
+            {
+              "name": "total",
+              "type": "decimal",
+              "nativeType": "decimal(12,2)",
+              "nullable": true
+            },
+            {
+              "name": "status",
+              "type": "string",
+              "nativeType": "nvarchar(80)",
+              "nullable": true
+            },
+            {
+              "name": "placed_at",
+              "type": "timestamp",
+              "nativeType": "datetime2(3)",
+              "nullable": true
+            }
+          ]
+        }
+      ]
+    },
+    "mapping": [
+      {
+        "source": "dbo.mx_customers",
+        "target": {
+          "name": "mx_customers",
+          "namespace": "dbo"
+        },
+        "identity": {
+          "strategy": "primaryKey",
+          "columns": [
+            "id"
+          ]
+        },
+        "columns": [
+          "id→id",
+          "name→name",
+          "email→email",
+          "balance→balance",
+          "active→active",
+          "score→score",
+          "born→born",
+          "created_at→created_at",
+          "notes→notes"
+        ]
+      },
+      {
+        "source": "dbo.mx_orders",
+        "target": {
+          "name": "mx_orders",
+          "namespace": "dbo"
+        },
+        "identity": {
+          "strategy": "primaryKey",
+          "columns": [
+            "id"
+          ]
+        },
+        "columns": [
+          "id→id",
+          "customer_id→customer_id",
+          "total→total",
+          "status→status",
+          "placed_at→placed_at"
+        ]
+      }
+    ],
+    "jobSettings": {
+      "autoValidate": "none"
+    },
+    "snapshot": {
+      "seconds": 39.044,
+      "secondsFromCreate": 40.296,
+      "rowsWritten": 19999,
+      "rowsPerSecond": 512,
+      "tables": [
+        {
+          "table": "dbo.mx_customers",
+          "rowsWritten": 4999,
+          "rowsError": 1,
+          "phase": "streaming"
+        },
+        {
+          "table": "dbo.mx_orders",
+          "rowsWritten": 15000,
+          "rowsError": 0,
+          "phase": "streaming"
+        }
+      ]
+    },
+    "validasiSnapshot": {
+      "validator": {
+        "status": "failed",
+        "summary": {
+          "failed": 1,
+          "passed": 1,
+          "tables": 2,
+          "errored": 0,
+          "compared": 20000,
+          "mismatched": 1
+        },
+        "error": null,
+        "tables": [
+          {
+            "table": "dbo.mx_customers",
+            "status": "failed",
+            "sourceCount": 5000,
+            "targetCount": 4999,
+            "compared": 5000,
+            "mismatched": 0,
+            "missing": 1,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": [
+              {
+                "key": {
+                  "id": -2147483648
+                },
+                "problem": "Baris tidak ada di target"
+              }
+            ]
+          },
+          {
+            "table": "dbo.mx_orders",
+            "status": "passed",
+            "sourceCount": 15000,
+            "targetCount": 15000,
+            "compared": 15000,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          }
+        ]
+      },
+      "independen": {
+        "ok": false,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5000,
+            "targetCount": 4999,
+            "missing": 1,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [
+              {
+                "key": "-2147483648",
+                "problem": "tidak ada di target"
+              }
+            ],
+            "cosmeticExamples": []
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15000,
+            "targetCount": 15000,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          }
+        ]
+      }
+    },
+    "targetTypesAfterSnapshot": [
+      {
+        "t": "dbo.mx_customers",
+        "c": "id",
+        "type": "int",
+        "is_nullable": "NO",
+        "collation": null
+      },
+      {
+        "t": "dbo.mx_customers",
+        "c": "name",
+        "type": "nvarchar(400)",
+        "is_nullable": "NO",
+        "collation": "SQL_Latin1_General_CP1_CI_AS"
+      },
+      {
+        "t": "dbo.mx_customers",
+        "c": "email",
+        "type": "nvarchar(510)",
+        "is_nullable": "YES",
+        "collation": "SQL_Latin1_General_CP1_CI_AS"
+      },
+      {
+        "t": "dbo.mx_customers",
+        "c": "balance",
+        "type": "decimal(12,2)",
+        "is_nullable": "YES",
+        "collation": null
+      },
+      {
+        "t": "dbo.mx_customers",
+        "c": "active",
+        "type": "bit",
+        "is_nullable": "YES",
+        "collation": null
+      },
+      {
+        "t": "dbo.mx_customers",
+        "c": "score",
+        "type": "float",
+        "is_nullable": "YES",
+        "collation": null
+      },
+      {
+        "t": "dbo.mx_customers",
+        "c": "born",
+        "type": "date",
+        "is_nullable": "YES",
+        "collation": null
+      },
+      {
+        "t": "dbo.mx_customers",
+        "c": "created_at",
+        "type": "datetime2(3)",
+        "is_nullable": "YES",
+        "collation": null
+      },
+      {
+        "t": "dbo.mx_customers",
+        "c": "notes",
+        "type": "nvarchar(max)",
+        "is_nullable": "YES",
+        "collation": "SQL_Latin1_General_CP1_CI_AS"
+      },
+      {
+        "t": "dbo.mx_orders",
+        "c": "id",
+        "type": "int",
+        "is_nullable": "NO",
+        "collation": null
+      },
+      {
+        "t": "dbo.mx_orders",
+        "c": "customer_id",
+        "type": "int",
+        "is_nullable": "YES",
+        "collation": null
+      },
+      {
+        "t": "dbo.mx_orders",
+        "c": "total",
+        "type": "decimal(12,2)",
+        "is_nullable": "YES",
+        "collation": null
+      },
+      {
+        "t": "dbo.mx_orders",
+        "c": "status",
+        "type": "nvarchar(80)",
+        "is_nullable": "YES",
+        "collation": "SQL_Latin1_General_CP1_CI_AS"
+      },
+      {
+        "t": "dbo.mx_orders",
+        "c": "placed_at",
+        "type": "datetime2(3)",
+        "is_nullable": "YES",
+        "collation": null
+      }
+    ],
+    "cdc": {
+      "ops": {
+        "insert": 100,
+        "update": 100,
+        "delete": 50,
+        "batch": 2000,
+        "pkChange": "mx_customers id 3000 → 300000"
+      },
+      "mutationSeconds": 22.874,
+      "ok": false,
+      "error": "timeout 300 dtk menunggu CDC: target identik dengan sumber",
+      "lastCompare": {
+        "ok": false,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5025,
+            "targetCount": 5024,
+            "missing": 1,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [
+              {
+                "key": "-2147483648",
+                "problem": "tidak ada di target"
+              }
+            ],
+            "cosmeticExamples": []
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          }
+        ]
+      },
+      "secondsToConverge": null,
+      "secondsToLagZero": null,
+      "peakLagMs": 6610,
+      "perMinute": {
+        "peakLagMs": 6743,
+        "cdcEvents": 2252
+      }
+    },
+    "validasiCdc": {
+      "validator": {
+        "status": "failed",
+        "summary": {
+          "failed": 1,
+          "passed": 1,
+          "tables": 2,
+          "errored": 0,
+          "compared": 20750,
+          "mismatched": 1
+        },
+        "error": null,
+        "tables": [
+          {
+            "table": "dbo.mx_customers",
+            "status": "failed",
+            "sourceCount": 5025,
+            "targetCount": 5024,
+            "compared": 5025,
+            "mismatched": 0,
+            "missing": 1,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": [
+              {
+                "key": {
+                  "id": -2147483648
+                },
+                "problem": "Baris tidak ada di target"
+              }
+            ]
+          },
+          {
+            "table": "dbo.mx_orders",
+            "status": "passed",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "compared": 15725,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          }
+        ]
+      },
+      "independen": {
+        "ok": false,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5025,
+            "targetCount": 5024,
+            "missing": 1,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [
+              {
+                "key": "-2147483648",
+                "problem": "tidak ada di target"
+              }
+            ],
+            "cosmeticExamples": []
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          }
+        ]
+      }
+    },
+    "jedaLanjut": {
+      "secondsToPause": 1.02,
+      "pausedSeconds": 8.186,
+      "sourceStateWhilePaused": {
+        "sqlServerCdcSessions": []
+      },
+      "targetChangedWhilePaused": false,
+      "ok": false,
+      "error": "timeout 300 dtk menunggu jeda/lanjut: target identik dengan sumber",
+      "lastCompare": {
+        "ok": false,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5030,
+            "targetCount": 5029,
+            "missing": 1,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [
+              {
+                "key": "-2147483648",
+                "problem": "tidak ada di target"
+              }
+            ],
+            "cosmeticExamples": []
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          }
+        ]
+      },
+      "secondsToConverge": null,
+      "secondsToLagZero": null,
+      "peakLagMs": 7523,
+      "validator": {
+        "status": "failed",
+        "summary": {
+          "failed": 1,
+          "passed": 1,
+          "tables": 2,
+          "errored": 0,
+          "compared": 20755,
+          "mismatched": 1
+        },
+        "error": null,
+        "tables": [
+          {
+            "table": "dbo.mx_customers",
+            "status": "failed",
+            "sourceCount": 5030,
+            "targetCount": 5029,
+            "compared": 5030,
+            "mismatched": 0,
+            "missing": 1,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": [
+              {
+                "key": {
+                  "id": -2147483648
+                },
+                "problem": "Baris tidak ada di target"
+              }
+            ]
+          },
+          {
+            "table": "dbo.mx_orders",
+            "status": "passed",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "compared": 15725,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          }
+        ]
+      },
+      "independen": {
+        "ok": false,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5030,
+            "targetCount": 5029,
+            "missing": 1,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [
+              {
+                "key": "-2147483648",
+                "problem": "tidak ada di target"
+              }
+            ],
+            "cosmeticExamples": []
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 0,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": []
+          }
+        ]
+      },
+      "duplicates": 0
+    },
+    "final": {
+      "status": "completed",
+      "error": null,
+      "rowsError": 1,
+      "cdcResources": {},
+      "runs": [
+        {
+          "run_number": 2,
+          "worker_id": "rm-api-1",
+          "status": "completed",
+          "started_at": "2026-12-21T09:36:56.307Z",
+          "finished_at": "2026-12-21T09:42:02.506Z",
+          "error": null
+        },
+        {
+          "run_number": 1,
+          "worker_id": "rm-api-1",
+          "status": "paused",
+          "started_at": "2026-12-21T09:30:38.221Z",
+          "finished_at": "2026-12-21T09:36:47.560Z",
+          "error": null
+        }
+      ]
+    },
+    "leftoversAfterStop": {
+      "sqlServerCdcSessions": []
+    },
+    "errorRecords": {
+      "open": 1,
+      "resolved": 0,
+      "ignored": 0,
+      "examples": [
+        {
+          "id": 21719,
+          "table_key": "dbo.mx_customers",
+          "stage": "writer",
+          "op": "insert",
+          "payload": {
+            "op": "insert",
+            "after": {
+              "id": -2147483648,
+              "born": "1970-01-01",
+              "name": "batas bawah int32",
+              "email": null,
+              "notes": null,
+              "score": 6850.001000000001,
+              "active": true,
+              "balance": "-0.5",
+              "created_at": "2020-01-25T07:20:00.000000"
+            },
+            "tableKey": "dbo.mx_customers"
+          },
+          "error": "Failed to acquire a connection from the pool: operation timed out for an unknown reason",
+          "attempts": 1,
+          "status": "open",
+          "created_at": "2026-12-21T09:31:08.779Z",
+          "updated_at": "2026-12-21T09:31:08.779Z"
+        }
+      ]
+    },
+    "jobLogs": {
+      "total": 23,
+      "warnOrError": [
+        {
+          "ts": "2026-12-21T09:31:08.895Z",
+          "level": "warn",
+          "message": "1 baris gagal dan masuk error records"
+        }
+      ],
+      "last": [
+        "2026-12-21T09:42:02.502Z info CDC dihentikan dan job diselesaikan",
+        "2026-12-21T09:42:02.501Z info Sumber daya CDC di sumber dihapus",
+        "2026-12-21T09:37:02.414Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-21T09:36:56.392Z info CDC dilanjutkan dari checkpoint LSN 0000002C:00000080:0005",
+        "2026-12-21T09:36:56.390Z info Job dimulai di worker rm-api-1 (run ke-2)",
+        "2026-12-21T09:36:47.555Z info Job dijeda",
+        "2026-12-21T09:31:53.348Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-21T09:31:28.335Z info CDC mengalir · lag 6,5 dtk",
+        "2026-12-21T09:31:18.325Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-21T09:31:17.267Z info CDC dimulai dari LSN 0000002B:00000A33:0038",
+        "2026-12-21T09:31:17.266Z info Snapshot selesai untuk semua tabel",
+        "2026-12-21T09:31:17.259Z info Snapshot dbo.mx_orders selesai: 15.000 baris ditulis dalam 38,5 dtk",
+        "2026-12-21T09:31:16.195Z info Snapshot dbo.mx_customers selesai: 4.999 baris ditulis dalam 37,5 dtk, 1 error",
+        "2026-12-21T09:31:08.895Z warn 1 baris gagal dan masuk error records",
+        "2026-12-21T09:31:08.486Z info Snapshot dbo.mx_customers: 0 / ~5.000 baris (0%) · 0 baris/dtk",
+        "2026-12-21T09:31:08.486Z info Snapshot dbo.mx_orders: 0 / ~15.000 baris (0%) · 0 baris/dtk",
+        "2026-12-21T09:30:58.487Z info Snapshot dbo.mx_orders: 0 / ~15.000 baris (0%) · 0 baris/dtk",
+        "2026-12-21T09:30:58.486Z info Snapshot dbo.mx_customers: 0 / ~5.000 baris (0%) · 0 baris/dtk",
+        "2026-12-21T09:30:48.486Z info Snapshot dbo.mx_customers: 0 / ~5.000 baris (0%) · 0 baris/dtk",
+        "2026-12-21T09:30:48.487Z info Snapshot dbo.mx_orders: 0 / ~15.000 baris (0%) · 0 baris/dtk",
+        "2026-12-21T09:30:38.484Z info Snapshot 2 tabel (paralel 2)",
+        "2026-12-21T09:30:38.483Z info CDC disiapkan",
+        "2026-12-21T09:30:38.428Z info Job dimulai di worker rm-api-1 (run ke-1)"
+      ]
+    },
+    "journal": {
+      "totalLines": 0,
+      "warnOrError": [],
+      "warnOrErrorCount": 0
+    },
+    "throughput": [
+      {
+        "minute": "2026-12-21T09:31:00.000Z",
+        "written": 22251,
+        "errors": 1,
+        "cdcEvents": 2252,
+        "lagMs": 6743,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-21T09:32:00.000Z",
+        "written": 0,
+        "errors": 0,
+        "cdcEvents": 0,
+        "lagMs": 0,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-21T09:33:00.000Z",
+        "written": 0,
+        "errors": 0,
+        "cdcEvents": 0,
+        "lagMs": 0,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-21T09:34:00.000Z",
+        "written": 0,
+        "errors": 0,
+        "cdcEvents": 0,
+        "lagMs": 0,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-21T09:35:00.000Z",
+        "written": 0,
+        "errors": 0,
+        "cdcEvents": 0,
+        "lagMs": 0,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-21T09:36:00.000Z",
+        "written": 25,
+        "errors": 0,
+        "cdcEvents": 25,
+        "lagMs": 7523,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-21T09:37:00.000Z",
+        "written": 0,
+        "errors": 0,
+        "cdcEvents": 0,
+        "lagMs": 888,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-21T09:38:00.000Z",
+        "written": 0,
+        "errors": 0,
+        "cdcEvents": 0,
+        "lagMs": 0,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-21T09:39:00.000Z",
+        "written": 0,
+        "errors": 0,
+        "cdcEvents": 0,
+        "lagMs": 0,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-21T09:40:00.000Z",
+        "written": 0,
+        "errors": 0,
+        "cdcEvents": 0,
+        "lagMs": 0,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-21T09:41:00.000Z",
+        "written": 0,
+        "errors": 0,
+        "cdcEvents": 0,
+        "lagMs": 0,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-21T09:42:00.000Z",
+        "written": 0,
+        "errors": 0,
+        "cdcEvents": 0,
+        "lagMs": 0,
+        "backlogBytes": null
+      }
+    ],
+    "lagSamples": [
+      [
+        "09:30:37",
+        null,
+        null,
+        "queued"
+      ],
+      [
+        "09:30:42",
+        null,
+        "connecting",
+        "running"
+      ],
+      [
+        "09:30:48",
+        null,
+        "connecting",
+        "running"
+      ],
+      [
+        "09:30:53",
+        null,
+        "connecting",
+        "running"
+      ],
+      [
+        "09:30:58",
+        null,
+        "connecting",
+        "running"
+      ],
+      [
+        "09:31:03",
+        null,
+        "connecting",
+        "running"
+      ],
+      [
+        "09:31:08",
+        null,
+        "connecting",
+        "running"
+      ],
+      [
+        "09:31:13",
+        null,
+        "connecting",
+        "running"
+      ],
+      [
+        "09:31:18",
+        null,
+        "connecting",
+        "running"
+      ],
+      [
+        "09:31:23",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:31:28",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:31:29",
+        6537,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:30",
+        6537,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:31",
+        1851,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:32",
+        1851,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:33",
+        3853,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:34",
+        3853,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:35",
+        5752,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:36",
+        5752,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:37",
+        1382,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:38",
+        1382,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:39",
+        2733,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:40",
+        2733,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:41",
+        4732,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:42",
+        4732,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:43",
+        6610,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:44",
+        6610,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:45",
+        3740,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:46",
+        3740,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:47",
+        5740,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:48",
+        5740,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:49",
+        3733,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:50",
+        3733,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:51",
+        5733,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:52",
+        5733,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:53",
+        567,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:31:58",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:32:03",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:32:08",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:32:13",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:32:18",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:32:23",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:32:28",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:32:33",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:32:38",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:32:43",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:32:48",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:32:53",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:32:58",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:33:03",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:33:08",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:33:13",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:33:18",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:33:23",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:33:28",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:33:33",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:33:38",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:33:43",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:33:48",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:33:53",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:33:58",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:34:03",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:34:08",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:34:13",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:34:18",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:34:24",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:34:28",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:34:34",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:34:39",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:34:44",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:34:49",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:34:54",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:34:59",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:35:04",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:35:09",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:35:14",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:35:19",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:35:24",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:35:29",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:35:34",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:35:39",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:35:44",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:35:49",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:35:54",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:35:59",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:36:04",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:36:09",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:36:14",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:36:19",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:36:24",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:36:29",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:36:35",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:36:40",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:36:45",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:36:50",
+        0,
+        "idle",
+        "paused"
+      ],
+      [
+        "09:36:55",
+        0,
+        "idle",
+        "paused"
+      ],
+      [
+        "09:36:59",
+        7523,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:37:00",
+        7523,
+        "streaming",
+        "running"
+      ],
+      [
+        "09:37:05",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:37:10",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:37:15",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:37:20",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:37:25",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:37:30",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:37:35",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:37:40",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:37:45",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:37:50",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:37:55",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:38:00",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:38:05",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:38:10",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:38:15",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:38:20",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:38:25",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:38:30",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:38:35",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:38:40",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:38:45",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:38:50",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:38:55",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:39:00",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:39:05",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:39:10",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:39:15",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:39:20",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:39:25",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:39:30",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:39:35",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:39:40",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:39:45",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:39:51",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:39:56",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:40:01",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:40:06",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:40:11",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:40:16",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:40:21",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:40:26",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:40:31",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:40:36",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:40:41",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:40:46",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:40:51",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:40:56",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:41:01",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:41:06",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:41:11",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:41:16",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:41:21",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:41:26",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:41:31",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:41:36",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:41:41",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:41:46",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:41:51",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:41:56",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "09:42:01",
+        0,
+        "idle",
+        "running"
+      ]
+    ]
+  },
+  "errors": [],
+  "finishedAt": "2026-12-21T09:42:10.396Z"
+}

@@ -339,7 +339,9 @@ async function restartSqlServer() {
   const s = Date.now()
   // systemd user bus: XDG_RUNTIME_DIR is not always set in non-login shells (sqlserver-uji.sh sets it the same way)
   const env = { ...process.env, XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 1000}` }
-  execFileSync("systemctl", ["--user", "restart", "sqlserver-rm.service"], { stdio: "ignore", timeout: 300_000, env })
+  // SQLSERVER_UNIT: container varian (sqlserver-uji.sh dengan SQLSERVER_VERSI/SQLSERVER_EDISI), mis. sqlserver-rm-2019
+  const unit = `${process.env.SQLSERVER_UNIT || "sqlserver-rm"}.service`
+  execFileSync("systemctl", ["--user", "restart", unit], { stdio: "ignore", timeout: 300_000, env })
   // saat start SQL Server menolak login sebentar (pemulihan database): coba lagi sampai login dan database sumber siap
   await waitFor("SQL Server hidup", 600_000, async () =>
     msDo(srcEng === "sql" ? SRC_DB : TGT_DB, async (p) => (await p.request().query("SELECT 1 AS x")).recordset.length === 1).catch(() => false)

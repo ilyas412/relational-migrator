@@ -110,6 +110,11 @@ export function sqlErrorNumbers(err: unknown): number[] {
   return out.filter((n): n is number => typeof n === "number")
 }
 
+/** Express has neither SQL Server Agent (capture and cleanup jobs) nor Change Data Capture itself. */
+export function expressCdcMessage(edition: string): string {
+  return `CDC butuh SQL Server Agent (Standard/Enterprise): ${edition || "edisi Express"} tidak punya SQL Server Agent maupun Change Data Capture. Mode Snapshot saja tetap bisa dipakai.`
+}
+
 export class SqlServerConnector implements SourceConnector, TargetConnector {
   readonly type = "sqlserver" as const
   private poolPromise: Promise<Pool> | null = null
@@ -370,6 +375,13 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     return Number(r.N)
   }
 
+  async cdcUnavailable(): Promise<string | null> {
+    const [r] = await this.query<{ EE: number; ED: string }>(
+      `SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS EE, CAST(SERVERPROPERTY('Edition') AS nvarchar(100)) AS ED`
+    )
+    return r && (r.EE === 4 || /express/i.test(r.ED)) ? expressCdcMessage(r.ED) : null
+  }
+
   async checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]> {
     const out: Prerequisite[] = []
     const [info] = await this.query<{ V: string; ED: string; EE: number; DB: string; CDC: boolean; SI: string; RCSI: boolean; U: string }>(
@@ -386,13 +398,10 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
       label: "Versi dan edisi SQL Server",
       ok: major >= 15 && !(forCdc && express),
       severity: "error",
-      detail: `${info.ED} versi ${info.V}${major && major < 15 ? " (butuh SQL Server 2019 atau lebih baru)" : ""}${forCdc && express ? "; edisi Express tidak punya Change Data Capture" : ""}`,
-      fix:
-        major && major < 15
-          ? "Butuh SQL Server 2019 (15.x) atau lebih baru"
-          : forCdc && express
-            ? "CDC butuh edisi Developer (uji), Standard, atau Enterprise; Express tidak didukung"
-            : undefined,
+      detail: `${info.ED} versi ${info.V}${major && major < 15 ? " (butuh SQL Server 2019 atau lebih baru)" : ""}${forCdc && express ? `; ${expressCdcMessage(info.ED)}` : ""}`,
+      // Express: no command fixes it (the detail says to use Standard/Enterprise or snapshot only); the fix box is for
+      // commands to copy
+      fix: major && major < 15 ? "Butuh SQL Server 2019 (15.x) atau lebih baru" : undefined,
     })
     const computed = (tables as SqlServerTable[]).filter((t) => t.computed?.length)
     if (computed.length) {
@@ -415,7 +424,9 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
           : `ALLOW_SNAPSHOT_ISOLATION = ${info.SI}. Snapshot konsisten (dan sambungannya dengan CDC tanpa celah) butuh transaksi SNAPSHOT.${forCdc ? "" : " Tanpa itu, snapshot saja dibaca dengan READ COMMITTED (tidak konsisten antarbatch bila sumber ditulis)."}`,
       fix: info.SI === "ON" ? undefined : `ALTER DATABASE ${quoteMs(info.DB)} SET ALLOW_SNAPSHOT_ISOLATION ON;  -- version store di tempdb; tidak memblokir pembaca/penulis`,
     })
-    if (!forCdc) return out
+    // Express: the edition row already says CDC is impossible; rows telling a DBA to enable CDC or start the
+    // capture job would only send them after something the edition cannot do
+    if (!forCdc || express) return out
 
     out.push({
       key: "cdc_database",
@@ -802,6 +813,8 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
   }
 
   async prepareCdc(ctx: { jobSeq: number; jobKey: string; tables: TableSchema[]; resources: CdcResources }) {
+    const unavailable = await this.cdcUnavailable()
+    if (unavailable) throw new Error(unavailable)
     const [db] = await this.query<{ CDC: boolean; DB: string }>(`SELECT is_cdc_enabled AS CDC, DB_NAME() AS DB FROM sys.databases WHERE name = DB_NAME()`)
     if (!db?.CDC) throw new Error(`CDC belum aktif di database ${db?.DB ?? this.cfg.database}: jalankan EXEC sys.sp_cdc_enable_db (sebagai sysadmin)`)
     const instances = await this.query<{ S: string; T: string }>(
@@ -1031,6 +1044,12 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
 
   async write(ops: WriteOp[]): Promise<void> {
     if (!ops.length) return
+    // Column metadata (identity, computed) is read through the pool, so it has to be read before this write holds a
+    // pooled connection for its transaction: parallel first writes, as many as the pool has connections, each held
+    // one and waited for a second until the pool timed out (30 s; laporan/sqlserver-2019, temuan 17)
+    const tables = new Set<string>()
+    for (const op of ops) if (op.kind === "upsert" || op.kind === "insert" || op.kind === "replaceChildren") tables.add(op.table)
+    await Promise.all([...tables].map((t) => this.meta(this.planFor(t))))
     const pool = await this.getPool()
     const tx = new sql.Transaction(pool)
     await tx.begin()

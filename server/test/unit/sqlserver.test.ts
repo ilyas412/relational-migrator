@@ -156,3 +156,23 @@ describe("SQL Server bind values", () => {
     expect(toSqlServerBind("2024-02-29 12:00:00.5", "timestamp", "datetime2(6)")).toBe("2024-02-29T12:00:00.500000")
   })
 })
+
+describe("SQL Server Express", () => {
+  it("pesan CDC menyebut SQL Server Agent dan edisi yang dibutuhkan", async () => {
+    const { expressCdcMessage } = await import("../../src/connectors/sqlserver/connector.js")
+    const m = expressCdcMessage("Express Edition (64-bit)")
+    expect(m).toContain("CDC butuh SQL Server Agent (Standard/Enterprise)")
+    expect(m).toContain("Express Edition (64-bit)")
+    expect(m).toMatch(/Snapshot saja/)
+  })
+})
+
+describe("galat sementara SQL Server", () => {
+  it("pool mssql yang tidak dapat koneksi tepat waktu diulang, bukan dicatat sebagai baris galat", async () => {
+    const { isTransientError } = await import("../../src/connectors/registry.js")
+    const err = Object.assign(new Error("Failed to acquire a connection from the pool: operation timed out for an unknown reason"), { name: "TimeoutError" })
+    expect(isTransientError(err)).toBe(true)
+    expect(isTransientError(new Error("Violation of PRIMARY KEY constraint"))).toBe(false)
+  })
+})
+

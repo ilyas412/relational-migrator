@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # SQL Server uji untuk konektor SQL Server: SQL Server 2022 Developer (container podman rootless, layanan systemd user).
+# Versi/edisi lain lewat variabel lingkungan (container dan volume sendiri, port tetap 1433, hanya satu yang boleh hidup):
+#   SQLSERVER_VERSI=2019 server/scripts/sqlserver-uji.sh pasang       # mcr.microsoft.com/mssql/server:2019-latest
+#   SQLSERVER_EDISI=Express server/scripts/sqlserver-uji.sh pasang     # Express: tanpa SQL Server Agent, tanpa CDC
 #
 #   server/scripts/sqlserver-uji.sh pasang       # sekali: password acak, container, lalu konfigurasi
 #   server/scripts/sqlserver-uji.sh konfigurasi  # database rm_uji, CDC database, login/user rm_cdc dan rm_app (aman diulang)
@@ -14,10 +17,21 @@
 # Edisi Developer (MSSQL_PID=Developer): gratis untuk uji, punya CDC. Produksi butuh Standard/Enterprise (Express tidak punya CDC).
 set -euo pipefail
 
-IMAGE="${SQLSERVER_IMAGE:-mcr.microsoft.com/mssql/server:2022-latest}"
-NAME=sqlserver-rm
+VERSI="${SQLSERVER_VERSI:-2022}"
+EDISI="${SQLSERVER_EDISI:-Developer}"
+case "$VERSI" in 2019|2022) ;; *) echo "sqlserver-uji: SQLSERVER_VERSI harus 2019 atau 2022" >&2; exit 2 ;; esac
+case "$EDISI" in Developer|Express) ;; *) echo "sqlserver-uji: SQLSERVER_EDISI harus Developer atau Express" >&2; exit 2 ;; esac
+IMAGE="${SQLSERVER_IMAGE:-mcr.microsoft.com/mssql/server:${VERSI}-latest}"
+# varian bawaan (2022 Developer) tetap memakai nama lama; varian lain mendapat akhiran
+SUFFIX=""
+[ "$VERSI" = 2022 ] || SUFFIX="-$VERSI"
+[ "$EDISI" = Developer ] || SUFFIX="$SUFFIX-$(echo "$EDISI" | tr 'A-Z' 'a-z')"
+NAME="sqlserver-rm$SUFFIX"
 PORT=1433
-VOL=sqlserver-rm-data
+VOL="$NAME-data"
+# Express tidak punya SQL Server Agent (job capture/cleanup CDC), jadi CDC tidak bisa diaktifkan
+AGENT=true
+[ "$EDISI" = Express ] && AGENT=false
 ENV_FILE="$HOME/sqlserver-rm.env"
 UNIT_DIR="$HOME/.config/containers/systemd"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -53,7 +67,7 @@ write_unit() {
   mkdir -p "$UNIT_DIR"
   cat >"$UNIT_DIR/$NAME.container" <<EOF
 [Unit]
-Description=SQL Server 2022 Developer untuk uji konektor SQL Server (relational-migrator)
+Description=SQL Server $VERSI $EDISI untuk uji konektor SQL Server (Portage)
 
 [Container]
 ContainerName=$NAME
@@ -61,9 +75,9 @@ Image=$IMAGE
 PublishPort=127.0.0.1:$PORT:1433
 Volume=$VOL:/var/opt/mssql
 Environment=ACCEPT_EULA=Y
-Environment=MSSQL_PID=Developer
-# SQL Server Agent menjalankan job capture dan cleanup CDC
-Environment=MSSQL_AGENT_ENABLED=true
+Environment=MSSQL_PID=$EDISI
+# SQL Server Agent menjalankan job capture dan cleanup CDC (Express: tidak ada)
+Environment=MSSQL_AGENT_ENABLED=$AGENT
 Environment=MSSQL_MEMORY_LIMIT_MB=2048
 Environment=TZ=UTC
 # hanya MSSQL_SA_PASSWORD yang dipakai container; berkas lengkap tetap di ~/sqlserver-rm.env
@@ -88,12 +102,12 @@ write_container_env() {
 
 cmd_pasang() {
   command -v podman >/dev/null || die "podman belum terpasang"
-  local free_gb
+  local free_gb need=8
   free_gb=$(df -BG --output=avail "$HOME" | tail -1 | tr -dc '0-9')
-  [ "$free_gb" -ge 8 ] || die "ruang disk kosong ${free_gb} GB, butuh ±8 GB"
-  if podman ps --format '{{.Names}}' | grep -qx 'oracle-rm\(-21\)\?'; then
-    die "container Oracle masih hidup; RAM VM tidak cukup untuk keduanya (bash server/scripts/oracle-uji.sh henti)"
-  fi
+  # image ±1,5 GB (sudah ada = tidak diunduh) + data dan log uji ±2 GB + cadangan
+  podman image exists "$IMAGE" && need=3
+  [ "$free_gb" -ge "$need" ] || die "ruang disk kosong ${free_gb} GB, butuh ±${need} GB"
+  other_running
   if [ ! -f "$ENV_FILE" ]; then
     umask 077
     {
@@ -113,7 +127,17 @@ cmd_pasang() {
   systemctl --user start "$NAME.service"
   wait_ready
   configure
-  echo "selesai: SQL Server uji siap di 127.0.0.1:$PORT (database rm_uji)"
+  echo "selesai: SQL Server $VERSI $EDISI uji siap di 127.0.0.1:$PORT (database rm_uji)"
+}
+
+# Oracle atau varian SQL Server lain yang masih hidup: RAM tidak cukup, dan port 1433 dipakai bersama.
+other_running() {
+  if podman ps --format '{{.Names}}' | grep -qx 'oracle-rm\(-21\)\?'; then
+    die "container Oracle masih hidup; RAM VM tidak cukup untuk keduanya (bash server/scripts/oracle-uji.sh henti)"
+  fi
+  local other
+  other=$(podman ps --format '{{.Names}}' | grep -x 'sqlserver-rm.*' | grep -vx "$NAME" | head -1 || true)
+  [ -z "$other" ] || die "container $other masih hidup (port 1433 dipakai bersama); hentikan dulu varian itu"
 }
 
 # Database uji rm_uji, CDC database, snapshot isolation, login rm_cdc (pembaca CDC, hak minimum) dan rm_app (target).
@@ -133,7 +157,7 @@ ELSE ALTER LOGIN rm_app WITH PASSWORD = '${app_pw}';
 ALTER DATABASE rm_uji SET ALLOW_SNAPSHOT_ISOLATION ON;
 SQL
   db_users rm_uji
-  echo "konfigurasi: rm_uji (CDC aktif, snapshot isolation), login rm_cdc (pembaca CDC) dan rm_app (target)"
+  echo "konfigurasi: rm_uji (snapshot isolation$([ "$AGENT" = true ] && echo ", CDC aktif")), login rm_cdc (pembaca CDC) dan rm_app (target)"
 }
 
 # Hak di satu database uji (dipanggil juga oleh skrip uji untuk database rm_* baru):
@@ -146,7 +170,8 @@ db_users() {
   case "$db" in rm_*) ;; *) die "hanya database uji berawalan rm_ ($db)" ;; esac
   sql "$db" <<'SQL' >/dev/null
 SET NOCOUNT ON;
-IF (SELECT is_cdc_enabled FROM sys.databases WHERE name = DB_NAME()) = 0 EXEC sys.sp_cdc_enable_db;
+-- Express (EngineEdition 4) tidak bisa CDC: database tetap dipakai untuk uji snapshot dan pesan prasyarat
+IF (SELECT is_cdc_enabled FROM sys.databases WHERE name = DB_NAME()) = 0 AND CAST(SERVERPROPERTY('EngineEdition') AS int) <> 4 EXEC sys.sp_cdc_enable_db;
 IF USER_ID('rm_cdc') IS NULL CREATE USER rm_cdc FOR LOGIN rm_cdc;
 IF USER_ID('rm_app') IS NULL CREATE USER rm_app FOR LOGIN rm_app;
 ALTER ROLE db_datareader ADD MEMBER rm_cdc;
@@ -198,9 +223,7 @@ case "$cmd" in
   konfigurasi) configure ;;
   db) shift; cmd_db "$@" ;;
   mulai)
-    if podman ps --format '{{.Names}}' | grep -qx 'oracle-rm\(-21\)\?'; then
-      die "container Oracle masih hidup; RAM VM tidak cukup untuk keduanya (bash server/scripts/oracle-uji.sh henti)"
-    fi
+    other_running
     systemctl --user start "$NAME.service"; wait_ready ;;
   henti) systemctl --user stop "$NAME.service" ;;
   status) cmd_status ;;

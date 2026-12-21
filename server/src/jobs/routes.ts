@@ -180,6 +180,11 @@ export async function jobRoutes(app: FastifyInstance) {
       throw badRequest(`Pipeline belum valid: ${compiled.errors.slice(0, 5).map((e) => `${e.table ?? ""} ${e.message}`).join("; ")}`, compiled.errors)
     }
     await checkDependencies(user, body.dependsOn)
+    if (body.mode !== "snapshot") {
+      // a source that can never stream changes (SQL Server Express) is refused now, not after the snapshot
+      const reason = await withConnector(await getConnectionConfig(pipeline.source_connection_id), async (c) => (c.cdcUnavailable ? c.cdcUnavailable() : null)).catch(() => null)
+      if (reason) throw badRequest(reason)
+    }
     const settings = jobSettingsSchema.parse(body.settings)
     const { rows } = await pool.query<JobRow>(
       `INSERT INTO jobs(name, pipeline_id, pipeline_version, source_connection_id, target_connection_id, definition, mode,
