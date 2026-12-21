@@ -1,0 +1,13 @@
+ddl_tambah_kolom	LOLOS	kolom baru ikut tereplikasi
+ddl_hapus_kolom	LOLOS	replikasi tetap jalan setelah kolom dihapus
+ddl_truncate	LOLOS	target ikut dikosongkan
+backlog_setelah_jeda	LOLOS	6.000 transaksi tertunda diterapkan dalam 4.5 dtk (~1343 transaksi/dtk)
+target_mati	LOLOS	pulih dan identik 4 dtk setelah target kembali (gangguan 3 dtk)
+sumber_mati	LOLOS	pulih dan identik 21 dtk setelah sumber kembali (gangguan 21 dtk)
+putus_replikasi	LOLOS	pulih, identik 2 dtk kemudian
+api_mati_cdc	LOLOS	tanpa hilang/ganda, identik 3 dtk setelah restart
+api_mati_snapshot	LOLOS	snapshot diulang/dilanjutkan tanpa hilang/ganda
+tulis_saat_snapshot	LOLOS	12 putaran tulis selama snapshot; hasil konsisten
+transaksi_terbuka	LOLOS	isi transaksi yang terbuka saat snapshot tidak hilang
+nilai_ekstrem	LOLOS	10 sama, 2 error record, 0 beda/hilang tanpa error; 0 baris normal ikut gagal; job running
+tanpa_kunci_primer	LOLOS	isi tabel tanpa PK sama (multiset)

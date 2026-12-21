@@ -70,8 +70,8 @@ const S = {
   pgSuperPass: secret("postgres_superuser_password"),
   // field berisi password diikuti keterangan; password = kata pertama
   myRootPass: secret("mysql_root_password").split(/\s+/)[0],
-  adminEmail: secret("app_admin_email"),
-  adminPass: secret("app_admin_password"),
+  adminEmail: process.env.MATRIX_ADMIN_EMAIL ?? secret("app_admin_email"),
+  adminPass: process.env.MATRIX_ADMIN_PASSWORD ?? secret("app_admin_password"),
 }
 let mongoUri = ""
 let mongoUser = ""
@@ -1224,7 +1224,8 @@ function leftoverCount(l: Record<string, any>): number {
 }
 
 // ───────────────────────── API aplikasi ─────────────────────────
-const API = "http://127.0.0.1:4000"
+// MATRIX_API: instance uji lain (mis. kode cabang di :4100); bawaan layanan produksi
+const API = process.env.MATRIX_API ?? "http://127.0.0.1:4000"
 let cookie = ""
 async function api<T = any>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(`${API}${url}`, {

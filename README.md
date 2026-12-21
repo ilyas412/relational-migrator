@@ -226,7 +226,7 @@ Di form koneksi MongoDB isi *Replica set* = `rs0` (atau pakai connection string 
 
 **Oracle** (19c ke atas; diuji di Oracle Free 23ai dan Oracle XE 21c; 19c dan RAC belum diuji, kode tidak memakai fitur khusus 21c/23ai; pada RAC, CDC membaca thread redo semua instance dengan jeda jendela 3,5 dtk) — lihat [Oracle](#oracle) untuk persiapan lengkap DBA.
 
-**SQL Server** (2019 ke atas; diuji di SQL Server 2022 Developer di Linux) — CDC bawaan SQL Server (`sp_cdc_enable_db` / `sp_cdc_enable_table`, SQL Server Agent berjalan). Edisi produksi harus mendukung CDC: Standard atau Enterprise (bukan Express; Developer hanya untuk uji). Lihat [SQL Server](#sql-server) untuk persiapan lengkap DBA.
+**SQL Server** (2019 ke atas; diuji di SQL Server 2022 dan 2019 Developer di Linux, serta 2022 Express untuk snapshot saja) — CDC bawaan SQL Server (`sp_cdc_enable_db` / `sp_cdc_enable_table`, SQL Server Agent berjalan). Edisi produksi harus mendukung CDC: Standard atau Enterprise (bukan Express; Developer hanya untuk uji). Lihat [SQL Server](#sql-server) untuk persiapan lengkap DBA.
 
 Halaman **Koneksi → Skema → Prasyarat CDC** dan tombol **Cek rencana** di pipeline memeriksa semua ini dan menampilkan perintah perbaikannya.
 
@@ -328,7 +328,7 @@ Konektor SQL Server memakai driver `mssql` (tedious, JavaScript murni, tanpa ODB
 
 ### Persiapan DBA
 
-Edisi: CDC butuh SQL Server Agent, jadi **Express tidak bisa** dipakai sebagai sumber CDC (snapshot saja tetap bisa). Di Linux, Agent diaktifkan dengan `MSSQL_AGENT_ENABLED=true` atau `mssql-conf set sqlagent.enabled true`.
+Edisi: CDC butuh SQL Server Agent, jadi **Express tidak bisa** dipakai sebagai sumber CDC (snapshot saja tetap bisa). Untuk sumber Express, halaman Prasyarat CDC dan pembuatan job CDC (mode *Snapshot + CDC* atau *CDC saja*) langsung menolak dengan pesan "CDC butuh SQL Server Agent (Standard/Enterprise)"; job *Snapshot saja* berjalan biasa. Di Linux, Agent diaktifkan dengan `MSSQL_AGENT_ENABLED=true` atau `mssql-conf set sqlagent.enabled true`.
 
 ```sql
 -- 1. sekali per database (sysadmin): CDC dan snapshot isolation untuk snapshot konsisten tanpa mengunci tabel
@@ -355,7 +355,7 @@ ALTER ROLE db_owner ADD MEMBER rm_app;            -- atau db_ddladmin + db_dataw
 EXEC sys.sp_cdc_change_job @job_type = N'cleanup', @retention = 4320;
 ```
 
-Aplikasi **tidak pernah** mengaktifkan CDC, snapshot isolation, atau grant sendiri: halaman **Prasyarat CDC** memeriksa semuanya (edisi dan versi, snapshot isolation, CDC database, CDC per tabel, kolom yang belum ditangkap, job capture berjalan, retensi, hak `VIEW DATABASE STATE`) dan menampilkan perintah di atas untuk DBA. Untuk VM uji, `server/scripts/sqlserver-uji.sh` memasang SQL Server 2022 Developer di podman dan menyiapkan semua ini.
+Aplikasi **tidak pernah** mengaktifkan CDC, snapshot isolation, atau grant sendiri: halaman **Prasyarat CDC** memeriksa semuanya (edisi dan versi, snapshot isolation, CDC database, CDC per tabel, kolom yang belum ditangkap, job capture berjalan, retensi, hak `VIEW DATABASE STATE`) dan menampilkan perintah di atas untuk DBA. Untuk VM uji, `server/scripts/sqlserver-uji.sh` memasang SQL Server 2022 Developer di podman dan menyiapkan semua ini; `SQLSERVER_VERSI=2019` dan `SQLSERVER_EDISI=Express` memasang varian lain (container sendiri, port 1433 yang sama, hanya satu yang boleh hidup). Hasil uji 2019 dan Express: `laporan/sqlserver-2019/LAPORAN.md`.
 
 **Mengubah struktur tabel sumber** (prosedur DBA):
 

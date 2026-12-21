@@ -1,0 +1,13 @@
+ddl_tambah_kolom	LOLOS	kolom baru ikut tereplikasi
+ddl_hapus_kolom	LOLOS	replikasi tetap jalan setelah kolom dihapus
+ddl_truncate	LOLOS	target ikut dikosongkan
+backlog_setelah_jeda	LOLOS	6.000 transaksi tertunda diterapkan dalam 7.7 dtk (~778 transaksi/dtk)
+target_mati	LOLOS	pulih dan identik 27 dtk setelah target kembali (gangguan 18 dtk)
+sumber_mati	LOLOS	pulih dan identik 15 dtk setelah sumber kembali (gangguan 2 dtk)
+putus_replikasi	LOLOS	pulih, identik 13 dtk kemudian
+api_mati_cdc	LOLOS	tanpa hilang/ganda, identik 3 dtk setelah restart
+api_mati_snapshot	LOLOS	snapshot diulang/dilanjutkan tanpa hilang/ganda
+tulis_saat_snapshot	LOLOS	420 putaran tulis selama snapshot; hasil konsisten
+transaksi_terbuka	LOLOS	isi transaksi yang terbuka saat snapshot tidak hilang
+nilai_ekstrem	LOLOS	8 sama, 6 error record, 0 beda/hilang tanpa error; 0 baris normal ikut gagal; job running
+tanpa_kunci_primer	TERTANGANI	job menolak dengan pesan jelas; UPDATE/DELETE di sumber tetap jalan. Pesan: job gagal: Tabel tanpa primary key harus diberi REPLICA IDENTITY FULL sebelum CDC (jika tidak, UPDATE/DELETE di aplikasi sumber akan gagal): ALTER TABLE "public"."kt_nopk" REPLICA IDENTITY FULL;

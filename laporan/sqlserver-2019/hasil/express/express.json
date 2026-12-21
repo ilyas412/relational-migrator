@@ -1,0 +1,54 @@
+{
+  "edisi": {
+    "ed": "Express Edition (64-bit)",
+    "ee": 4,
+    "v": "16.0.4335.5"
+  },
+  "tesKoneksi": 200,
+  "prasyaratCdc": {
+    "status": 200,
+    "checks": [
+      {
+        "key": "version",
+        "ok": false,
+        "severity": "error",
+        "detail": "Express Edition (64-bit) versi 16.0.4335.5; CDC butuh SQL Server Agent (Standard/Enterprise): Express Edition (64-bit) tidak punya SQL Server Agent maupun Change Data Capture. Mode Snapshot saja tetap bisa dipakai.",
+        "fix": "CDC butuh SQL Server Agent (Standard/Enterprise; Developer untuk uji). Pakai mode Snapshot saja untuk sumber Express"
+      },
+      {
+        "key": "snapshot_isolation",
+        "ok": true,
+        "severity": "error",
+        "detail": "ALLOW_SNAPSHOT_ISOLATION aktif: snapshot dibaca dalam satu transaksi SNAPSHOT yang konsisten"
+      }
+    ]
+  },
+  "prasyaratSnapshot": {
+    "status": 200,
+    "gagalError": []
+  },
+  "jobMode_snapshot_cdc": {
+    "status": 400,
+    "pesan": "CDC butuh SQL Server Agent (Standard/Enterprise): Express Edition (64-bit) tidak punya SQL Server Agent maupun Change Data Capture. Mode Snapshot saja tetap bisa dipakai.",
+    "jobDibuat": false
+  },
+  "jobMode_cdc": {
+    "status": 400,
+    "pesan": "CDC butuh SQL Server Agent (Standard/Enterprise): Express Edition (64-bit) tidak punya SQL Server Agent maupun Change Data Capture. Mode Snapshot saja tetap bisa dipakai.",
+    "jobDibuat": false
+  },
+  "snapshotSaja": {
+    "status": "completed",
+    "sumber": {
+      "n": 1000,
+      "s": "1250.00"
+    },
+    "target": {
+      "n": 1000,
+      "s": "1250.00"
+    },
+    "sama": true
+  },
+  "klikPeriksa": "diklik",
+  "halamanMemuatPesan": true
+}

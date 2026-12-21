@@ -147,6 +147,11 @@ export interface SourceConnector {
   sampleRows(table: TableSchema, limit: number): Promise<Row[]>
   countRows(table: TableSchema): Promise<number>
   checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]>
+  /**
+   * Why this source can never stream changes, whatever a DBA prepares (e.g. SQL Server Express has no Agent and no
+   * CDC), or null. Checked when a CDC job is created so it is refused with a clear message instead of failing later.
+   */
+  cdcUnavailable?(): Promise<string | null>
   /** Splits a table into ranges on its key (or a single range when it can't be split). */
   planChunks(table: TableSchema, keyColumns: string[], parallelism: number): Promise<ChunkState[]>
   /** Opens a reader for one table. consistent=true captures a CDC-comparable snapshot point. */
