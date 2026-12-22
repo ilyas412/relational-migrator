@@ -6,6 +6,7 @@ import { pageCsp } from "@/lib/csp"
  * request's Content-Security-Policy header and adds it to its own scripts; the root layout passes it to next-themes.
  */
 export function proxy(request: NextRequest) {
+  if (request.nextUrl.pathname.startsWith("/api/")) return apiHeaders(request)
   const bytes = new Uint8Array(16)
   crypto.getRandomValues(bytes)
   const nonce = btoa(String.fromCharCode(...bytes))
@@ -18,15 +19,30 @@ export function proxy(request: NextRequest) {
   return response
 }
 
+/**
+ * /api/*: move the client's X-Forwarded-For aside so Next.js fills X-Forwarded-For with the real socket address;
+ * app/api/[...path]/route.ts then forwards "<claimed>, <peer>" to the API.
+ */
+function apiHeaders(request: NextRequest) {
+  const headers = new Headers(request.headers)
+  const claimed = headers.get("x-forwarded-for")
+  headers.delete("x-rm-claimed-for")
+  if (claimed) headers.set("x-rm-claimed-for", claimed)
+  headers.delete("x-forwarded-for")
+  return NextResponse.next({ request: { headers } })
+}
+
 export const config = {
   matcher: [
     {
-      // pages only: not the API (rewritten to Fastify), static files, or prefetches
-      source: "/((?!api|_next/static|_next/image|favicon.ico|icon.svg|brand/).*)",
+      // pages (nonce CSP): not the API, static files, or prefetches
+      source: "/((?!api/|_next/static|_next/image|favicon.ico|icon.svg|brand/).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },
       ],
     },
+    // API: X-Forwarded-For chain (see apiHeaders)
+    "/api/:path*",
   ],
 }

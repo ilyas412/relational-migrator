@@ -1,7 +1,7 @@
 {
   "api": "http://127.0.0.1:4100",
   "web": "http://127.0.0.1:3100",
-  "waktu": "2026-12-22T02:27:32.174Z",
+  "waktu": "2026-12-22T02:41:57.031Z",
   "setup": 200,
   "matriks": [
     {
@@ -754,8 +754,8 @@
   "enumerasi": {
     "pesanSama": true,
     "pesan": "{\"error\":\"Email atau password salah\"}",
-    "msAdaMedian": 59,
-    "msTidakAdaMedian": 59
+    "msAdaMedian": 55,
+    "msTidakAdaMedian": 55
   },
   "sesiSetelahNonaktif": 401,
   "csrf": 403,
@@ -821,7 +821,7 @@
     "tabelPelangganUtuh": true
   },
   "header": {
-    "content-security-policy": "script-src 'self' 'nonce-SjHxPZaV8VGAnZ+Q+s5XGQ==' 'strict-dynamic'; default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    "content-security-policy": "script-src 'self' 'nonce-TPOVmlM/QVesfz3UiXwaQw==' 'strict-dynamic'; default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
     "x-frame-options": "DENY",
     "x-content-type-options": "nosniff",
     "referrer-policy": "strict-origin-when-cross-origin",

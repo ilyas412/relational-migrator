@@ -95,7 +95,7 @@
     ],
     "pelanggaranCsp": 1,
     "cspKonsol": [
-      "Executing inline event handler violates the following Content Security Policy directive 'script-src 'self' 'nonce-1/OXBuy7jFNoID72VJck1A==' 'strict-dynamic''. Either the 'unsafe-inline' keyword, a has"
+      "Executing inline event handler violates the following Content Security Policy directive 'script-src 'self' 'nonce-SEJUHItNmudoRO8pNs4RTA==' 'strict-dynamic''. Either the 'unsafe-inline' keyword, a has"
     ],
     "galat": [
       "Failed to load resource: the server responded with a status of 404 (Not Found)"
@@ -117,7 +117,7 @@
         "status": 200,
         "url": "/",
         "judul": "Portage",
-        "teks": 1045,
+        "teks": 1044,
         "nonceHeader": true,
         "scriptBerNonce": 17,
         "nonceCocok": true,
@@ -196,7 +196,7 @@
     ],
     "pelanggaranCsp": 1,
     "cspKonsol": [
-      "Executing inline event handler violates the following Content Security Policy directive 'script-src 'self' 'nonce-XJyJMBYDkoOFszAk8gkioA==' 'strict-dynamic''. Either the 'unsafe-inline' keyword, a has"
+      "Executing inline event handler violates the following Content Security Policy directive 'script-src 'self' 'nonce-DNWsIY/OGnHk2JyfCsn+CA==' 'strict-dynamic''. Either the 'unsafe-inline' keyword, a has"
     ],
     "galat": [
       "Failed to load resource: the server responded with a status of 404 (Not Found)"

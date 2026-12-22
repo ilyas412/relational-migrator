@@ -118,7 +118,7 @@ Lalu buka `server/.env` dengan editor dan sesuaikan sisanya. Aplikasi membaca fi
 | `DATABASE_URL` | `postgres://localhost:5432/universal_migrator` | Database metadata. Tanpa password: password diambil dari `~/.pgpass`. |
 | `RM_SECRET_KEY` | (kosong) | Kunci AES-256-GCM, 32 byte base64, untuk mengenkripsi password koneksi sumber/target di metadata. **Lihat catatan di bawah tabel.** |
 | `HOST` | `127.0.0.1` | Alamat dengar API. Biarkan `127.0.0.1`: API tidak punya TLS dan hanya perlu dijangkau proses web di server yang sama. |
-| `PORT` | `4000` | Port API. Bila diubah, web harus di-build ulang dengan `API_URL` yang sama (bagian 5). |
+| `PORT` | `4000` | Port API. Bila diubah, set `API_URL` yang sama di unit `rm-web` (bagian 6). |
 | `WORKER_ENABLED` | `true` | `false` = proses ini hanya API, tidak menjalankan job (untuk memisah API dan worker). |
 | `WORKER_SLOTS` | `8` | Job yang boleh snapshot/mulai bersamaan di proses ini. Job berikutnya antre ("Menunggu slot worker kosong"). |
 | `WORKER_CDC_SLOTS` | `16` | Job yang boleh streaming CDC bersamaan. Terpisah dari `WORKER_SLOTS` karena job CDC berjalan sampai dihentikan. |
@@ -151,7 +151,7 @@ Bukan di `server/.env`:
 
 | Variabel | Arti |
 |---|---|
-| `API_URL` | Alamat API tujuan Next.js untuk semua `/api/*` (bawaan `http://127.0.0.1:4000`). **Dibaca saat `npm run build`, bukan saat web start**: alamatnya tersimpan di hasil build (`.next/routes-manifest.json`). Mengubahnya di unit `rm-web` saja tidak berpengaruh. |
+| `API_URL` | Alamat API tujuan Next.js untuk semua `/api/*` (bawaan `http://127.0.0.1:4000`). Dibaca saat web start, dari `Environment=API_URL=…` di unit `rm-web`; tidak perlu build ulang. Penerus `/api/*` ada di `app/api/[...path]/route.ts`: ia meneruskan rantai `X-Forwarded-For` dengan benar (alamat peminta sebenarnya ditambahkan), sehingga klien yang membuka port 3000 langsung tidak bisa memalsukan IP-nya. |
 | `NODE_ENV=production` | Mode produksi Next.js dan API; di-set di kedua unit systemd. |
 
 **Tentang `RM_SECRET_KEY`.** Password koneksi (sumber dan target) disimpan terenkripsi dengan kunci ini. Bila kunci hilang atau berubah, password yang tersimpan **tidak bisa didekripsi lagi**: semua koneksi gagal dan password tiap koneksi harus diisi ulang; cadangan database metadata saja tidak cukup untuk memulihkannya. Karena itu:
@@ -167,13 +167,7 @@ cd /home/dev/rm
 npm run build:all     # .next/ (web) dan server/dist/ (API + worker)
 ```
 
-Bila API **tidak** di `127.0.0.1:4000` (mis. `PORT=4100`, atau API di server lain), build dengan alamatnya, dan ulangi setiap build berikutnya:
-
-```bash
-API_URL=http://127.0.0.1:4100 npm run build:all
-```
-
-Cek hasilnya: `grep -o '127.0.0.1:[0-9]*' .next/routes-manifest.json | sort -u` harus menunjukkan port API. Tanpa ini web diam-diam meneruskan ke port 4000 (di server dengan instance lain di 4000, permintaan masuk ke instance yang salah).
+Bila API **tidak** di `127.0.0.1:4000` (mis. `PORT=4100`, atau API di server lain), set `Environment=API_URL=http://127.0.0.1:4100` di unit `rm-web` (bagian 6); build tidak perlu diulang. Tanpa itu web meneruskan ke port 4000 (di server dengan instance lain di 4000, permintaan masuk ke instance yang salah).
 
 Build 1–5 menit (42 dtk saat diuji di 2 vCPU, setelah `npm run setup`). Cek cepat sebelum memasang service (Ctrl+C untuk berhenti):
 
@@ -205,7 +199,7 @@ Unit ada di `deploy/`. Sesuaikan `User`, `Group`, dan path bila tidak memakai us
 | `KillSignal=SIGTERM`, `TimeoutStopSec=60` | Saat stop/restart, job diberi waktu 60 dtk untuk menulis checkpoint dan berhenti rapi. |
 | `WantedBy=multi-user.target` | Start otomatis saat boot (setelah `enable`). |
 
-`deploy/rm-web.service`: sama, dengan `WorkingDirectory=/home/dev/rm`, `Environment=API_URL=http://127.0.0.1:4000` (hanya keterangan; alamat sebenarnya ditetapkan saat build, bagian 5), dan `ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 0.0.0.0 -p 3000` (`-H` alamat dengar, `-p` port). **Bila memakai Nginx (bagian 7), ganti `-H 0.0.0.0` menjadi `-H 127.0.0.1`** supaya UI hanya bisa dibuka lewat HTTPS.
+`deploy/rm-web.service`: sama, dengan `WorkingDirectory=/home/dev/rm`, `Environment=API_URL=http://127.0.0.1:4000` (alamat API, dibaca saat start), dan `ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 0.0.0.0 -p 3000` (`-H` alamat dengar, `-p` port). **Bila memakai Nginx (bagian 7), ganti `-H 0.0.0.0` menjadi `-H 127.0.0.1`** supaya UI hanya bisa dibuka lewat HTTPS.
 
 Pasang:
 
@@ -372,7 +366,7 @@ deploy/cadangkan.sh -d /home/dev/cadangan-portage -n 14
 git fetch origin && git checkout main && git pull --ff-only origin main
 # 4. Dependensi (bila package-lock berubah) dan build
 npm run setup
-npm run build:all          # API bukan di :4000? API_URL=http://127.0.0.1:<port> npm run build:all
+npm run build:all          # API bukan di :4000? set API_URL di unit rm-web
 # 5. Restart
 sudo systemctl restart rm-api rm-web
 # 6. Cek migrasi dan kesehatan

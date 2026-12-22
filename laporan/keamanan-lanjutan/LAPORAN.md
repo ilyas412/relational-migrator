@@ -7,10 +7,10 @@ Cabang `fase4/keamanan-lanjutan`, dari `origin/main` e9d3cea. Tanggal uji: 22 De
 | Butir | Hasil |
 | --- | --- |
 | 1. Viewer tanpa nilai baris nyata | **Selesai**, ditegakkan di API: contoh baris dan pratinjau pipeline 403; error record, hasil validasi, log, dan detail job versi tanpa nilai. UI menyembunyikan tab dan menampilkan pesan. Audit: kebocoran untuk viewer **10 → 0** |
-| 2. `RM_TRUSTED_PROXIES` | **Selesai**: daftar IP/CIDR, kosong = loopback saja, format salah ditolak saat start. Diuji unit (7 uji); uji dengan Nginx sungguhan di Tahap 4 |
-| 3. CSP berbasis nonce | **Selesai**: nonce per permintaan via `proxy.ts`, `script-src 'self' 'nonce-…' 'strict-dynamic'` tanpa `'unsafe-inline'`. **0 pelanggaran CSP** di 7 halaman × 2 peran dengan login nyata; perilaku UI sama. Biaya: semua halaman dirender dinamis, median +7 ms per muat halaman penuh (bagian 3) |
+| 2. `RM_TRUSTED_PROXIES` | **Selesai**: daftar IP/CIDR, kosong = loopback saja, format salah ditolak saat start. Uji dengan Nginx sungguhan (Tahap 4) menemukan celah lama: klien yang membuka port 3000 langsung bisa memalsukan IP lewat `X-Forwarded-For` karena rewrite `/api` Next.js meneruskan header itu apa adanya. **Diperbaiki** dengan penerus `/api` sendiri (bagian 2b); diuji ulang: pemalsuan gagal |
+| 3. CSP berbasis nonce | **Selesai**: nonce per permintaan via `proxy.ts`, `script-src 'self' 'nonce-…' 'strict-dynamic'` tanpa `'unsafe-inline'`. **0 pelanggaran CSP** di 7 halaman × 2 peran dengan login nyata; perilaku UI sama. Biaya: semua halaman dirender dinamis, median +8 ms per muat halaman penuh (bagian 3) |
 | 4. Audit ulang `audit-keamanan.ts` | sebelum: 2 pelanggaran matriks + 10 kebocoran nilai viewer; sesudah: **0 dan 0**; bagian audit lain identik |
-| Uji | typecheck, lint, server tsc bersih; unit **197/197**; integrasi `viewer-row-values` + `rbac` **32/32** |
+| Uji | typecheck, lint, server tsc bersih; unit **197/197**; integrasi `viewer-row-values` + `rbac` **32/32**; audit dan Playwright diulang pada kode akhir (dengan penerus `/api` baru): hasil identik |
 | Pesan galat 500 | tidak diubah (keputusan pemilik) |
 
 ## 1. Viewer tanpa nilai baris
@@ -86,7 +86,28 @@ Kebocoran viewer: sebelum 10 (`viewer`/`viewA` × contoh baris, pratinjau, error
 - Uji unit di `keamanan.test.ts` (7): parsing, CIDR, penolakan format, peminta di luar daftar tidak bisa memalsukan `X-Forwarded-For`, proxy di daftar dipercaya, rantai lewat Next lokal, penolakan saat start (proses `src/index.ts` sungguhan keluar dengan pesan di atas).
 - Dokumentasi: `server/.env.example`, `docs/PEMASANGAN.md` (catatan bagian 7 dan tabel variabel), `README.md`.
 
-Catatan audit: bagian `bruteForce` (12 percobaan dengan `X-Forwarded-For` berganti, 0 ditolak) sama sebelum dan sesudah karena audit berjalan dari 127.0.0.1, yang memang proxy tepercaya. Uji dari alamat bukan loopback lewat Nginx ada di Tahap 4.
+### 2a. Catatan audit
+
+Bagian `bruteForce` (12 percobaan dengan `X-Forwarded-For` berganti, 0 ditolak) sama sebelum dan sesudah karena audit berjalan dari 127.0.0.1, yang memang proxy tepercaya. Uji dari alamat bukan loopback lewat Nginx ada di Tahap 4.
+
+### 2b. Temuan: rewrite `/api` Next.js meneruskan `X-Forwarded-For` palsu (sudah ada di main), dan perbaikannya
+
+Uji Tahap 4 (Nginx sungguhan, klien dari alamat LAN 192.168.0.62, bukan loopback) menunjukkan bahwa permintaan **langsung ke port 3000** dengan `X-Forwarded-For: 203.0.113.8` tercatat dengan IP `203.0.113.8`. Penyebabnya diperiksa dengan server gema di belakang Next.js: rewrite `/api/:path*` di `next.config.ts` meneruskan `X-Forwarded-For` dari klien **tanpa menambahkan alamat yang menghubunginya**, sehingga API (yang mempercayai loopback = Next.js) menerima IP karangan klien. Akibatnya batas 5 gagal per IP+akun bisa dielakkan dengan mengganti header (batas 20 gagal per akun tetap berlaku) dan IP di sesi/log audit bisa dipalsukan. Lewat Nginx aman karena Nginx menimpa header itu. Celah ini sudah ada di main sejak awal; hasil `bruteForce` Fase 3 (0 ditolak) sebagian disebabkan olehnya.
+
+| Permintaan ke Next.js | Diterima API sebelum perbaikan | Sesudah perbaikan |
+| --- | --- | --- |
+| dari 192.168.0.62, tanpa `X-Forwarded-For` | (tidak ada) | `192.168.0.62, 192.168.0.62` → IP 192.168.0.62 |
+| dari 192.168.0.62, `X-Forwarded-For: 203.0.113.8` | `203.0.113.8` → IP **203.0.113.8 (palsu)** | `203.0.113.8, 192.168.0.62` → IP **192.168.0.62** |
+| dari 192.168.0.62, `X-Forwarded-For: 203.0.113.8, 10.9.9.9` | `203.0.113.8, 10.9.9.9` | (rantai + 192.168.0.62) → IP 192.168.0.62 |
+| dari 127.0.0.1 (proxy lokal), `X-Forwarded-For: 203.0.113.9` | `203.0.113.9` | `203.0.113.9, 127.0.0.1` → IP 203.0.113.9 (proxy lokal memang dipercaya) |
+| `x-rm-claimed-for: 6.6.6.6` dikirim klien | - | dibuang |
+
+Perbaikan (Next.js 16 tidak memberi alamat klien di `proxy.ts`, jadi dipakai mekanisme bawaannya):
+
+- `proxy.ts` untuk `/api/*`: `X-Forwarded-For` dari klien dipindah ke header internal `x-rm-claimed-for` (yang dikirim klien dibuang) lalu dihapus; Next.js kemudian mengisi `X-Forwarded-For` dengan alamat socket sebenarnya.
+- `app/api/[...path]/route.ts` menggantikan rewrite: meneruskan metode, header, body (stream), dan respons apa adanya ke `API_URL`, dengan `X-Forwarded-For: <klaim klien>, <peminta sebenarnya>`. API memakai klaim hanya bila peminta adalah loopback atau ada di `RM_TRUSTED_PROXIES`. Bila API mati: 502 dengan pesan "API tidak dapat dihubungi. Periksa service rm-api." (sebelumnya 500 tanpa penjelasan).
+- Efek samping yang menguntungkan: `API_URL` kini dibaca saat web start (dulu tertanam saat build, sehingga salah port diam-diam mengarah ke instans lain); respons API kini membawa `X-Content-Type-Options: nosniff` dan `X-Frame-Options: DENY`. Dokumen (`README.md`, `docs/PEMASANGAN.md`, `deploy/rm-web.service`) disesuaikan.
+- Uji ulang pada kode akhir: audit lengkap identik dengan sebelum perbaikan (matriks, nilai viewer, CSRF, SSRF, cookie, injeksi, dan lain-lain); Playwright 0 pelanggaran CSP; uji Tahap 4: pemalsuan langsung ke 3000 gagal, peminta yang terdaftar di `RM_TRUSTED_PROXIES` dipercaya, body 9 MB/11 MB menghasilkan 400/413 sama seperti langsung ke API, `Set-Cookie` login/logout utuh, polling SWR jalan.
 
 ## 3. CSP berbasis nonce
 
@@ -99,7 +120,7 @@ Implementasi:
 - `lib/csp.ts`: satu sumber kebijakan. Halaman: `script-src 'self' 'nonce-<acak 128 bit>' 'strict-dynamic'`. `style-src` tetap `'self' 'unsafe-inline'`: nonce tidak berlaku untuk atribut `style=""` yang dipakai komponen React (progress bar, grafik), dan bila nonce dicantumkan di `style-src` browser mengabaikan `'unsafe-inline'`. Direktif lain tetap seperti main.
 - `proxy.ts`: nonce per permintaan untuk halaman saja (bukan `/api`, `/_next/static`, `/_next/image`, ikon, prefetch).
 - `app/layout.tsx`: membaca `headers()` (membuat halaman dinamis) dan meneruskan nonce ke `next-themes`, satu-satunya pustaka yang menyisipkan skrip inline sendiri (pencegah kedip tema).
-- `next.config.ts`: header keamanan lain tetap; berkas `/_next/*` diberi CSP dasar tanpa inline.
+- `next.config.ts`: header keamanan lain tetap (kini juga untuk respons `/api`); berkas `/_next/*` diberi CSP dasar tanpa inline.
 
 ### Hasil Playwright (login nyata lewat form, chrome-headless-shell 1223)
 
@@ -123,15 +144,15 @@ Waktu respons server, 30 permintaan per halaman dengan cookie admin, instans uji
 
 | Halaman | Sebelum median | Sebelum p95 | Sesudah median | Sesudah p95 |
 | --- | --- | --- | --- | --- |
-| /login | 2.4 | 3.4 | 10.0 | 15.2 |
-| / | 2.3 | 2.6 | 8.2 | 10.8 |
-| /connections | 2.3 | 2.7 | 9.1 | 15.2 |
-| /pipelines | 2.3 | 3.1 | 9.4 | 13.0 |
-| /pipelines/new | 2.1 | 2.4 | 9.3 | 17.4 |
-| /jobs | 2.2 | 2.8 | 8.4 | 11.1 |
-| /settings | 2.1 | 2.8 | 9.0 | 13.5 |
+| /login | 2.4 | 3.4 | 12.2 | 21.7 |
+| / | 2.3 | 2.6 | 10.3 | 15.7 |
+| /connections | 2.3 | 2.7 | 10.5 | 14.4 |
+| /pipelines | 2.3 | 3.1 | 10.2 | 17.8 |
+| /pipelines/new | 2.1 | 2.4 | 10.4 | 15.9 |
+| /jobs | 2.2 | 2.8 | 9.9 | 12.6 |
+| /settings | 2.1 | 2.8 | 10.2 | 16.6 |
 
-Penilaian: halaman aplikasi ini adalah kerangka yang mengambil data di browser (SWR), jadi render server hanya kerangka; tambahan sekitar 7 ms per muat halaman penuh tidak terasa untuk aplikasi internal dengan sedikit pengguna, tidak ada CDN, dan aplikasi tidak memakai ISR atau PPR. Tidak ada fitur yang hilang, jadi nonce dipasang. Bila nanti ada CDN atau beban tinggi, alternatifnya SRI eksperimental Next.js (hash, halaman tetap statis).
+Penilaian: halaman aplikasi ini adalah kerangka yang mengambil data di browser (SWR), jadi render server hanya kerangka; tambahan sekitar 8 ms per muat halaman penuh tidak terasa untuk aplikasi internal dengan sedikit pengguna, tidak ada CDN, dan aplikasi tidak memakai ISR atau PPR. Tidak ada fitur yang hilang, jadi nonce dipasang. Bila nanti ada CDN atau beban tinggi, alternatifnya SRI eksperimental Next.js (hash, halaman tetap statis).
 
 ## 4. Audit ulang `server/scripts/audit-keamanan.ts`
 
@@ -144,7 +165,7 @@ Instans uji: API di port 4100 dan web di port 3100, meta DB `st_aman` baru, `RM_
 | Daftar milik pengguna terbatas memuat objek lain | 0 | 0 |
 | Cookie | HttpOnly, SameSite=Lax, Secure=false | sama |
 | Batas login per akun | 429 mulai percobaan ke-21 | sama |
-| Enumerasi akun | pesan sama, median 58 vs 62 ms | pesan sama, 59 vs 59 ms |
+| Enumerasi akun | pesan sama, median 58 vs 62 ms | pesan sama, 55 vs 55 ms |
 | Sesi setelah pengguna dinonaktifkan | 401 | 401 |
 | CSRF (Origin asing) | 403 | 403 |
 | Rahasia di respons/log/metadata | tidak ada | tidak ada |
@@ -160,9 +181,9 @@ Bukti: `hasil/audit-sebelum.json`, `hasil/audit-sesudah.json`, `hasil/ui-*/csp.j
 
 ## Butuh keputusan
 
-- Respons API (`/api/*`, dilayani Fastify lewat rewrite) tidak membawa header keamanan (CSP, `X-Content-Type-Options`), sama seperti main. Risiko rendah karena isinya JSON; menambah `X-Content-Type-Options: nosniff` di Fastify adalah perubahan kecil bila diinginkan.
+- Penerus `/api` baru (bagian 2b) mengganti rewrite bawaan Next.js. Sudah diuji luas, tetapi ini perubahan jalur semua permintaan API: perhatikan journal `rm-web` beberapa hari setelah pemasangan.
 - Pencarian log untuk operator/admin hanya di `message` (perilaku main), bukan di `details`.
 
 ## Pemasangan
 
-Setelah merge: `npm ci && npm run build` (root dan `server/`), restart `rm-api` dan `rm-web` saat tidak ada job `running`. Tidak ada migrasi skema. Bila memakai proxy di mesin lain, isi `RM_TRUSTED_PROXIES` di `server/.env`.
+Setelah merge: `npm ci && npm run build` (root dan `server/`), salin `deploy/rm-web.service` yang baru ke `/etc/systemd/system/` (hanya komentar yang berubah; `API_URL` kini dibaca saat start), `sudo systemctl daemon-reload`, lalu restart `rm-api` dan `rm-web` saat tidak ada job `running`. Tidak ada migrasi skema. Bila memakai proxy di mesin lain, isi `RM_TRUSTED_PROXIES` di `server/.env`.
