@@ -38,7 +38,7 @@ Isi:
 |---|---|---|
 | CPU | 2 vCPU | 4 vCPU bila banyak job paralel |
 | RAM untuk Portage | 1 GB | 2 GB. RSS API tertinggi yang terukur: 604 MB (soak SQL Server 40 mnt), 520 MB (snapshot 1 juta baris), 458 MB (16 job paralel). Ditambah ±300 MB untuk web. |
-| Disk | 5 GB | 20 GB. Database metadata kecil (cadangan VM uji: 1,2 MB), yang tumbuh adalah log job, error records, dan journal. |
+| Disk | 5 GB | 20 GB. Database metadata kecil (cadangan VM uji: 1,2 MB), yang tumbuh adalah log job, baris gagal, dan journal. |
 
 RAM database sumber/target dan PostgreSQL metadata dihitung terpisah.
 
@@ -75,7 +75,7 @@ npm run setup         # = npm install && npm install --prefix server
 
 ## 3. Database metadata
 
-Database ini menyimpan pengguna, koneksi (password terenkripsi), pipeline, job, checkpoint, log, dan error records. Buat role dan database khusus:
+Database ini menyimpan pengguna, koneksi (password terenkripsi), pipeline, job, checkpoint, log, dan baris gagal. Buat role dan database khusus:
 
 ```bash
 # password acak untuk role metadata; simpan baik-baik (dipakai di ~/.pgpass, tidak di .env)
@@ -358,7 +358,7 @@ curl -s -X POST http://127.0.0.1:4000/api/auth/setup -H 'content-type: applicati
 1. **Koneksi → Koneksi baru**: pilih jenis database, isi host, port, database, user, password, TLS. Klik **Tes koneksi**, lalu **Simpan koneksi**. Buat satu koneksi sumber dan satu target.
 2. Di kartu koneksi sumber klik **Skema**: daftar tabel dan kolom terbaca, dan **Prasyarat CDC** menunjukkan apa yang kurang untuk CDC beserta perintah perbaikannya.
 3. **Pipeline → Pipeline baru**: pilih sumber dan target, pilih tabel, periksa pemetaan, simpan. **Cek rencana** memeriksa prasyarat dan tipe sebelum job dibuat.
-4. **Job → Job baru**: pilih pipeline dan mode (**Snapshot** saja, atau **Snapshot + CDC**). Job berjalan; pantau di halaman detail job (fase, baris, lag, log, error records).
+4. **Job → Job baru**: pilih pipeline dan mode (**Snapshot** saja, atau **Snapshot + CDC**). Job berjalan; pantau di halaman detail job (fase, baris, lag, log, Baris gagal).
 5. Setelah snapshot selesai, jalankan **Validasi** di detail job (jumlah baris, sampel, atau penuh).
 
 ## 10. Prasyarat database sumber
@@ -476,7 +476,7 @@ Migrasi skema metadata berjalan otomatis saat `rm-api` start, hanya maju, dan te
 | 8 | Job CDC SQL Server tampak macet atau prasyarat "job capture" merah | SQL Server Agent mati, atau edisi Express (tanpa Agent) | Nyalakan Agent; CDC butuh Standard/Enterprise. Snapshot saja tetap bisa. (Laporan SQL Server, temuan 7.) |
 | 9 | Snapshot sumber Oracle gagal `ORA-01466` atau `ORA-00904` | Tabel di-ALTER (atau supplemental log baru ditambahkan) tepat sebelum/saat snapshot | Tunggu beberapa detik setelah DDL lalu ulangi; job baru otomatis menunggu. (Laporan Oracle, temuan 7 dan 16.) |
 | 10 | Job lambat atau "Menunggu slot worker kosong" | Semua `WORKER_SLOTS` terpakai, atau kuota per koneksi tercapai | Naikkan `WORKER_SLOTS` (RAM ±50 MB per job aktif), jalankan worker kedua dengan `WORKER_ID` berbeda, atau longgarkan kuota koneksi. (Laporan stres, T4.) |
-| 11 | Baris masuk **error records** setelah kolom sumber diperlebar (`int → bigint`, varchar lebih panjang) | Perubahan tipe di sumber tidak terlihat dari event CDC | Perlebar kolom target yang sama, lalu **Coba ulang** error records. (Laporan ketahanan, temuan 10.) |
+| 11 | Baris masuk daftar **Baris gagal** setelah kolom sumber diperlebar (`int → bigint`, varchar lebih panjang) | Perubahan tipe di sumber tidak terlihat dari event CDC | Perlebar kolom target yang sama, lalu **Coba ulang** di tab Baris gagal. (Laporan ketahanan, temuan 10.) |
 | 12 | Halaman `next dev` menolak dibuka dari IP lain | Mode pengembangan hanya melayani `localhost` | Pakai mode produksi (service `rm-web`), bukan `npm run dev`. |
 
 Log lebih rinci: set `LOG_LEVEL=debug` di `server/.env`, `sudo systemctl restart rm-api`, lalu `journalctl -u rm-api -f`. Kembalikan ke `info` setelahnya.

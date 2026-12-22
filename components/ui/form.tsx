@@ -118,12 +118,15 @@ function Switch({
   disabled,
   label,
   id,
+  "aria-label": ariaLabel,
 }: {
   checked: boolean
   onCheckedChange: (v: boolean) => void
   disabled?: boolean
   label?: React.ReactNode
   id?: string
+  /** name for screen readers when the switch has no visible label */
+  "aria-label"?: string
 }) {
   const button = (
     <button
@@ -131,6 +134,7 @@ function Switch({
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={ariaLabel}
       disabled={disabled}
       onClick={() => onCheckedChange(!checked)}
       className={cn(

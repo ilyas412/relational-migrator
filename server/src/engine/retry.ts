@@ -66,7 +66,7 @@ export async function retryErrorRecords(jobId: string, ids: number[] | "all"): P
         [jobId, rows.map((r) => r.id)]
       )
     }
-    await jobLog(jobId, "info", `Coba ulang error records: ${resolved} berhasil, ${failed} masih gagal`)
+    await jobLog(jobId, "info", `Coba ulang Baris gagal: ${resolved} berhasil, ${failed} masih gagal`)
   } finally {
     await target.close().catch(() => {})
   }

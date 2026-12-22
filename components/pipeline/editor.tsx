@@ -484,7 +484,7 @@ export function PipelineEditor({
                   setDirty(true)
                 }}
                 className="min-h-10 py-2"
-                rows={1}
+                rows={2}
                 maxLength={2000}
               />
             </Field>
@@ -651,6 +651,7 @@ export function PipelineEditor({
                     {canEdit && (
                       <Switch
                         checked={t.enabled}
+                        aria-label={`Sertakan ${t.source} di pipeline`}
                         onCheckedChange={(v) =>
                           updateMapping(t.source, { enabled: v })
                         }

@@ -253,7 +253,7 @@ export function canonicalToOracle(col: {
       if (col.length && col.length <= 1000) return { nativeType: `VARCHAR2(${col.length} CHAR)`, warnings }
       if (col.length && col.length <= 4000) {
         warnings.push(
-          `VARCHAR2(${col.length} CHAR) dibatasi 4000 byte (MAX_STRING_SIZE=STANDARD): teks dengan banyak karakter multi-byte bisa tidak muat dan masuk error records.`
+          `VARCHAR2(${col.length} CHAR) dibatasi 4000 byte (MAX_STRING_SIZE=STANDARD): teks dengan banyak karakter multi-byte bisa tidak muat dan masuk daftar Baris gagal.`
         )
         return { nativeType: `VARCHAR2(${col.length} CHAR)`, warnings }
       }

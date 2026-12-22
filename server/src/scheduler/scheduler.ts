@@ -367,7 +367,9 @@ export class Scheduler {
             "error",
             outcome.transient
               ? `Percobaan ulang otomatis habis (${settings.maxRetries}x). Perbaiki koneksinya lalu klik "Lanjutkan": job melanjutkan dari checkpoint terakhir`
-              : `Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Perbaiki penyebabnya lalu klik "Lanjutkan" (lanjut dari checkpoint terakhir)`,
+              : /Ulangi snapshot/.test(outcome.error ?? "")
+                ? `Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Melanjutkan dari checkpoint tidak memulihkannya: klik "Ulangi snapshot"`
+                : `Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Perbaiki penyebabnya lalu klik "Lanjutkan" (lanjut dari checkpoint terakhir)`,
             { error: outcome.error }
           )
           const used = retry

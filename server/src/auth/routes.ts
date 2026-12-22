@@ -50,7 +50,8 @@ export async function authRoutes(app: FastifyInstance) {
       const { rows } = await c.query<{ n: string }>("SELECT count(*)::text AS n FROM users")
       if (rows[0].n !== "0") throw conflict("Setup sudah pernah dilakukan. Silakan login.")
       const res = await c.query(
-        `INSERT INTO users(email, name, password_hash, role) VALUES ($1, $2, $3, 'admin')
+        // setup signs the new admin in right away, so this is their first login
+        `INSERT INTO users(email, name, password_hash, role, last_login_at) VALUES ($1, $2, $3, 'admin', now())
          RETURNING id, email, name, role`,
         [body.email, body.name, hash]
       )

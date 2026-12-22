@@ -173,8 +173,8 @@ export function compilePipeline(
         column: m.source,
         message:
           sourceType === "mysql" && m.type === "boolean" && isMysqlBoolean(srcCol.sourceType)
-            ? "TINYINT(1) MySQL (BOOLEAN) disalin sebagai boolean. Nilai selain 0 dan 1 masuk ke error records; pilih tipe int16 di pemetaan bila kolom ini berisi angka."
-            : `Tipe diubah ${srcCol.type} → ${m.type}. Nilai yang tidak bisa dikonversi masuk ke error records.`,
+            ? "TINYINT(1) MySQL (BOOLEAN) disalin sebagai boolean. Nilai selain 0 dan 1 masuk ke daftar Baris gagal; pilih tipe int16 di pemetaan bila kolom ini berisi angka."
+            : `Tipe diubah ${srcCol.type} → ${m.type}. Nilai yang tidak bisa dikonversi masuk ke daftar Baris gagal.`,
       })
     }
     if (sourceIsMongo && !targetIsMongo && type === "decimal" && srcCol?.type === "decimal" && !m.nativeType) {
@@ -282,7 +282,7 @@ export function compilePipeline(
       warnings.push({
         table: tk,
         message: targetIsMongo
-          ? "Append-only ke MongoDB: UPDATE/DELETE di sumber tidak bisa diterapkan dan akan masuk error records."
+          ? "Append-only ke MongoDB: UPDATE/DELETE di sumber tidak bisa diterapkan dan akan masuk daftar Baris gagal."
           : "Append-only: jika muncul UPDATE/DELETE, tools beralih ke pencocokan seluruh kolom (butuh before image lengkap).",
       })
     }

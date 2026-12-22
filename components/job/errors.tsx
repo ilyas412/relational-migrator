@@ -206,7 +206,7 @@ export function JobErrors({
         <EmptyState
           title={
             status === "open"
-              ? "Tidak ada error record terbuka"
+              ? "Tidak ada baris gagal yang terbuka"
               : status === "resolved"
                 ? "Belum ada yang berhasil diulang"
                 : "Tidak ada yang diabaikan"
@@ -342,7 +342,7 @@ export function JobErrors({
       <ConfirmDialog
         open={confirmIgnoreAll}
         onOpenChange={setConfirmIgnoreAll}
-        title="Abaikan semua error record?"
+        title="Abaikan semua baris gagal?"
         description={`${formatNumber(data?.total ?? 0)} baris yang gagal akan ditandai diabaikan dan tidak ditulis ke target. Data barisnya tetap tersimpan di tab Diabaikan.`}
         confirmLabel="Abaikan semua"
         destructive

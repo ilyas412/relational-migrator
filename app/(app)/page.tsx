@@ -143,24 +143,36 @@ export default function DashboardPage() {
           </p>
           {canOperate && (
             <div className="mt-5 flex flex-wrap gap-2">
-              <Button asChild variant="ink">
-                <Link href="/jobs?new=1">
-                  <ZapIcon />
-                  Job baru
-                </Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href="/pipelines/new">
-                  <WorkflowIcon />
-                  Pipeline baru
-                </Link>
-              </Button>
-              <Button asChild variant="ghost">
-                <Link href="/connections?new=1">
-                  <PlusIcon />
-                  Koneksi
-                </Link>
-              </Button>
+              {data.counts.connections < 2 ? (
+                // nothing can run without a source and a target: the first step is the main button
+                <Button asChild variant="ink">
+                  <Link href="/connections?new=1">
+                    <PlusIcon />
+                    Tambah koneksi
+                  </Link>
+                </Button>
+              ) : (
+                <>
+                  <Button asChild variant="ink">
+                    <Link href="/jobs?new=1">
+                      <ZapIcon />
+                      Job baru
+                    </Link>
+                  </Button>
+                  <Button asChild variant="outline">
+                    <Link href="/pipelines/new">
+                      <WorkflowIcon />
+                      Pipeline baru
+                    </Link>
+                  </Button>
+                  <Button asChild variant="ghost">
+                    <Link href="/connections?new=1">
+                      <PlusIcon />
+                      Koneksi
+                    </Link>
+                  </Button>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -414,7 +426,7 @@ export default function DashboardPage() {
         )}
       >
         <CardHeader>
-          <CardTitle>Error records</CardTitle>
+          <CardTitle>Baris gagal</CardTitle>
           <IconBlob tone={data.counts.openErrors ? "peach" : "sage"}>
             {data.counts.openErrors ? <ShieldAlertIcon /> : <ShieldCheckIcon />}
           </IconBlob>
@@ -437,7 +449,12 @@ export default function DashboardPage() {
       {/* workers */}
       <Card tone="sky" className="flex flex-col lg:col-span-3">
         <CardHeader>
-          <CardTitle>Worker</CardTitle>
+          <div>
+            <CardTitle>Worker</CardTitle>
+            <CardDescription className="text-sky-foreground/80">
+              Proses yang menjalankan job: job berjalan / kapasitas.
+            </CardDescription>
+          </div>
           <IconBlob tone="sky">
             <CpuIcon />
           </IconBlob>
@@ -451,7 +468,7 @@ export default function DashboardPage() {
           <ul className="space-y-2">
             {data.workers.map((w) => (
               <li key={w.id} className="text-sm">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                   <span className="inline-flex min-w-0 items-center gap-2">
                     <StatusDot tone="success" />
                     <span className="truncate font-medium">{w.hostname}</span>
@@ -484,8 +501,9 @@ export default function DashboardPage() {
         </CardHeader>
         {data.validations.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Belum ada validasi. Validasi jumlah baris berjalan otomatis setelah
-            snapshot selesai (bisa diubah di pengaturan job).
+            Belum ada validasi. Job Snapshot sekali memvalidasi jumlah baris
+            otomatis setelah selesai; untuk job dengan CDC, jalankan dari tab
+            Validasi di halaman job.
           </p>
         ) : (
           <ul className="divide-y divide-border/70">

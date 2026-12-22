@@ -83,7 +83,7 @@ export function canonicalToMysql(col: {
     case "decimal": {
       if (col.precision === undefined || col.precision <= 0) {
         warnings.push(
-          "Desimal tanpa presisi di sumber; di MySQL dipakai DECIMAL(65,30). Nilai dengan lebih dari 30 digit di belakang koma akan dibulatkan, dan bagian bulat paling banyak 35 digit (nilai yang lebih besar masuk ke error records)."
+          "Desimal tanpa presisi di sumber; di MySQL dipakai DECIMAL(65,30). Nilai dengan lebih dari 30 digit di belakang koma akan dibulatkan, dan bagian bulat paling banyak 35 digit (nilai yang lebih besar masuk ke daftar Baris gagal)."
         )
         return { nativeType: "DECIMAL(65,30)", warnings }
       }

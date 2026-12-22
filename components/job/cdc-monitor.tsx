@@ -51,7 +51,7 @@ const STATE: Record<
     help: "CDC mulai setelah snapshot selesai; perubahan selama snapshot tetap tercatat dan diterapkan sesudahnya.",
   },
   stopped: { label: "Berhenti", tone: "muted", help: "Job tidak berjalan; posisi terakhir tersimpan dan CDC lanjut dari sana." },
-  abended: { label: "Gagal (abend)", tone: "danger", help: "Job berhenti karena error; klik Lanjutkan untuk meneruskan dari checkpoint." },
+  abended: { label: "Gagal (abend)", tone: "danger", help: "Job berhenti karena error. Baca pesan merah di atas: biasanya Lanjutkan (meneruskan dari checkpoint), kecuali pesan meminta Ulangi snapshot." },
 }
 
 export function formatBytes(n: number | null | undefined): string {
@@ -318,8 +318,8 @@ export function CdcProcesses({ detail }: { detail: JobDetail }) {
         <div>
           <CardTitle>Proses CDC</CardTitle>
           <CardDescription>
-            Seperti <span className="font-medium">INFO ALL</span> di GoldenGate: pembaca (Extract) mengambil perubahan dari log
-            sumber, penulis (Replicat) menerapkannya ke target dan menyimpan checkpoint.
+            Pembaca mengambil perubahan dari log sumber; penulis menerapkannya ke target lalu mencatat posisi terakhir
+            (checkpoint) agar job bisa melanjutkan dari sana bila terputus. Istilah GoldenGate: Extract dan Replicat.
           </CardDescription>
         </div>
         <IconBlob tone="cream">

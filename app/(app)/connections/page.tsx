@@ -110,7 +110,7 @@ function ConnectionsInner() {
     <>
       <PageHeader
         title="Koneksi"
-        description="Repositori koneksi bersama. Skema yang dibaca disimpan sekali dan dipakai ulang oleh semua pipeline."
+        description="Daftar database yang bisa dipakai sebagai sumber atau target. Satu koneksi bisa dipakai banyak pipeline."
         actions={
           canEdit && (
             <Button

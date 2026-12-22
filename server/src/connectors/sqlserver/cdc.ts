@@ -447,7 +447,7 @@ export async function sqlServerCdcBacklog(
     if (mine.length) {
       warnings.push(
         `DDL di tabel sumber selama CDC: ${mine.map((d) => `${d.S}.${d.T}: ${d.D.replace(/\s+/g, " ").trim()}`).join("; ")}. ` +
-          `Kolom yang dihapus tidak dikirim lagi (nilai lama di target tetap); kolom yang diubah tipenya dibaca dengan tipe baru (target yang lebih sempit menolak nilai ke error records); kolom baru butuh capture instance kedua.`
+          `Kolom yang dihapus tidak dikirim lagi (nilai lama di target tetap); kolom yang diubah tipenya dibaca dengan tipe baru (target yang lebih sempit menolak nilai ke daftar Baris gagal); kolom baru butuh capture instance kedua.`
       )
     }
   }

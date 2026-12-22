@@ -128,7 +128,14 @@ async function summarize(jobs: JobRow[], user: SessionUser) {
       rowsWritten: written,
       rowsError: Number(tt?.errors ?? 0),
       openErrors: e.get(j.id)?.n ?? 0,
-      progress: estimated > 0 ? Math.min(1, written / estimated) : j.snapshot_completed_at ? 1 : 0,
+      // a finished snapshot is 100% even when the source estimate is off or a filter dropped rows (it read 83%);
+      // a snapshot-only job that runs again keeps the previous run's timestamp, so it counts only when idle
+      progress:
+        j.snapshot_completed_at && (j.mode !== "snapshot" || !["running", "queued"].includes(j.status))
+          ? 1
+          : estimated > 0
+            ? Math.min(1, written / estimated)
+            : 0,
       phase: metricsData?.phase ?? null,
       lagMs: metricsData?.cdc?.lagMs ?? null,
       cdcState: metricsData?.cdc?.state ?? null,

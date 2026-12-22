@@ -83,7 +83,9 @@ export const messages = {
         jobLine(job),
         `Error: ${clip(error)}`,
         retriesUsed > 0 ? `Sudah dicoba ulang otomatis ${retriesUsed}x.` : "",
-        `Perbaiki penyebabnya lalu klik "Lanjutkan"; job melanjutkan dari checkpoint terakhir.`,
+        /Ulangi snapshot/.test(error)
+          ? `Melanjutkan dari checkpoint tidak memulihkan keadaan ini; buka job lalu klik "Ulangi snapshot".`
+          : `Perbaiki penyebabnya lalu klik "Lanjutkan"; job melanjutkan dari checkpoint terakhir.`,
       ]
         .filter(Boolean)
         .join("\n"),

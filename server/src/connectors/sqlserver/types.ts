@@ -275,7 +275,7 @@ export function canonicalToSqlServer(col: {
     case "decimal": {
       if (col.precision === undefined || col.precision <= 0) {
         warnings.push(
-          "Desimal tanpa presisi di sumber; SQL Server tidak punya desimal tanpa batas, dipakai decimal(38,10). Nilai dengan lebih dari 28 digit di depan koma gagal (error records) dan lebih dari 10 digit di belakang koma dibulatkan."
+          "Desimal tanpa presisi di sumber; SQL Server tidak punya desimal tanpa batas, dipakai decimal(38,10). Nilai dengan lebih dari 28 digit di depan koma gagal (masuk daftar Baris gagal) dan lebih dari 10 digit di belakang koma dibulatkan."
         )
         return { nativeType: "decimal(38,10)", warnings }
       }
@@ -285,7 +285,7 @@ export function canonicalToSqlServer(col: {
         const intDigits = p - s
         s = Math.max(0, Math.min(s, 38 - Math.min(intDigits, 38)))
         p = 38
-        warnings.push(`Presisi ${col.precision} melebihi batas SQL Server (38); dipakai decimal(38,${s}). Nilai yang tidak muat masuk error records.`)
+        warnings.push(`Presisi ${col.precision} melebihi batas SQL Server (38); dipakai decimal(38,${s}). Nilai yang tidak muat masuk daftar Baris gagal.`)
       }
       if (s > p) p = s
       return { nativeType: `decimal(${p},${s})`, warnings }
@@ -293,7 +293,7 @@ export function canonicalToSqlServer(col: {
     case "float32":
       return { nativeType: "real", warnings }
     case "float64":
-      warnings.push("float SQL Server tidak menyimpan NaN/Infinity; nilai seperti itu masuk error records.")
+      warnings.push("float SQL Server tidak menyimpan NaN/Infinity; nilai seperti itu masuk daftar Baris gagal.")
       return { nativeType: "float", warnings }
     case "boolean":
       return { nativeType: "bit", warnings }
