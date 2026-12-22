@@ -1,0 +1,1298 @@
+{
+  "arah": "mg-pg",
+  "sumber": "MongoDB",
+  "target": "PostgreSQL",
+  "updatedAt": "2026-12-22T01:48:39.214Z",
+  "scenarios": {
+    "ddl_tambah_kolom": {
+      "title": "Kolom baru ditambahkan di sumber saat CDC (ADD COLUMN / field baru)",
+      "verdict": "LOLOS",
+      "note": "kolom baru ikut tereplikasi",
+      "seconds": 14,
+      "teardown": [],
+      "details": {
+        "withColor": {
+          "same": true,
+          "sourceCount": 2020,
+          "targetCount": 2020,
+          "missing": 0,
+          "extra": 0,
+          "diffs": 0,
+          "examples": []
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,4 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1797902501}},\"position\":{\"token\":{\"_data\":\"826B29D0AA000000072B042C0100296E5A1004CB0BE8518BF7483186FE953C6FE03F94463C6F7065726174696F6E54797065003C7570646174650046646F63756D656E744B657900461E5F6964002B14000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:21:46Z #7\"}"
+        }
+      }
+    },
+    "ddl_hapus_kolom": {
+      "title": "Kolom dihapus di sumber saat CDC (DROP COLUMN / $unset)",
+      "verdict": "LOLOS",
+      "note": "replikasi tetap jalan setelah kolom dihapus",
+      "seconds": 13,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2115,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2018,
+            "targetCount": 2018,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,4 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":5,\"t\":1797902513}},\"position\":{\"token\":{\"_data\":\"826B29D0B7000000072B042C01002B026E5A1004FFAD011C407641279639FE3A947ACD99463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002B66000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:21:59Z #7\"}"
+        }
+      }
+    },
+    "ddl_ganti_nama_kolom": {
+      "title": "Kolom diganti nama di sumber saat CDC (RENAME COLUMN / $rename)",
+      "verdict": "LOLOS",
+      "note": "nilai kolom yang diganti nama tetap sampai",
+      "seconds": 14,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2140,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2010,
+            "targetCount": 2010,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "lost": 0,
+        "ex": [],
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,4 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":5,\"t\":1797902525}},\"position\":{\"token\":{\"_data\":\"826B29D0C2000000292B042C01002B126E5A100488181FAE4DF04A5883D10AC0133F47F3463C6F7065726174696F6E54797065003C696E736572740046646F63756D656E744B657900461E5F6964002D033462000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:22:10Z #41\"}"
+        }
+      }
+    },
+    "ddl_ubah_tipe": {
+      "title": "Tipe kolom diperbesar di sumber (int → bigint) lalu diisi nilai di luar int32",
+      "verdict": "LOLOS",
+      "note": "nilai > int32 tersalin persis",
+      "seconds": 11,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2230,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2010,
+            "targetCount": 2010,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,4 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":3,\"t\":1797902540}},\"position\":{\"token\":{\"_data\":\"826B29D0D0000000042B042C01002B086E5A100420AD8D2D4FF943FBB38662316AA260DD463C6F7065726174696F6E54797065003C696E736572740046646F63756D656E744B657900461E5F6964002D035398000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:22:24Z #4\"}"
+        }
+      }
+    },
+    "ddl_perlebar_teks": {
+      "title": "Panjang varchar diperbesar di sumber (100 → 400) lalu diisi teks 300 karakter",
+      "verdict": "LOLOS",
+      "note": "teks panjang tersalin persis",
+      "seconds": 11,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2170,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2008,
+            "targetCount": 2008,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,4 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1797902551}},\"position\":{\"token\":{\"_data\":\"826B29D0DB000000032B042C01002B086E5A10045FECE868966E43158844CA358FD9392B463C6F7065726174696F6E54797065003C696E736572740046646F63756D656E744B657900461E5F6964002D0372D8000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:22:35Z #3\"}"
+        }
+      }
+    },
+    "ddl_truncate": {
+      "title": "TRUNCATE tabel sumber saat CDC (Mongo: deleteMany semua dokumen)",
+      "verdict": "LOLOS",
+      "note": "target ikut dikosongkan",
+      "seconds": 12,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2044,
+          "cmp": {
+            "same": true,
+            "sourceCount": 5,
+            "targetCount": 5,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,4 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":3,\"t\":1797902562}},\"position\":{\"token\":{\"_data\":\"826B29D0E7000000C92B042C01002B086E5A1004AA3903170A314A548D40A08FFC269017463C6F7065726174696F6E54797065003C696E736572740046646F63756D656E744B657900461E5F6964002D038278000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:22:47Z #201\"}"
+        }
+      }
+    },
+    "ddl_hapus_tabel": {
+      "title": "Tabel lain dalam pipeline di-DROP di sumber saat CDC",
+      "verdict": "LOLOS",
+      "note": "tabel lain tetap tereplikasi; drop ditandai",
+      "seconds": 13,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 219,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2017,
+            "targetCount": 2017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,4 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":7,\"t\":1797902573}},\"position\":{\"token\":{\"_data\":\"826B29D0F6000000012B042C01002B046E5A1004BDC4A689A0C845F8945B14A52D42C1AE463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C06B0000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:23:02Z #1\"}"
+        }
+      }
+    },
+    "ddl_tabel_baru": {
+      "title": "Tabel baru (di luar pipeline) dibuat dan diisi di sumber saat CDC",
+      "verdict": "LOLOS",
+      "note": "job tidak terganggu tabel baru",
+      "seconds": 14,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2148,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2017,
+            "targetCount": 2017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,4 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":7,\"t\":1797902585}},\"position\":{\"token\":{\"_data\":\"826B29D1010000000B2B042C01002B046E5A100488E05CEA50AE4E1AAE7DE93B742400B4463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C06BC000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:23:13Z #11\"}"
+        }
+      }
+    },
+    "ddl_ganti_nama_tabel": {
+      "title": "Tabel lain dalam pipeline diganti nama di sumber saat CDC",
+      "verdict": "LOLOS",
+      "note": "tabel lain tetap tereplikasi; rename ditandai",
+      "seconds": 14,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2245,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2017,
+            "targetCount": 2017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,4 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1797902599}},\"position\":{\"token\":{\"_data\":\"826B29D10F0000000B2B042C01002B046E5A1004EF1BDA02245F48DAAE4BF07468645A2F463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C06C8000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:23:27Z #11\"}"
+        }
+      }
+    },
+    "ddl_saat_snapshot": {
+      "title": "ADD COLUMN + DROP COLUMN di sumber saat snapshot masih berjalan",
+      "verdict": "LOLOS",
+      "note": "snapshot+CDC benar, kolom baru ikut",
+      "seconds": 10,
+      "teardown": [],
+      "details": {
+        "withColor": {
+          "same": true,
+          "sourceCount": 15010,
+          "targetCount": 15010,
+          "missing": 0,
+          "extra": 0,
+          "diffs": 0,
+          "examples": []
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,4 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":3,\"t\":1797902616}},\"position\":{\"token\":{\"_data\":\"826B29D11A000000292B042C01002B126E5A10042593FA54314043C7B40A8BBCC8385B37463C6F7065726174696F6E54797065003C696E736572740046646F63756D656E744B657900461E5F6964002D03C102000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:23:38Z #41\"}"
+        }
+      }
+    },
+    "throughput_cdc": {
+      "title": "Throughput CDC: 3.000 transaksi kecil vs 1 transaksi berisi 3.000 baris",
+      "verdict": "LOLOS",
+      "note": "3.000 insert kecil: ~11 baris/dtk; 1 transaksi 3.000 insert: identik 0.2 dtk setelah commit (~2622 baris/dtk); 1.500 update + 499 delete kecil: ditulis 163.4 dtk, identik 2.7 dtk kemudian (~12 op/dtk)",
+      "seconds": 442,
+      "teardown": [],
+      "details": {
+        "a": {
+          "ok": true,
+          "ms": 280,
+          "cmp": {
+            "same": true,
+            "sourceCount": 5000,
+            "targetCount": 5000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "b": {
+          "ok": true,
+          "ms": 240,
+          "cmp": {
+            "same": true,
+            "sourceCount": 8000,
+            "targetCount": 8000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "c": {
+          "ok": true,
+          "ms": 2685,
+          "cmp": {
+            "same": true,
+            "sourceCount": 7501,
+            "targetCount": 7501,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,4 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1797902624}},\"position\":{\"token\":{\"_data\":\"826B29D2D30000000E2B042C0100296E5A100415C86F8D574A4E068C75EC0DAE57BBE3463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C0F9E000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:30:59Z #14\"}"
+        }
+      }
+    },
+    "backlog_setelah_jeda": {
+      "title": "Mengejar backlog: 6.000 transaksi kecil ditulis selama job dijeda, lalu dilanjutkan",
+      "verdict": "LOLOS",
+      "note": "6.000 transaksi tertunda diterapkan dalam 4.6 dtk (~1318 transaksi/dtk)",
+      "seconds": 496,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 4505,
+          "cmp": {
+            "same": true,
+            "sourceCount": 5000,
+            "targetCount": 5000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.",
+            "warn: Jam server sumber tertinggal 36,4 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1797903067}},\"position\":{\"token\":{\"_data\":\"826B29D4C10000000B2B042C0100296E5A10046FF2D8A66E1C4EE7B9F12B0C5322F5EA463C6F7065726174696F6E54797065003C7570646174650046646F63756D656E744B657900461E5F6964002D0416DE000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:39:13Z #11\"}"
+        }
+      }
+    },
+    "target_kolom_dihapus": {
+      "title": "DBA menghapus kolom di tabel target saat CDC",
+      "verdict": "TERTANGANI",
+      "note": "replikasi berhenti; ditandai: column \"note\" of relation \"kt_items\" does not exist",
+      "seconds": 76,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": false,
+          "ms": 61587,
+          "cmp": {
+            "same": false,
+            "sourceCount": 2010,
+            "targetCount": 2000,
+            "missing": 10,
+            "extra": 0,
+            "diffs": 10,
+            "examples": [
+              {
+                "key": "1",
+                "kolom": "qty",
+                "sumber": "i:3001",
+                "target": "i:1"
+              },
+              {
+                "key": "2",
+                "kolom": "qty",
+                "sumber": "i:3002",
+                "target": "i:2"
+              },
+              {
+                "key": "3",
+                "kolom": "qty",
+                "sumber": "i:3003",
+                "target": "i:3"
+              },
+              {
+                "key": "4",
+                "kolom": "qty",
+                "sumber": "i:3004",
+                "target": "i:4"
+              },
+              {
+                "key": "5",
+                "kolom": "qty",
+                "sumber": "i:3005",
+                "target": "i:5"
+              },
+              {
+                "key": "6",
+                "kolom": "qty",
+                "sumber": "i:3006",
+                "target": "i:6"
+              },
+              {
+                "key": "7",
+                "kolom": "qty",
+                "sumber": "i:3007",
+                "target": "i:7"
+              },
+              {
+                "key": "8",
+                "kolom": "qty",
+                "sumber": "i:3008",
+                "target": "i:8"
+              },
+              {
+                "key": "9",
+                "kolom": "qty",
+                "sumber": "i:3009",
+                "target": "i:9"
+              },
+              {
+                "key": "10",
+                "kolom": "qty",
+                "sumber": "i:3010",
+                "target": "i:10"
+              }
+            ]
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 20,
+          "errorSamples": [
+            {
+              "table": "rm_mx_kt_mg_pg_src.kt_items",
+              "stage": "writer",
+              "op": "update",
+              "error": "column \"note\" of relation \"kt_items\" does not exist"
+            },
+            {
+              "table": "rm_mx_kt_mg_pg_src.kt_items",
+              "stage": "writer",
+              "op": "update",
+              "error": "column \"note\" of relation \"kt_items\" does not exist"
+            },
+            {
+              "table": "rm_mx_kt_mg_pg_src.kt_items",
+              "stage": "writer",
+              "op": "update",
+              "error": "column \"note\" of relation \"kt_items\" does not exist"
+            }
+          ],
+          "warnLogs": [
+            "warn: 15 baris gagal dan masuk error records",
+            "warn: 5 baris gagal dan masuk error records",
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":7,\"t\":1797903561}},\"position\":{\"token\":{\"_data\":\"826B29D507000000012B0429296E1404\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:40:23Z #1\"}"
+        }
+      }
+    },
+    "target_baris_dihapus": {
+      "title": "Baris dihapus manual di target, lalu baris itu diubah di sumber",
+      "verdict": "LOLOS",
+      "note": "baris yang hilang di target dipulihkan dari update",
+      "seconds": 12,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2296,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2007,
+            "targetCount": 2007,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":20,\"t\":1797903638}},\"position\":{\"token\":{\"_data\":\"826B29D51B000000082B042C01002B046E5A1004CBC0006CF8BF4EB1A1C3A1FF42DB0F73463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C0734000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:40:43Z #8\"}"
+        }
+      }
+    },
+    "target_bentrok_unik": {
+      "title": "Target punya indeks unik tambahan; sumber menyisipkan nilai yang bentrok",
+      "verdict": "LOLOS",
+      "note": "hanya baris bentrok yang masuk error records; baris lain tersalin",
+      "seconds": 24,
+      "teardown": [],
+      "details": {
+        "cmp": {
+          "same": false,
+          "sourceCount": 2021,
+          "targetCount": 2020,
+          "missing": 1,
+          "extra": 0,
+          "diffs": 0,
+          "examples": [
+            {
+              "key": "141000",
+              "masalah": "tidak ada di target"
+            }
+          ]
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 1,
+          "errorSamples": [
+            {
+              "table": "rm_mx_kt_mg_pg_src.kt_items",
+              "stage": "writer",
+              "op": "insert",
+              "error": "duplicate key value violates unique constraint \"kt_name_uniq\""
+            }
+          ],
+          "warnLogs": [
+            "warn: 1 baris gagal dan masuk error records",
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1797903649}},\"position\":{\"token\":{\"_data\":\"826B29D5260000000A2B042C0100296E5A10045427E0F7D83440E598625C1B306534AE463C6F7065726174696F6E54797065003C7570646174650046646F63756D656E744B657900461E5F6964002B3A000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:40:54Z #10\"}"
+        }
+      }
+    },
+    "target_terkunci": {
+      "title": "Tabel target dikunci 30 dtk (LOCK) saat sumber terus ditulis",
+      "verdict": "LOLOS",
+      "note": "menyusul 0 dtk setelah kunci dilepas",
+      "seconds": 39,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 85,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2085,
+            "targetCount": 2085,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1797903673}},\"position\":{\"token\":{\"_data\":\"826B29D556000000062B042C01002B046E5A100450FE8A5A278148308E8B8A329D55AAB1463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C0788000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:41:42Z #6\"}"
+        }
+      }
+    },
+    "target_mati": {
+      "title": "Server target mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC",
+      "verdict": "LOLOS",
+      "note": "pulih dan identik 11 dtk setelah target kembali (gangguan 2 dtk)",
+      "seconds": 28,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 10547,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2051,
+            "targetCount": 2051,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "downSecs": 2.017,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 1,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.",
+            "warn: Koneksi terputus / gangguan sementara: the database system is shutting down. Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir",
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":7,\"t\":1797903711}},\"position\":{\"token\":{\"_data\":\"826B29D56D000000022B042C01002B046E5A1004B4F85C3F16A44318B687F7F1D41462FF463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C07AC000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:42:05Z #2\"}"
+        }
+      }
+    },
+    "ddl_saat_jeda": {
+      "title": "DDL di sumber saat job dijeda (ADD + DROP COLUMN), lalu dilanjutkan",
+      "verdict": "LOLOS",
+      "note": "setelah dilanjutkan, perubahan struktur diikuti dan kolom baru terisi",
+      "seconds": 13,
+      "teardown": [],
+      "details": {
+        "withColor": {
+          "same": true,
+          "sourceCount": 2010,
+          "targetCount": 2010,
+          "missing": 0,
+          "extra": 0,
+          "diffs": 0,
+          "examples": []
+        },
+        "job": {
+          "status": "running",
+          "phase": "starting",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.",
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1797903741}},\"position\":{\"token\":{\"_data\":\"826B29D5830000001F2B042C01002B126E5A1004AFBDE2AF964C470DBDB5C8BD0400CB1A463C6F7065726174696F6E54797065003C696E736572740046646F63756D656E744B657900461E5F6964002D04E9E2000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:42:27Z #31\"}"
+        }
+      }
+    },
+    "target_tabel_dihapus": {
+      "title": "DBA menghapus tabel/koleksi target saat CDC",
+      "verdict": "TERTANGANI",
+      "note": "ditandai: Tabel/koleksi target kt_items dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih \"Ulangi snapshot\" untuk menyalin ulang.",
+      "seconds": 24,
+      "teardown": [],
+      "details": {
+        "job": {
+          "status": "failed",
+          "phase": "cdc",
+          "error": "Tabel/koleksi target kt_items dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih \"Ulangi snapshot\" untuk menyalin ulang.",
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 43,
+          "errorSamples": [
+            {
+              "table": "rm_mx_kt_mg_pg_src.kt_items",
+              "stage": "writer",
+              "op": "insert",
+              "error": "relation \"public.kt_items\" does not exist"
+            },
+            {
+              "table": "rm_mx_kt_mg_pg_src.kt_items",
+              "stage": "writer",
+              "op": "insert",
+              "error": "relation \"public.kt_items\" does not exist"
+            },
+            {
+              "table": "rm_mx_kt_mg_pg_src.kt_items",
+              "stage": "writer",
+              "op": "insert",
+              "error": "relation \"public.kt_items\" does not exist"
+            }
+          ],
+          "warnLogs": [
+            "error: Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Perbaiki penyebabnya lalu klik \"Lanjutkan\" (lanjut dari checkpoint terakhir)",
+            "error: Job gagal: Tabel/koleksi target kt_items dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih \"Ulangi snapshot\" untuk menyalin ulang.",
+            "warn: 10 baris gagal dan masuk error records",
+            "warn: 7 baris gagal dan masuk error records",
+            "warn: 26 baris gagal dan masuk error records",
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":3,\"t\":1797903753}},\"position\":{\"token\":{\"_data\":\"826B29D58F000000072B042C01002B046E5A1004EB6528E7AF634E8FA489A582A0CD0403463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C07C4000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:42:39Z #7\"}"
+        },
+        "targetRows": null
+      }
+    },
+    "nama_aneh": {
+      "title": "Nama tabel/kolom dengan spasi, huruf besar, kata kunci SQL, tanda minus; kunci gabungan",
+      "verdict": "LOLOS",
+      "note": "isi sama (target: \"kt Pesanan-Ä\")",
+      "seconds": 13,
+      "teardown": [],
+      "details": {
+        "last": {
+          "sumber": [
+            "1|a|satu|10",
+            "1|b|DUA|21",
+            "3|c|empat|40"
+          ],
+          "target": [
+            "1|a|satu|10",
+            "1|b|DUA|21",
+            "3|c|empat|40"
+          ]
+        },
+        "mapping": [
+          "_id→_id",
+          "group→group",
+          "nama kolom→nama_kolom",
+          "Order-Id→Order_Id",
+          "Select→Select"
+        ],
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1797903779}},\"position\":{\"token\":{\"_data\":\"826B29D5A8000000032B042C0100296E5A100462CBA274C8814CB8A250D2727D201B55463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002B06000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:43:04Z #3\"}"
+        }
+      }
+    },
+    "dua_job_satu_sumber": {
+      "title": "Dua job CDC membaca tabel sumber yang sama ke dua target berbeda",
+      "verdict": "LOLOS",
+      "note": "kedua job tersinkron tanpa saling mengganggu",
+      "seconds": 23,
+      "teardown": [],
+      "details": {
+        "r1": {
+          "ok": true,
+          "ms": 2150,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2037,
+            "targetCount": 2037,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "r2": {
+          "bad": 0,
+          "sourceCount": 2037,
+          "targetCount": 2037
+        },
+        "job2": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":5,\"t\":1797903790}},\"position\":{\"token\":{\"_data\":\"826B29D5BD000000022B042C0100296E5A1004A56653127F354356AA5E19D3BB35928D463C6F7065726174696F6E54797065003C7570646174650046646F63756D656E744B657900461E5F6964002C012A000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:43:25Z #2\"}"
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":5,\"t\":1797903790}},\"position\":{\"token\":{\"_data\":\"826B29D5BD000000022B042C0100296E5A1004A56653127F354356AA5E19D3BB35928D463C6F7065726174696F6E54797065003C7570646174650046646F63756D656E744B657900461E5F6964002C012A000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:43:25Z #2\"}"
+        }
+      }
+    },
+    "sumber_mati": {
+      "title": "Server sumber mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC",
+      "verdict": "LOLOS",
+      "note": "pulih dan identik 2 dtk setelah sumber kembali (gangguan 45 dtk)",
+      "seconds": 60,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2435,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2044,
+            "targetCount": 2044,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "downSecs": 45,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":5,\"t\":1797903813}},\"position\":{\"token\":{\"_data\":\"826B29D5FA0000000F2B042C01002B046E5A1004E45A20D1377A48A9B91C6E7C88EAC328463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C07E8000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:44:26Z #15\"}"
+        }
+      }
+    },
+    "putus_replikasi": {
+      "title": "Koneksi replikasi diputus paksa (terminate walsender / KILL binlog dump / jaringan 8 dtk)",
+      "verdict": "LOLOS",
+      "note": "pulih, identik 2 dtk kemudian",
+      "seconds": 23,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2142,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2034,
+            "targetCount": 2034,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":3,\"t\":1797903873}},\"position\":{\"token\":{\"_data\":\"826B29D612000000012B042C01002B046E5A10044B9858E27CBA4290850EDD67AEE8C618463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C0800000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:44:50Z #1\"}"
+        }
+      }
+    },
+    "api_mati_cdc": {
+      "title": "Proses aplikasi dibunuh (kill -9) saat menerapkan transaksi besar CDC",
+      "verdict": "LOLOS",
+      "note": "tanpa hilang/ganda, identik 3 dtk setelah restart",
+      "seconds": 21,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2797,
+          "cmp": {
+            "same": true,
+            "sourceCount": 14017,
+            "targetCount": 14017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.",
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":7,\"t\":1797903895}},\"position\":{\"token\":{\"_data\":\"826B29D626000000042B042C01002B046E5A1004137B91D00323434FB99D7E1263FF0AE6463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C085A000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:45:10Z #4\"}"
+        }
+      }
+    },
+    "api_mati_snapshot": {
+      "title": "Proses aplikasi dibunuh (kill -9) di tengah snapshot",
+      "verdict": "LOLOS",
+      "note": "snapshot diulang/dilanjutkan tanpa hilang/ganda",
+      "seconds": 15,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 355,
+          "cmp": {
+            "same": true,
+            "sourceCount": 15017,
+            "targetCount": 15017,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":9,\"t\":1797903920}},\"position\":{\"token\":{\"_data\":\"826B29D636000000132B042C01002B046E5A100407BC791E448841F789DE2931ADB7FB94463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C0866000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:45:26Z #19\"}"
+        }
+      }
+    },
+    "tulis_saat_snapshot": {
+      "title": "Sumber terus ditulis (insert/update/delete) selama snapshot",
+      "verdict": "LOLOS",
+      "note": "13 putaran tulis selama snapshot; hasil konsisten",
+      "seconds": 31,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2679,
+          "cmp": {
+            "same": true,
+            "sourceCount": 15325,
+            "targetCount": 15325,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "rounds": 13,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":11,\"t\":1797903937}},\"position\":{\"token\":{\"_data\":\"826B29D6540000000F2B042C01002B086E5A10047CE33B3254D84539BB354BF550F8CD92463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C6CF0000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:45:56Z #15\"}"
+        }
+      }
+    },
+    "transaksi_terbuka": {
+      "title": "Transaksi sumber terbuka lama saat job dimulai, di-commit 30 dtk kemudian",
+      "verdict": "LOLOS",
+      "note": "isi transaksi yang terbuka saat snapshot tidak hilang",
+      "seconds": 38,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2259,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2008,
+            "targetCount": 2008,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1797903963}},\"position\":{\"token\":{\"_data\":\"826B29D67A000000082B042C01002B046E5A1004FDC63CBA75754EFAB1039F7DE40EF193463C6F7065726174696F6E54797065003C64656C6574650046646F63756D656E744B657900461E5F6964002C090E000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:46:34Z #8\"}"
+        }
+      }
+    },
+    "transaksi_besar": {
+      "title": "Satu transaksi besar: 12.000 sisipan + 2.000 ubah",
+      "verdict": "LOLOS",
+      "note": "identik 3 dtk setelah commit",
+      "seconds": 13,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2537,
+          "cmp": {
+            "same": true,
+            "sourceCount": 14000,
+            "targetCount": 14000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1797904001}},\"position\":{\"token\":{\"_data\":\"826B29D686000000012B042C01002C6D5E6E5A10041C52309DCF194220AA5591B762782CDE463C6F7065726174696F6E54797065003C7570646174650046646F63756D656E744B657900461E5F6964002C0FA0000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:46:46Z #1\"}"
+        }
+      }
+    },
+    "baris_panas": {
+      "title": "Baris panas: 300 update beruntun, hapus+sisip ulang kunci sama, ubah kunci, sisip+hapus dalam satu transaksi",
+      "verdict": "LOLOS",
+      "note": "urutan perubahan benar",
+      "seconds": 45,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2313,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2000,
+            "targetCount": 2000,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1797904014}},\"position\":{\"token\":{\"_data\":\"826B29D6B30000000F2B042C01002B0A6E5A1004A7CB8FB842AE4500B66A7F5611D3A924463C6F7065726174696F6E54797065003C696E736572740046646F63756D656E744B657900461E5F6964002D0927C6000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:47:31Z #15\"}"
+        }
+      }
+    },
+    "kredensial_diganti": {
+      "title": "Password user sumber diganti saat CDC; koneksi diperbarui lalu job dilanjutkan",
+      "verdict": "LEWAT",
+      "note": "user MongoDB di cluster bersama tidak boleh diubah"
+    },
+    "log_hilang_saat_jeda": {
+      "title": "Saat job dijeda, log perubahan sumber hilang (slot di-drop / binlog di-purge); lalu job dilanjutkan",
+      "verdict": "LEWAT",
+      "note": "oplog cluster bersama tidak boleh diperkecil/diubah"
+    },
+    "nilai_ekstrem": {
+      "title": "Nilai ekstrem/aneh khas mesin sumber (snapshot dan CDC)",
+      "verdict": "LOLOS",
+      "note": "14 sama, 0 error record, 0 beda/hilang tanpa error; 0 baris normal ikut gagal; job running",
+      "seconds": 26,
+      "teardown": [],
+      "details": {
+        "rows": [
+          {
+            "id": 700001,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700002,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700003,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700004,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700005,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700006,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 700007,
+            "fase": "snapshot",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710001,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710002,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710003,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710004,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710005,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710006,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          },
+          {
+            "id": 710007,
+            "fase": "cdc",
+            "state": "sama",
+            "diffs": []
+          }
+        ],
+        "normalBad": 0,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Jam server sumber tertinggal 36,5 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":3,\"t\":1797904059}},\"position\":{\"token\":{\"_data\":\"826B29D6C1000000042B042C0100296E5A10045EB48880E88047A19A0AF39A3986EEBF463C6F7065726174696F6E54797065003C696E736572740046646F63756D656E744B657900461E5F6964002D15AAEE000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-22 01:47:45Z #4\"}"
+        }
+      }
+    },
+    "tanpa_kunci_primer": {
+      "title": "Tabel tanpa primary key ikut dipilih; sumber melakukan UPDATE/DELETE saat CDC",
+      "verdict": "LEWAT",
+      "note": "koleksi MongoDB selalu punya _id"
+    }
+  }
+}

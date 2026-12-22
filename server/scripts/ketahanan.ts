@@ -42,7 +42,8 @@ if (!DIRS.includes(arah)) {
 const [srcEng, tgtEng] = arah.split("-") as [Eng, Eng]
 const tag = arah.replace("-", "_")
 const here = path.dirname(fileURLToPath(import.meta.url))
-const outDir = path.resolve(here, "..", "..", "laporan", "ketahanan", "hasil")
+// KETAHANAN_OUT: folder hasil lain (mis. uji cabang), bawaan laporan/ketahanan/hasil
+const outDir = process.env.KETAHANAN_OUT ? path.resolve(process.env.KETAHANAN_OUT) : path.resolve(here, "..", "..", "laporan", "ketahanan", "hasil")
 mkdirSync(outDir, { recursive: true })
 
 // ───────────────────────── kredensial (tidak pernah dicetak) ─────────────────────────
@@ -59,8 +60,8 @@ const S = {
   pgSuper: secret("postgres_superuser"),
   pgSuperPass: secret("postgres_superuser_password"),
   myRootPass: secret("mysql_root_password").split(/\s+/)[0],
-  adminEmail: secret("app_admin_email"),
-  adminPass: secret("app_admin_password"),
+  adminEmail: process.env.KETAHANAN_ADMIN_EMAIL ?? secret("app_admin_email"),
+  adminPass: process.env.KETAHANAN_ADMIN_PASSWORD ?? secret("app_admin_password"),
 }
 let mongoUri = ""
 let mongoUser = ""
@@ -91,6 +92,7 @@ if (srcEng === "mg" || tgtEng === "mg") {
 const oraInvolved = srcEng === "ora" || tgtEng === "ora"
 /** ORA_VERSI=21: Oracle XE 21c (container oracle-rm-21, port 1522, ~/oracle-rm-21.env); hasil ditulis ke <arah>-21c.json */
 const ORA21 = process.env.ORA_VERSI === "21"
+const API_UNIT = process.env.KETAHANAN_API_UNIT ?? "rm-api"
 const ORA = { system: "", cdc: "", host: "127.0.0.1", port: ORA21 ? 1522 : 1521, pdb: ORA21 ? "XEPDB1" : "FREEPDB1", cdb: ORA21 ? "XE" : "FREE" }
 if (oraInvolved) {
   const raw = readFileSync(path.join(home, ORA21 ? "oracle-rm-21.env" : "oracle-rm.env"), "utf8")
@@ -886,14 +888,16 @@ async function restartService(name: "postgresql" | "mysqld") {
   return (Date.now() - s) / 1000
 }
 async function killApi() {
-  sudo("systemctl", "kill", "-s", "SIGKILL", "rm-api")
+  sudo("systemctl", "kill", "-s", "SIGKILL", API_UNIT)
   await sleep(1500)
   await waitHealth()
   await login()
 }
 
 // ───────────────────────── API aplikasi ─────────────────────────
-const API = "http://127.0.0.1:4000"
+// KETAHANAN_API / KETAHANAN_API_UNIT: instance uji lain (mis. kode cabang sebagai unit systemd sementara di :4100);
+// bawaan layanan produksi. Unit itu harus Restart=always karena skenario kill -9 bergantung pada systemd.
+const API = process.env.KETAHANAN_API ?? "http://127.0.0.1:4000"
 let cookie = ""
 async function api<T = any>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(`${API}${url}`, {
