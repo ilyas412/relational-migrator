@@ -222,54 +222,116 @@ Log: `journalctl -u rm-api -f` dan `journalctl -u rm-web -f` (user biasa butuh g
 
 ## 7. Nginx dengan TLS
 
-Semua permintaan cukup diteruskan ke web (port 3000); Next.js sendiri meneruskan `/api/*` ke API. UI memakai polling HTTP biasa, tanpa WebSocket atau SSE, jadi tidak perlu header `Upgrade`. Body permintaan API dibatasi 10 MB; samakan `client_max_body_size`.
+Nginx di server yang sama menambah HTTPS di depan `rm-web`; port 3000 (HTTP) tetap jalan. Konfigurasi di bawah sudah diuji di VM uji (Rocky Linux 9, Nginx 1.20.1): login lewat browser, cookie, HSTS, polling, body 10 MB, IP klien (laporan `laporan/tls/LAPORAN.md`).
+
+Semua permintaan cukup diteruskan ke web (port 3000); Next.js sendiri meneruskan `/api/*` ke API. UI memakai polling HTTP biasa, tanpa WebSocket atau SSE; header `Upgrade` tetap diteruskan dan buffering dimatikan supaya tidak ada yang perlu diubah bila kelak dipakai. Body permintaan API dibatasi 10 MB; `client_max_body_size` disamakan.
+
+### 7.1 Pasang Nginx
 
 ```bash
 sudo dnf install -y nginx            # Debian/Ubuntu: sudo apt install -y nginx
+sudo setsebool -P httpd_can_network_connect 1     # RHEL dengan SELinux: izinkan Nginx terhubung ke port 3000
 ```
 
-`/etc/nginx/conf.d/portage.conf` (ganti `portage.contoh.id` dan path sertifikat):
+Server bawaan di `/etc/nginx/nginx.conf` mendengar port 80 dan menampilkan halaman contoh. Bila port 80 tidak dipakai, matikan blok `server { listen 80; ... }` itu (beri tanda `#` di tiap barisnya; simpan salinan dulu: `sudo cp /etc/nginx/nginx.conf /etc/nginx/nginx.conf.bak`).
+
+### 7.2 Sertifikat
+
+**Jaringan internal / uji: self-signed.** Browser akan memperingatkan sampai sertifikat dipercaya (impor `rm-selfsigned.crt` ke perangkat pengguna, atau terima peringatannya).
+
+```bash
+sudo deploy/buat-sertifikat-selfsigned.sh            # nama host, localhost, 127.0.0.1, dan semua IPv4 mesin ini
+sudo deploy/buat-sertifikat-selfsigned.sh portage.lan 10.0.0.20   # atau nama/IP tertentu
+```
+
+Hasil: `/etc/pki/tls/certs/rm-selfsigned.crt` dan `/etc/pki/tls/private/rm-selfsigned.key` (chmod 600), berlaku 825 hari (`RM_SERT_HARI` untuk mengubah). Sidik jari SHA-256 dicetak; bagikan ke pengguna untuk dicocokkan.
+
+**Domain publik: Let's Encrypt** (belum dijalankan di VM uji; butuh nama domain yang mengarah ke server dan port 80 terbuka dari internet untuk verifikasi):
+
+```bash
+sudo dnf install -y epel-release && sudo dnf install -y certbot      # Debian/Ubuntu: sudo apt install -y certbot
+sudo certbot certonly --standalone -d portage.contoh.id --agree-tos -m admin@contoh.id --no-eff-email \
+  --deploy-hook "systemctl reload nginx"
+sudo systemctl enable --now certbot-renew.timer      # Debian/Ubuntu: certbot.timer (sudah aktif)
+sudo certbot renew --dry-run
+```
+
+`--standalone` memakai port 80 sendiri selama verifikasi; konfigurasi di bawah tidak memakai port 80, jadi Nginx tidak perlu dihentikan (bila port 80 dipakai layanan lain, pakai `--webroot`). `--deploy-hook` tersimpan di konfigurasi perpanjangan, sehingga Nginx memuat ulang sertifikat setiap kali diperpanjang.
+
+Lalu di `/etc/nginx/conf.d/rm-tls.conf` ganti `server_name _;` dengan `server_name portage.contoh.id;`, `ssl_certificate` dengan `/etc/letsencrypt/live/portage.contoh.id/fullchain.pem`, dan `ssl_certificate_key` dengan `/etc/letsencrypt/live/portage.contoh.id/privkey.pem`, lalu `sudo nginx -t && sudo systemctl reload nginx`.
+
+### 7.3 Konfigurasi Nginx
+
+```bash
+sudo cp deploy/nginx/rm-tls.conf /etc/nginx/conf.d/rm-tls.conf
+sudo nginx -t && sudo systemctl enable --now nginx    # sesudahnya: sudo systemctl reload nginx
+sudo firewall-cmd --permanent --add-port=8443/tcp && sudo firewall-cmd --reload   # bila firewalld aktif
+```
+
+Isi `deploy/nginx/rm-tls.conf` (yang diuji):
 
 ```nginx
 server {
-    listen 80;
-    server_name portage.contoh.id;
-    return 301 https://$host$request_uri;
-}
+    listen 8443 ssl http2;            # Nginx 1.25+: `listen 8443 ssl;` lalu `http2 on;`
+    listen [::]:8443 ssl http2;
+    server_name _;
+    server_tokens off;
 
-server {
-    listen 443 ssl http2;          # Nginx 1.25+: `listen 443 ssl;` lalu `http2 on;`
-    server_name portage.contoh.id;
-
-    ssl_certificate     /etc/pki/tls/certs/portage.crt;     # mis. dari Let's Encrypt: /etc/letsencrypt/live/<nama>/fullchain.pem
-    ssl_certificate_key /etc/pki/tls/private/portage.key;   # .../privkey.pem
+    ssl_certificate     /etc/pki/tls/certs/rm-selfsigned.crt;
+    ssl_certificate_key /etc/pki/tls/private/rm-selfsigned.key;
     ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:rmtls:10m;
+    ssl_session_timeout 1d;
 
-    client_max_body_size 10m;      # sama dengan batas body API (10 MB)
+    add_header Strict-Transport-Security "max-age=86400" always;
+
+    client_max_body_size 10m;         # sama dengan batas body API (10 MB)
 
     location / {
         proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;     # ditimpa, bukan ditambah
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 300s;     # ekspor dan validasi penuh bisa lama
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header X-Forwarded-Port $server_port;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $rm_connection_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 300s;      # ekspor dan validasi penuh bisa lama
+        proxy_send_timeout 300s;
     }
+}
+
+map $http_upgrade $rm_connection_upgrade {
+    default upgrade;
+    ''      '';
 }
 ```
 
-```bash
-sudo nginx -t && sudo systemctl enable --now nginx
-sudo setsebool -P httpd_can_network_connect 1     # RHEL dengan SELinux: izinkan Nginx terhubung ke port 3000
-sudo firewall-cmd --permanent --add-service=https --add-service=http && sudo firewall-cmd --reload   # bila firewalld aktif
-```
+Pilihan penting di konfigurasi ini:
 
-Lalu di `server/.env` set `COOKIE_SECURE=true`, ubah `-H 0.0.0.0` menjadi `-H 127.0.0.1` di `/etc/systemd/system/rm-web.service`, dan:
+- **Port 8443, port 3000 tetap.** `rm-web` tidak diubah; pengguna bisa memakai `https://<server>:8443` atau tetap `http://<server>:3000`. Untuk port standar, ganti `8443` dengan `443`.
+- **`X-Forwarded-For $remote_addr`** (ditimpa): klien tidak bisa menyelipkan IP palsu lewat Nginx. Nginx di mesin yang sama adalah loopback, jadi API mempercayainya tanpa pengaturan tambahan.
+- **HSTS hanya di blok HTTPS**, `max-age` 1 hari. HSTS berlaku per **nama host**, bukan per port: browser yang menyimpannya akan memaksa `http://<nama>:3000` menjadi `https://<nama>:3000` dan gagal. Browser mengabaikan HSTS dari alamat IP dan dari sertifikat yang tidak dipercaya (self-signed), jadi di VM uji tidak berdampak. Naikkan `max-age` (mis. `31536000`) hanya setelah port 3000 tidak lagi dibuka dengan nama host yang sama.
+- **`server_tokens off`**: versi Nginx tidak ditampilkan.
 
-```bash
-sudo systemctl daemon-reload && sudo systemctl restart rm-api rm-web
-```
+### 7.4 `COOKIE_SECURE`
+
+Dengan `COOKIE_SECURE=true` cookie sesi diberi atribut `Secure`, dan browser **tidak menyimpannya lewat `http://`** kecuali untuk `localhost`/`127.0.0.1`. Diuji dengan browser sungguhan:
+
+| `COOKIE_SECURE` | `https://<server>:8443` | `http://<server>:3000` dari jaringan | `http://localhost:3000` di server |
+| --- | --- | --- | --- |
+| `false` (bawaan) | login berhasil (cookie tanpa `Secure`) | login berhasil | login berhasil |
+| `true` | login berhasil, cookie `Secure` | **login gagal**: API menjawab 200 tetapi browser membuang cookie, pengguna kembali ke halaman login | login berhasil |
+
+Jadi selama port 3000 dipakai dari jaringan, biarkan `COOKIE_SECURE=false`. Pilihan:
+
+1. **Biarkan `false`** (keadaan sekarang): HTTPS 8443 dan HTTP 3000 sama-sama bisa dipakai. Cookie lewat HTTPS tetap terenkripsi di jaringan, tetapi browser bisa mengirimnya lewat HTTP bila pengguna membuka port 3000 dengan nama host yang sama.
+2. **`true` dan hanya HTTPS**: set `COOKIE_SECURE=true` di `server/.env`, ubah `-H 0.0.0.0` menjadi `-H 127.0.0.1` di `/etc/systemd/system/rm-web.service` (port 3000 hanya untuk Nginx), lalu `sudo systemctl daemon-reload && sudo systemctl restart rm-api rm-web` saat tidak ada job `running`. Pengguna harus memakai `https://<server>:8443`.
+3. **Mode otomatis** (belum ada): cookie `Secure` hanya untuk permintaan yang datang lewat HTTPS. Butuh perubahan kode.
 
 Catatan: API mempercayai `X-Forwarded-For` hanya dari proxy di mesin yang sama (loopback: `rm-web` dan Nginx di server ini), untuk audit log dan batas login per IP. Karena itu API harus tetap mendengar di `127.0.0.1` saja.
 

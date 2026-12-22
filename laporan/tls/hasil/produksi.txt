@@ -1,0 +1,47 @@
+# Uji produksi (rm-web :3000 di belakang Nginx :8443), 2026-12-22 09:52:38
+
+## nginx -t
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+
+## Port
+127.0.0.1:4000
+0.0.0.0:3000
+0.0.0.0:8443
+[::]:8443
+
+## Sertifikat
+subject=CN=training3, O=Portage
+notBefore=Dec 22 02:34:07 2026 GMT
+notAfter=Mar 26 02:34:07 2029 GMT
+X509v3 Subject Alternative Name: 
+    IP Address:127.0.0.1, IP Address:192.168.0.62, DNS:localhost, DNS:training3
+sha256 Fingerprint=34:7C:70:F5:EF:40:C0:5A:E0:B6:BE:FD:0A:0A:4E:A4:DC:60:BA:50:8B:1F:C5:43:FA:5B:05:22:BC:E9:68:1C
+
+## TLS (openssl s_client)
+New, TLSv1.3, Cipher is TLS_AES_256_GCM_SHA384
+Verify return code: 18 (self-signed certificate)
+    Verify return code: 18 (self-signed certificate)
+    Verify return code: 18 (self-signed certificate)
+TLS 1.1 ditolak: 1 baris galat
+
+## HTTPS 8443 /login (curl -k)
+HTTP/2 200 
+server: nginx
+content-security-policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+x-frame-options: DENY
+x-content-type-options: nosniff
+strict-transport-security: max-age=86400
+
+## HTTP 3000 /login
+HTTP/1.1 200 OK
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+X-Frame-Options: DENY
+HSTS di :3000: 0
+
+## API lewat 8443: 200 HTTP/2
+## Port 80: 000
+
+## Login curl (akun app_admin, nilai tidak dicetak)
+{"base":"https://192.168.0.62:8443","login":200,"cookieAtribut":"Path, Expires, HttpOnly, SameSite","secure":false,"me":200,"peran":"admin"}
+{"base":"http://192.168.0.62:3000","login":200,"cookieAtribut":"Path, Expires, HttpOnly, SameSite","secure":false,"me":200,"peran":"admin"}

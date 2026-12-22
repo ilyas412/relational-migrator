@@ -1,0 +1,47 @@
+{
+  "base": "http://192.168.0.62:3100",
+  "loginStatus": 200,
+  "setCookieSecure": true,
+  "cookieTersimpan": [],
+  "masuk": true,
+  "halamanSetelahLogin": "/",
+  "halaman": {
+    "/": {
+      "status": 200,
+      "di": "/login",
+      "pelanggaranCsp": 0
+    },
+    "/connections": {
+      "status": 200,
+      "di": "/login",
+      "pelanggaranCsp": 0
+    },
+    "/pipelines": {
+      "status": 200,
+      "di": "/login",
+      "pelanggaranCsp": 0
+    },
+    "/pipelines/new": {
+      "status": 200,
+      "di": "/login",
+      "pelanggaranCsp": 0
+    },
+    "/jobs": {
+      "status": 200,
+      "di": "/login",
+      "pelanggaranCsp": 0
+    },
+    "/settings": {
+      "status": 200,
+      "di": "/login",
+      "pelanggaranCsp": 0
+    }
+  },
+  "pollingApi": {
+    "respons": 1,
+    "gagal": 0
+  },
+  "hstsDiHalaman": false,
+  "pelanggaranCspTotal": 0,
+  "galat": []
+}
