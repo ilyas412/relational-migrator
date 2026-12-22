@@ -92,7 +92,7 @@ API uji dari kode cabang ini sebagai unit systemd sementara `rm-api-uji` di port
 | my-ora | LOLOS PENUH | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | ora-my | LOLOS PENUH | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-Hasil per arah: `hasil/matriks/<arah>.json`, log: `hasil/log/`.
+Hasil per arah: `hasil/matriks/<arah>.json`. Log mentah tidak di-commit (`*.log` ada di `.gitignore`).
 
 ## 4. Ketahanan my-pg dan pg-my
 
