@@ -1,0 +1,64 @@
+{
+  "steps": {
+    "mapping": {
+      "table": "items",
+      "id": "_id",
+      "n": "n",
+      "label": "label"
+    },
+    "siapkan": {
+      "status": "running",
+      "fase": "cdc",
+      "banding": {
+        "sumber": 3050,
+        "target": 3050,
+        "beda": 0
+      },
+      "checkpointA": "resume token 826B29CE1E000000052B… (170 karakter)"
+    },
+    "selamaMati": {
+      "insert": 200,
+      "update": 100,
+      "delete": 50,
+      "dokumenSumber": 3200
+    },
+    "periksa": {
+      "statusSetelahStart": "running",
+      "checkpointSaatStart": "resume token 826B29CE2E0000000E2B… (170 karakter)",
+      "bandingSetelahLanjut": {
+        "sumber": 3200,
+        "target": 3200,
+        "beda": 0
+      },
+      "bandingPerubahanLangsung": {
+        "sumber": 3250,
+        "target": 3250,
+        "beda": 0
+      },
+      "validasi": {
+        "status": "passed",
+        "ringkas": {
+          "failed": 0,
+          "passed": 1,
+          "tables": 1,
+          "errored": 0,
+          "compared": 3250,
+          "mismatched": 0
+        }
+      },
+      "checkpointB": "resume token 826B29CE36000000142B… (166 karakter)",
+      "fase": "cdc",
+      "errorRecords": 0,
+      "ulangSnapshot": 0
+    },
+    "bersih": {
+      "mongoSisa": 0
+    }
+  },
+  "jobId": "b4e39d44-fbaf-4599-a1e7-e452757d2bde",
+  "ids": {
+    "src": "688f0300-7f43-484d-a657-7d7c7f7f6e2a",
+    "tgt": "f37e068f-9288-4fcf-8f09-95f6959fbb1f",
+    "pipeline": "547c583a-9a4e-4bdf-8bc3-c82eb63698c8"
+  }
+}

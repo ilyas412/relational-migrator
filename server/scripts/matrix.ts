@@ -52,7 +52,8 @@ if (!DIRS.includes(arah)) {
 const [srcEng, tgtEng] = arah.split("-") as [Eng, Eng]
 const tag = arah.replace("-", "_")
 const here = path.dirname(fileURLToPath(import.meta.url))
-const outDir = path.resolve(here, "..", "..", "laporan", "matriks-db", "hasil")
+// MATRIX_OUT: folder hasil lain (mis. uji cabang), bawaan bukti matriks di laporan/matriks-db/hasil
+const outDir = process.env.MATRIX_OUT ? path.resolve(process.env.MATRIX_OUT) : path.resolve(here, "..", "..", "laporan", "matriks-db", "hasil")
 mkdirSync(outDir, { recursive: true })
 
 // ───────────────────────── kredensial (tidak pernah dicetak) ─────────────────────────
