@@ -1,0 +1,20 @@
+## df -h
+Filesystem             Size  Used Avail Use% Mounted on
+/dev/mapper/rhel-root  113G   30G   84G  26% /
+/dev/sda1              960M  230M  731M  24% /boot
+## binlog
+3 berkas, 2.11 GB
+## /var/lib
+2.5G	/var/lib/mysql
+1.0G	/var/lib/pgsql
+4.0K	/var/tmp
+1.2M	/var/cache/dnf
+1.9G	/data
+1.2G	/var/log/mongodb-mms-automation
+## container
+TYPE           TOTAL       ACTIVE      SIZE        RECLAIMABLE
+Images         2           1           6.835GB     5.144GB (75%)
+Containers     1           1           25.93kB     0B (0%)
+Local Volumes  2           1           7.41GB      7.14GB (96%)
+## /data/mongodb.log
+95641737 byte

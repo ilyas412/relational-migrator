@@ -1,0 +1,12 @@
+[Unit]
+Description=Portage - cek ruang disk (peringatan ke journal bila di atas ambang)
+
+[Service]
+Type=oneshot
+User=dev
+Group=dev
+Environment=RM_DISK_AMBANG=85
+ExecStart=/home/dev/rm/deploy/cek-disk.sh
+SyslogIdentifier=rm-cek-disk
+SyslogLevelPrefix=true
+Nice=10
