@@ -1,0 +1,68 @@
+## df -h
+Filesystem             Size  Used Avail Use% Mounted on
+/dev/mapper/rhel-root  113G   34G   79G  31% /
+/dev/sda1              960M  230M  731M  24% /boot
+
+## home
+17G	/home/dev
+16G	/home/dev/.local/share
+16G	/home/dev/.local
+1.3G	/home/dev/rm
+759M	/home/dev/rm/node_modules
+295M	/home/dev/.claude
+265M	/home/dev/.cache/ms-playwright
+265M	/home/dev/.cache
+262M	/home/dev/rm/server
+187M	/home/dev/rm/.next
+135M	/home/dev/.claude/plugins
+102M	/home/dev/.claude/projects
+57M	/home/dev/.local/bin
+41M	/home/dev/.claude/jobs
+38M	/home/dev/.npm/_npx
+38M	/home/dev/.npm
+29M	/home/dev/cadangan
+28M	/home/dev/rm/laporan
+28M	/home/dev/rm/.git
+11M	/home/dev/.claude/skills
+8.7M	/home/dev/backup
+4.2M	/home/dev/.claude/file-history
+3.1M	/home/dev/cadangan/simpan-2026-12-09
+1.7M	/home/dev/.claude/cache
+1.3M	/home/dev/cadangan/portage-20261222-023621
+
+## /var/lib/mysql
+5.4G	/var/lib/mysql
+129M	/var/lib/mysql/st_my
+101M	/var/lib/mysql/#innodb_redo
+49M	/var/lib/mysql/rec_tgt
+33M	/var/lib/mysql/uji_mysql
+18M	/var/lib/mysql/mywait_src
+14M	/var/lib/mysql/tgt_my
+9.3M	/var/lib/mysql/src_my
+0
+0	total
+
+## container
+TYPE           TOTAL       ACTIVE      SIZE        RECLAIMABLE
+Images         2           1           6.835GB     5.144GB (75%)
+Containers     1           1           25.93kB     0B (0%)
+Local Volumes  2           1           7.41GB      7.14GB (96%)
+
+## /var
+11G	/var
+8.1G	/var/lib
+5.4G	/var/lib/mysql
+1.7G	/var/lib/pgsql
+1.2G	/var/log/mongodb-mms-automation
+1.2G	/var/log
+1.1G	/var/tmp
+1.1G	/var/lib/mongodb-mms-automation
+506M	/var/tmp/container_images_storage2077277790
+464M	/var/tmp/container_images_storage1992885014
+220M	/var/cache/dnf
+220M	/var/cache
+## /tmp
+102M	/tmp
+## journal
+Archived and active journals take up 52.6M in the file system.
+Archived and active journals take up 52.6M in the file system.

@@ -1,0 +1,10 @@
+[Unit]
+Description=Portage - jadwal cek ruang disk (tiap 15 menit)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

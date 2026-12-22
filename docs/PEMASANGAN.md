@@ -348,6 +348,30 @@ Setelah pemulihan, checkpoint CDC kembali ke saat cadangan dibuat: job CDC melan
 
 **Pindah ke server baru:** pasang bagian 1–5 di server baru (tanpa membuat `RM_SECRET_KEY` baru), salin folder cadangan, jalankan `pulihkan.sh -e <folder>`, lalu bagian 6–7.
 
+### Pemantauan disk
+
+Disk penuh menghentikan PostgreSQL, MySQL, dan MongoDB sekaligus. `deploy/cek-disk.sh` memeriksa pemakaian ruang dan inode tiap filesystem (bawaan: `/`, folder rumah, `/var/lib/pgsql`, `/var/lib/mysql`) dan menulis peringatan ke journal bila ada yang di atas ambang (bawaan 85%). Skrip hanya membaca, tidak menghapus apa pun.
+
+```bash
+sudo cp deploy/rm-cek-disk.service deploy/rm-cek-disk.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now rm-cek-disk.timer        # tiap 15 menit, mulai 5 menit setelah boot
+systemctl list-timers rm-cek-disk.timer --no-pager
+journalctl -u rm-cek-disk.service -p warning --since -1d --no-pager   # peringatan saja
+```
+
+- Ambang: ubah `Environment=RM_DISK_AMBANG=85` lewat `sudo systemctl edit rm-cek-disk.service`, atau jalankan manual `deploy/cek-disk.sh -p 80 / /data`.
+- Saat melewati ambang, unit keluar 1 dan tampil di `systemctl --failed` sampai pemeriksaan berikutnya lolos. Pesan berprioritas *warning*, jadi alat yang membaca journal (mis. `journalctl -p warning`, rsyslog, Prometheus node exporter dengan systemd collector) bisa meneruskannya.
+- Uji peringatan sekali: `deploy/cek-disk.sh -p 1` (keluar 1, mencetak baris `PERINGATAN`).
+
+Bila disk hampir penuh, periksa berurutan:
+
+1. `df -h` dan `sudo du -xh --max-depth=2 / | sort -rh | head -30`.
+2. **Berkas terhapus yang masih dibuka proses** (`sudo lsof -nP +L1`). Ruangnya tidak tampil di `du` dan baru kembali saat proses itu berhenti; contohnya log yang dihapus tetapi masih ditulisi.
+3. Binlog MySQL: `SHOW BINARY LOGS;`, lalu `PURGE BINARY LOGS BEFORE NOW() - INTERVAL 1 DAY;`. Atur `binlog_expire_logs_seconds` (mis. `172800` = 2 hari) di `my.cnf`. Jangan memangkas binlog yang masih dibutuhkan job CDC dari MySQL yang sedang dijeda.
+4. Slot replikasi PostgreSQL yang tertinggal menahan WAL: `SELECT slot_name, active, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) FROM pg_replication_slots;`. Slot milik job yang sudah dihapus boleh di-drop.
+5. Cadangan lama di folder cadangan (`-n` di `cadangkan.sh` mengatur berapa yang disimpan), `journalctl --vacuum-size=200M`, `dnf clean all`.
+
 ## 12. Meningkatkan versi
 
 Urutan: **cadangkan → pull → build → restart → cek log migrasi.**
