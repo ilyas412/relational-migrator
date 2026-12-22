@@ -406,7 +406,9 @@ export default function ConnectionDetailPage() {
                   items={[
                     { value: "columns", label: "Kolom" },
                     { value: "keys", label: "Kunci" },
-                    { value: "sample", label: "Contoh data" },
+                    ...(canEdit
+                      ? [{ value: "sample" as const, label: "Contoh data" }]
+                      : []),
                   ]}
                 />
               </CardHeader>

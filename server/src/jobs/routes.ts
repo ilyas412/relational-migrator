@@ -16,6 +16,7 @@ import { retryErrorRecords } from "../engine/retry.js"
 import { runValidation } from "../validation/validator.js"
 import { describeCdcPosition, withConnector } from "../connectors/registry.js"
 import { getConnectionConfig } from "../connections/repo.js"
+import { canSeeRowValues, maskRowValues, redactErrorRecord, redactLog, redactValidationResults } from "../security/row-values.js"
 
 const createSchema = z.object({
   name: z.string().trim().min(1, "Nama job wajib diisi").max(120),
@@ -52,6 +53,7 @@ async function checkDependencies(user: SessionUser, ids: string[]) {
 
 async function summarize(jobs: JobRow[], user: SessionUser) {
   if (!jobs.length) return []
+  const seeValues = canSeeRowValues(user)
   const ids = jobs.map((j) => j.id)
   const [tables, metrics, errors, names] = await Promise.all([
     pool.query(
@@ -119,7 +121,7 @@ async function summarize(jobs: JobRow[], user: SessionUser) {
       snapshotCompletedAt: j.snapshot_completed_at,
       runCount: j.run_count,
       retryCount: j.retry_count,
-      error: j.error,
+      error: seeValues ? j.error : maskRowValues(j.error),
       tables: tt?.tables ?? 0,
       doneTables: tt?.done_tables ?? 0,
       estimatedRows: estimated,
@@ -277,7 +279,7 @@ export async function jobRoutes(app: FastifyInstance) {
           rowsRead: c.rowsRead,
         })),
         lastRefreshAt: t.last_refresh_at,
-        error: t.error,
+        error: canSeeRowValues(user) ? t.error : maskRowValues(t.error),
         updatedAt: t.updated_at,
       })),
       metrics: m[0] ? toDisplay(decodeStorable(m[0].metrics)) : null,
@@ -288,7 +290,7 @@ export async function jobRoutes(app: FastifyInstance) {
         resources: checkpoint.resources,
         positionLabel: summary.source ? describeCdcPosition(summary.source.type, checkpoint.cdc_position ?? checkpoint.cdc_start) : null,
       },
-      runs,
+      runs: canSeeRowValues(user) ? runs : runs.map((r) => ({ ...r, error: maskRowValues(r.error) })),
     }
   })
 
@@ -439,7 +441,8 @@ export async function jobRoutes(app: FastifyInstance) {
   })
 
   app.get("/api/jobs/:id/logs", async (req) => {
-    requireUser(req)
+    const user = requireUser(req)
+    const seeValues = canSeeRowValues(user)
     const { id } = parseBody(uuidParam, req.params)
     const q = parseBody(
       z.object({ after: z.coerce.number().int().min(0).optional(), limit: z.coerce.number().int().min(1).max(1000).default(200), level: z.string().optional(), search: z.string().max(200).optional() }),
@@ -455,19 +458,25 @@ export async function jobRoutes(app: FastifyInstance) {
       values.push(q.level.split(","))
       cond += ` AND level = ANY($${values.length})`
     }
-    if (q.search?.trim()) {
+    // viewer: cari di pesan yang sudah disamarkan, supaya pencarian tidak bisa dipakai menebak nilai
+    if (q.search?.trim() && seeValues) {
       values.push(`%${q.search.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
       cond += ` AND message ILIKE $${values.length}`
     }
+    if (q.search?.trim() && !seeValues) values[1] = 1000
     const { rows } = await pool.query(
       `SELECT id, ts, level, message, details FROM job_logs WHERE job_id = $1${cond} ORDER BY id DESC LIMIT $2`,
       values
     )
-    return { logs: rows.map((r) => ({ ...r, id: Number(r.id), details: r.details ? toDisplay(decodeStorable(r.details)) : null })) }
+    const logs = rows.map((r) => ({ ...r, id: Number(r.id), details: r.details ? toDisplay(decodeStorable(r.details)) : null }))
+    if (seeValues) return { logs }
+    const needle = q.search?.trim().toLowerCase()
+    const masked = logs.map(redactLog)
+    return { logs: needle ? masked.filter((l) => l.message.toLowerCase().includes(needle)).slice(0, q.limit) : masked, valuesHidden: true }
   })
 
   app.get("/api/jobs/:id/errors", async (req) => {
-    requireUser(req)
+    const user = requireUser(req)
     const { id } = parseBody(uuidParam, req.params)
     const q = parseBody(
       z.object({
@@ -495,7 +504,10 @@ export async function jobRoutes(app: FastifyInstance) {
     )
     return {
       total: count[0].n,
-      errors: rows.map((r) => ({ ...r, id: Number(r.id), payload: toDisplay(decodeStorable(r.payload)) })),
+      errors: rows.map((r) => {
+        const rec = { ...r, id: Number(r.id), payload: toDisplay(decodeStorable(r.payload)) }
+        return canSeeRowValues(user) ? rec : redactErrorRecord(rec)
+      }),
     }
   })
 
@@ -547,14 +559,14 @@ export async function jobRoutes(app: FastifyInstance) {
   })
 
   app.get("/api/jobs/:id/validations", async (req) => {
-    requireUser(req)
+    const user = requireUser(req)
     const { id } = parseBody(uuidParam, req.params)
     const { rows } = await pool.query(
       `SELECT v.id, v.mode, v.status, v.sample_size, v.started_at, v.finished_at, v.summary, v.error, u.email AS created_by
          FROM validations v LEFT JOIN users u ON u.id = v.created_by WHERE v.job_id = $1 ORDER BY v.started_at DESC LIMIT 50`,
       [id]
     )
-    return { validations: rows }
+    return { validations: canSeeRowValues(user) ? rows : rows.map((v) => ({ ...v, error: maskRowValues(v.error) })) }
   })
 
   app.post("/api/jobs/:id/validations", async (req) => {
@@ -573,11 +585,13 @@ export async function jobRoutes(app: FastifyInstance) {
   })
 
   app.get("/api/validations/:id", async (req) => {
-    requireUser(req)
+    const user = requireUser(req)
     const { id } = parseBody(uuidParam, req.params)
     const { rows } = await pool.query("SELECT * FROM validations WHERE id = $1", [id])
     if (!rows[0]) throw notFound("Validasi tidak ditemukan")
-    return { validation: rows[0] }
+    if (canSeeRowValues(user)) return { validation: rows[0] }
+    const v = rows[0]
+    return { validation: { ...v, error: maskRowValues(v.error), results: redactValidationResults(v.results), valuesHidden: true } }
   })
 }
 

@@ -139,7 +139,7 @@ async function main() {
     { m: "GET", p: `/api/connections/${cB.id}/schema`, min: "viewer", scopedB: true },
     { m: "POST", p: `/api/connections/${cB.id}/schema`, min: "viewer", body: {}, scopedB: true },
     { m: "POST", p: `/api/connections/${cB.id}/prerequisites`, min: "viewer", body: { tables: ["public.pelanggan"], cdc: true }, scopedB: true },
-    { m: "GET", p: sample, min: "viewer", scopedB: true },
+    { m: "GET", p: sample, min: "operator", scopedB: true }, // Fase 4: viewer tanpa isi baris
     { m: "POST", p: `/api/connections/${cB.id}/check-unique`, min: "viewer", body: {}, scopedB: true },
     { m: "GET", p: "/api/dashboard", min: "viewer" },
     { m: "GET", p: "/api/workers", min: "viewer" },
@@ -172,7 +172,7 @@ async function main() {
     { m: "DELETE", p: "/api/pipelines/:buang", min: "operator", throwaway: thrPipe },
     { m: "POST", p: "/api/pipelines/draft", min: "operator", body: { sourceConnectionId: cB.id, targetConnectionId: cT.id, tables: ["public.pelanggan"] }, scopedB: true },
     { m: "POST", p: "/api/pipelines/plan", min: "viewer", body: { sourceConnectionId: cB.id, targetConnectionId: cT.id, definition: pB.definition }, scopedB: true },
-    { m: "POST", p: "/api/pipelines/preview", min: "viewer", body: { sourceConnectionId: cB.id, targetConnectionId: cT.id, definition: pB.definition, table: "public.pelanggan" }, scopedB: true },
+    { m: "POST", p: "/api/pipelines/preview", min: "operator", body: { sourceConnectionId: cB.id, targetConnectionId: cT.id, definition: pB.definition, table: "public.pelanggan" }, scopedB: true },
     { m: "GET", p: "/api/settings/app", min: "viewer" },
     { m: "PUT", p: "/api/settings/app", min: "admin", body: { nope: 1 } },
     { m: "POST", p: "/api/schedule/preview", min: "viewer", body: { cron: "0 2 * * *" } },
@@ -217,6 +217,61 @@ async function main() {
   report.matriks = matrix
   report.pelanggaran = violations
   report.daftarBocor = leakLists
+
+  // --- isi baris untuk viewer (Fase 4) -------------------------------------------------------------------------------
+  // Job dari A (dalam cakupan viewA), tabel nilai dengan kolom v dipetakan ke int32: baris 3 ("Nama 3") jadi error
+  // record nyata. Satu email di target diubah sehingga validasi full gagal dengan contoh nilai.
+  {
+    await pgDo("st_aman_a", async (c) => {
+      await c.query(`CREATE TABLE nilai (id int PRIMARY KEY, v text, email text)`)
+      await c.query(`INSERT INTO nilai SELECT g, CASE WHEN g = 3 THEN 'Nama 3' ELSE g::text END, 'u' || g || '@contoh.id' FROM generate_series(1, 20) g`)
+    })
+    await as(admin, "GET", `/api/connections/${cA.id}/schema?tables=public.nilai&refresh=1`)
+    const draft = (await as(admin, "POST", "/api/pipelines/draft", { sourceConnectionId: cA.id, targetConnectionId: cT.id, tables: ["public.nilai"], targetNamespace: "nilai" })).body
+    draft.definition.tables[0].columns = draft.definition.tables[0].columns.map((c: any) => (c.source === "v" ? { ...c, type: "int32" } : c))
+    const pV = (await as(admin, "POST", "/api/pipelines", { name: "pV", sourceConnectionId: cA.id, targetConnectionId: cT.id, definition: draft.definition })).body.pipeline
+    const jV = (await as(admin, "POST", "/api/jobs", { name: "jV", pipelineId: pV.id, mode: "snapshot", start: true, settings: { autoValidate: "none", maxRetries: 0 } })).body.job
+    for (let i = 0; i < 120; i++) {
+      const st = (await as(admin, "GET", `/api/jobs/${jV.id}`)).body.job.status
+      if (["completed", "failed"].includes(st)) break
+      await new Promise((r) => setTimeout(r, 1000))
+    }
+    // baris 3 gagal dikonversi (error record); ubah email baris 1 di target supaya validasi full punya contoh nilai
+    await pgDo("st_aman_t", (c) => c.query(`UPDATE nilai.nilai SET email = 'diubah' WHERE id = 1`)).catch(() => {})
+    const v = (await as(admin, "POST", `/api/jobs/${jV.id}/validations`, { mode: "full" })).body
+    for (let i = 0; i < 120; i++) {
+      const st = (await as(admin, "GET", `/api/validations/${v.id}`)).body.validation?.status
+      if (st && st !== "running") break
+      await new Promise((r) => setTimeout(r, 1000))
+    }
+    const leak = (t: string) => /contoh\.id|Nama \d/.test(t)
+    const checks: [string, string, string, unknown?][] = [
+      ["contoh baris", "GET", `/api/connections/${cA.id}/tables/${encodeURIComponent("public.nilai")}/sample?limit=5`],
+      ["pratinjau pipeline", "POST", "/api/pipelines/preview", { sourceConnectionId: cA.id, targetConnectionId: cT.id, definition: draft.definition, table: "public.nilai", limit: 5 }],
+      ["error records", "GET", `/api/jobs/${jV.id}/errors`],
+      ["hasil validasi", "GET", `/api/validations/${v.id}`],
+      ["daftar validasi", "GET", `/api/jobs/${jV.id}/validations`],
+      ["log job", "GET", `/api/jobs/${jV.id}/logs`],
+      ["cari log \"Nama 3\"", "GET", `/api/jobs/${jV.id}/logs?search=${encodeURIComponent("Nama 3")}`],
+      ["detail job", "GET", `/api/jobs/${jV.id}`],
+      ["daftar job", "GET", "/api/jobs"],
+    ]
+    const rows: any[] = []
+    const viewerLeaks: string[] = []
+    for (const [label, m, p, body] of checks) {
+      const row: any = { rute: label }
+      for (const who of ["viewer", "viewA", "operator", "admin"]) {
+        const r = await as(users[who], m, p, body)
+        let shown = leak(r.text)
+        // pencarian: yang dinilai apakah hasil pencarian membocorkan keberadaan nilai (jumlah log > 0)
+        if (label.startsWith("cari log")) shown = (r.body?.logs ?? []).length > 0
+        row[who] = r.status === 200 ? (shown ? "nilai terlihat" : "tanpa nilai") : String(r.status)
+        if ((who === "viewer" || who === "viewA") && r.status === 200 && shown) viewerLeaks.push(`${who} ${label}`)
+      }
+      rows.push(row)
+    }
+    report.nilaiViewer = { tabel: rows, bocorViewer: viewerLeaks }
+  }
 
   // --- autentikasi -----------------------------------------------------------------------------------------------
   const cookieAttr = (await login("admin@aman.uji", PW)).setCookie

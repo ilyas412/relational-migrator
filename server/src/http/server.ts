@@ -15,19 +15,24 @@ import { notificationRoutes } from "../notifications/routes.js"
 import { settingsRoutes } from "../settings/routes.js"
 import { pool } from "../db/pool.js"
 import { log } from "../logger.js"
+import { config } from "../config.js"
 
 // validation messages in Indonesian, like the rest of the UI
 zodConfig(zodLocales.id())
 
-/** Proxies whose X-Forwarded-For is believed (see buildServer); exported for the test in keamanan.test.ts. */
-export const TRUST_PROXY = "loopback"
+/**
+ * Proxies whose X-Forwarded-For is believed (see buildServer): loopback plus RM_TRUSTED_PROXIES. Exported for the
+ * tests in keamanan.test.ts.
+ */
+export const TRUST_PROXY = config.trustedProxies
 
 export async function buildServer(): Promise<FastifyInstance> {
   const app = Fastify({
     logger: false,
     bodyLimit: 10 * 1024 * 1024,
-    // X-Forwarded-For is believed only from proxies on this machine (Next.js, Nginx): req.ip becomes the real client,
-    // and a client that sends its own X-Forwarded-For cannot pick its IP (it used to reset the login limiter).
+    // X-Forwarded-For is believed only from proxies on this machine (Next.js, Nginx) and those in RM_TRUSTED_PROXIES:
+    // req.ip becomes the real client, and a client that sends its own X-Forwarded-For cannot pick its IP (it used to
+    // reset the login limiter).
     trustProxy: TRUST_PROXY,
   })
   app.setReplySerializer((payload) => JSON.stringify(payload, jsonReplacer))

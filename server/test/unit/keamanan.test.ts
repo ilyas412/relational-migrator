@@ -9,6 +9,9 @@ import http from "node:http"
 import Fastify from "fastify"
 import { TRUST_PROXY } from "../../src/http/server.js"
 import { PermanentError, sendToChannel } from "../../src/notifications/channels.js"
+import { parseTrustedProxies } from "../../src/security/trusted-proxies.js"
+import { execFileSync } from "node:child_process"
+import path from "node:path"
 
 describe("tujuan notifikasi internal (SSRF)", () => {
   afterEach(() => {
@@ -132,4 +135,66 @@ describe("injeksi lewat nama tabel/kolom", () => {
     expect(() => quoteOra(`aneh"; DROP TABLE pelanggan; --`)).toThrow(/kutip ganda/)
     expect(quoteOra("aneh'; DROP TABLE pelanggan; --")).toBe(`"aneh'; DROP TABLE pelanggan; --"`)
   })
+})
+
+describe("RM_TRUSTED_PROXIES: proxy di mesin lain", () => {
+  const ipVia = async (trust: string[], remoteAddress: string, xff?: string) => {
+    const app = Fastify({ trustProxy: trust })
+    app.get("/ip", async (req) => ({ ip: req.ip }))
+    const r = await app.inject({ method: "GET", url: "/ip", remoteAddress, headers: xff ? { "x-forwarded-for": xff } : {} })
+    await app.close()
+    return r.json().ip as string
+  }
+
+  it("kosong = hanya loopback, seperti sebelumnya", () => {
+    expect(parseTrustedProxies(undefined)).toEqual(["loopback"])
+    expect(parseTrustedProxies("  ")).toEqual(["loopback"])
+  })
+
+  it("IP dan CIDR (IPv4/IPv6) diterima, dipisah koma atau spasi", () => {
+    expect(parseTrustedProxies("10.0.0.5, 10.0.1.0/24 2001:db8::/32")).toEqual(["loopback", "10.0.0.5", "10.0.1.0/24", "2001:db8::/32"])
+  })
+
+  it("format salah ditolak dengan pesan yang menyebut entrinya", () => {
+    for (const bad of ["10.0.0.300", "10.0.0.0/33", "proxy.lokal", "10.0.0.1/24/1", "2001:db8::/129", "10.0.0.0/abc"]) {
+      expect(() => parseTrustedProxies(`10.0.0.5,${bad}`), bad).toThrow(new RegExp(`RM_TRUSTED_PROXIES tidak valid: "${bad.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}"`))
+    }
+  })
+
+  it("peminta di luar daftar tidak bisa memalsukan IP lewat X-Forwarded-For", async () => {
+    const trust = parseTrustedProxies("10.0.0.5")
+    expect(await ipVia(trust, "10.0.0.6", "1.2.3.4")).toBe("10.0.0.6")
+    expect(await ipVia(trust, "203.0.113.7", "1.2.3.4")).toBe("203.0.113.7")
+  })
+
+  it("peminta di dalam daftar (IP atau CIDR) dipercaya: IP klien dari header", async () => {
+    expect(await ipVia(parseTrustedProxies("10.0.0.5"), "10.0.0.5", "198.51.100.20")).toBe("198.51.100.20")
+    expect(await ipVia(parseTrustedProxies("10.0.1.0/24"), "10.0.1.77", "198.51.100.21")).toBe("198.51.100.21")
+  })
+
+  it("rantai: klien palsu → proxy jauh tepercaya → rm-web lokal: yang dipakai IP yang ditambahkan proxy jauh", async () => {
+    // klien mengaku 1.2.3.4, proxy jauh 10.0.0.5 menambahkan IP asli 198.51.100.30, Next.js lokal meneruskan dari 10.0.0.5
+    expect(await ipVia(parseTrustedProxies("10.0.0.5"), "127.0.0.1", "1.2.3.4, 198.51.100.30, 10.0.0.5")).toBe("198.51.100.30")
+    // tanpa daftar, alamat proxy jauh yang tercatat (perilaku lama)
+    expect(await ipVia(parseTrustedProxies(""), "127.0.0.1", "1.2.3.4, 198.51.100.30, 10.0.0.5")).toBe("10.0.0.5")
+  })
+
+  it("API menolak start bila formatnya salah, dengan pesan jelas", () => {
+    let out = ""
+    let code = 0
+    try {
+      execFileSync(process.execPath, ["--import", "tsx", "src/index.ts"], {
+        cwd: path.resolve(import.meta.dirname, "../.."),
+        env: { ...process.env, RM_TRUSTED_PROXIES: "10.0.0.5,bukan-ip", PORT: "4199", DATABASE_URL: "postgres://127.0.0.1:1/tidak_ada" },
+        stdio: "pipe",
+        timeout: 60_000,
+      })
+    } catch (e) {
+      const err = e as { status: number; stdout: Buffer; stderr: Buffer }
+      code = err.status
+      out = String(err.stdout) + String(err.stderr)
+    }
+    expect(code).not.toBe(0)
+    expect(out).toContain('RM_TRUSTED_PROXIES tidak valid: "bukan-ip"')
+  }, 60_000)
 })

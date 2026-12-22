@@ -131,6 +131,7 @@ Lalu buka `server/.env` dengan editor dan sesuaikan sisanya. Aplikasi membaca fi
 | `NOTIFY_DISPATCH_MS` | `5000` | Interval pengiriman antrean notifikasi. |
 | `NOTIFY_ALERT_MS` | `15000` | Interval pemeriksaan lag CDC untuk peringatan. |
 | `TELEGRAM_API_BASE` | `https://api.telegram.org` | Hanya bila Telegram harus lewat proxy/mirror internal. |
+| `RM_TRUSTED_PROXIES` | (kosong) | Proxy di mesin lain yang `X-Forwarded-For`-nya dipercaya: IP atau CIDR dipisah koma. Loopback selalu dipercaya. Lihat bagian 7. |
 | `RM_NOTIFY_ALLOW_PRIVATE` | `0` | `1` = webhook/SMTP notifikasi boleh menuju alamat internal (127.0.0.1, 10/8, 172.16/12, 192.168/16, link-local, nama yang menunjuk ke sana). Bawaan diblokir untuk mencegah SSRF; kanal yang menuju alamat internal gagal permanen dengan pesan yang menyebut variabel ini. Set `1` hanya bila server notifikasi memang di jaringan lokal. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. Log ditulis ke stdout (journal), JSON per baris. |
 | `TEST_SLOW_FACTOR` | `1` | Hanya untuk tes integrasi di mesin lambat; tidak dipakai produksi. |
@@ -274,11 +275,20 @@ sudo systemctl daemon-reload && sudo systemctl restart rm-api rm-web
 Catatan: API mempercayai `X-Forwarded-For` hanya dari proxy di mesin yang sama (loopback: `rm-web` dan Nginx di server ini), untuk audit log dan batas login per IP. Karena itu API harus tetap mendengar di `127.0.0.1` saja.
 
 - Nginx di server yang sama (bagian ini): tidak perlu pengaturan apa pun.
-- Proxy atau load balancer di **mesin lain** di depan `rm-web`: belum ada variabel untuk mempercayainya (nilai `loopback` tetap di kode, `server/src/http/server.ts`). Akibatnya semua pengguna tercatat dengan IP proxy itu, dan batas 5 gagal per IP+akun berlaku bersama untuk semua yang login lewat proxy itu. Batas 20 gagal per akun (15 menit) tetap berlaku seperti biasa.
+- Proxy atau load balancer di **mesin lain** di depan `rm-web`: daftarkan alamatnya di `RM_TRUSTED_PROXIES` (IP atau CIDR, dipisah koma, mis. `RM_TRUSTED_PROXIES=10.0.0.5, 10.0.1.0/24`), lalu restart `rm-api`. Tanpa itu semua pengguna tercatat dengan IP proxy tersebut, dan batas 5 gagal per IP+akun berlaku bersama untuk semua yang login lewat proxy itu. Batas 20 gagal per akun (15 menit) berlaku apa pun pengaturannya.
+- Daftarkan hanya proxy yang Anda kendalikan: peminta yang ada di daftar boleh menentukan IP klien lewat `X-Forwarded-For`. Peminta di luar daftar tidak bisa memalsukan IP-nya. Format salah membuat `rm-api` menolak start dengan pesan `RM_TRUSTED_PROXIES tidak valid: "<entri>"` di journal.
 
 ## 8. Admin pertama
 
 Buka `https://portage.contoh.id` (atau `http://<server>:3000` tanpa Nginx). Selama belum ada pengguna, halaman **Setup** muncul: isi nama, email, dan password (minimal 10 karakter, dengan huruf dan angka). Akun ini menjadi **admin**. Setelah itu halaman setup tertutup permanen; pengguna lain dibuat admin di **Pengaturan → Pengguna** (peran admin, operator, viewer; cakupan akses per pengguna).
+
+| Peran | Boleh | Tidak boleh |
+| --- | --- | --- |
+| viewer | melihat koneksi, skema, pipeline, job, status, jumlah baris, hasil validasi (jumlah dan kolom yang berbeda), log dan error record **tanpa nilai baris** | contoh data tabel dan pratinjau pipeline (API menjawab 403), payload error record, contoh nilai validasi; nilai di pesan galat dan log disamarkan menjadi `[nilai disembunyikan]`, dan pencarian log hanya di teks yang sudah disamarkan |
+| operator | semua milik viewer, termasuk nilai baris; membuat dan menjalankan koneksi, pipeline, job | pengguna, pengaturan aplikasi, kanal notifikasi, log audit |
+| admin | semuanya | - |
+
+Cakupan "terbatas" mempersempit ketiganya ke koneksi yang dipilih.
 
 Tanpa browser (mis. server tanpa akses UI), admin pertama bisa dibuat lewat API:
 

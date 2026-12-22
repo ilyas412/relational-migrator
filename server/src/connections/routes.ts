@@ -9,6 +9,7 @@ import { DEFAULT_PORTS, withConnector } from "../connectors/registry.js"
 import type { ConnectionConfig } from "../connectors/types.js"
 import { liftUriCredentials, encryptPassword, getCatalog, getConnection, getConnectionConfig, getSchemaFor, publicConnection, toConfig } from "./repo.js"
 import { toDisplay } from "../core/serde.js"
+import { assertCanSeeRowValues } from "../security/row-values.js"
 
 const optionsSchema = z
   .object({
@@ -271,7 +272,7 @@ export async function connectionRoutes(app: FastifyInstance) {
   })
 
   app.get("/api/connections/:id/tables/:table/sample", async (req) => {
-    requireUser(req)
+    assertCanSeeRowValues(requireUser(req))
     const { id } = parseBody(uuidParam.extend({ table: z.string() }), req.params)
     const q = parseBody(z.object({ limit: z.coerce.number().int().min(1).max(200).default(20) }), req.query)
     const table = (req.params as { table: string }).table

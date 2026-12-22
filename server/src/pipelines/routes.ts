@@ -1,3 +1,4 @@
+import { assertCanSeeRowValues } from "../security/row-values.js"
 import { allowedConnectionIds, assertConnectionAccess, scopeCondition, visibleJobIds } from "../auth/access.js"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
@@ -196,6 +197,7 @@ export async function pipelineRoutes(app: FastifyInstance) {
 
   app.post("/api/pipelines/preview", async (req) => {
     const user = requireUser(req)
+    assertCanSeeRowValues(user)
     const body = parseBody(
       z.object({
         sourceConnectionId: z.string().uuid(),

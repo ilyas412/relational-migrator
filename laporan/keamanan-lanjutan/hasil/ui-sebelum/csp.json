@@ -1,0 +1,197 @@
+{
+  "web": "http://127.0.0.1:3100",
+  "admin": {
+    "halaman": {
+      "/login": {
+        "status": 200,
+        "url": "/login",
+        "judul": "Portage",
+        "teks": 387,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      },
+      "/": {
+        "status": 200,
+        "url": "/",
+        "judul": "Portage",
+        "teks": 1056,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      },
+      "/connections": {
+        "status": 200,
+        "url": "/connections",
+        "judul": "Portage",
+        "teks": 1707,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      },
+      "/pipelines": {
+        "status": 200,
+        "url": "/pipelines",
+        "judul": "Portage",
+        "teks": 1156,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      },
+      "/pipelines/new": {
+        "status": 200,
+        "url": "/pipelines/new",
+        "judul": "Portage",
+        "teks": 805,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      },
+      "/jobs": {
+        "status": 200,
+        "url": "/jobs",
+        "judul": "Portage",
+        "teks": 1058,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      },
+      "/settings": {
+        "status": 200,
+        "url": "/settings",
+        "judul": "Portage",
+        "teks": 697,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      }
+    },
+    "navigasiKlien": true,
+    "temaBerubah": true,
+    "pelanggaranNavigasi": [],
+    "pelanggaranDetail": [],
+    "ui": {
+      "errors": {
+        "pesanViewer": false,
+        "nilaiTerlihat": true
+      },
+      "validation": {
+        "pesanViewer": false,
+        "nilaiTerlihat": true
+      },
+      "koneksiTabContohData": true
+    },
+    "nonceUnik": 0,
+    "skripSisipanJalan": true,
+    "pelanggaranDariSisipan": [],
+    "pelanggaranCsp": 0,
+    "cspKonsol": [],
+    "galat": [
+      "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ]
+  },
+  "viewer": {
+    "halaman": {
+      "/login": {
+        "status": 200,
+        "url": "/login",
+        "judul": "Portage",
+        "teks": 387,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      },
+      "/": {
+        "status": 200,
+        "url": "/",
+        "judul": "Portage",
+        "teks": 1045,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      },
+      "/connections": {
+        "status": 200,
+        "url": "/connections",
+        "judul": "Portage",
+        "teks": 1689,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      },
+      "/pipelines": {
+        "status": 200,
+        "url": "/pipelines",
+        "judul": "Portage",
+        "teks": 1111,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      },
+      "/pipelines/new": {
+        "status": 200,
+        "url": "/pipelines/new",
+        "judul": "Portage",
+        "teks": 176,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      },
+      "/jobs": {
+        "status": 200,
+        "url": "/jobs",
+        "judul": "Portage",
+        "teks": 982,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      },
+      "/settings": {
+        "status": 200,
+        "url": "/settings",
+        "judul": "Portage",
+        "teks": 670,
+        "nonceHeader": false,
+        "scriptBerNonce": 0,
+        "nonceCocok": true,
+        "pelanggaran": []
+      }
+    },
+    "navigasiKlien": true,
+    "temaBerubah": true,
+    "pelanggaranNavigasi": [],
+    "pelanggaranDetail": [],
+    "ui": {
+      "errors": {
+        "pesanViewer": false,
+        "nilaiTerlihat": true
+      },
+      "validation": {
+        "pesanViewer": false,
+        "nilaiTerlihat": true
+      },
+      "koneksiTabContohData": true
+    },
+    "nonceUnik": 0,
+    "skripSisipanJalan": true,
+    "pelanggaranDariSisipan": [],
+    "pelanggaranCsp": 0,
+    "cspKonsol": [],
+    "galat": [
+      "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    ]
+  }
+}

@@ -1,0 +1,2 @@
+X-Frame-Options: DENY
+content-security-policy: script-src 'self' 'nonce-XHD8987Uke1djSPljvtqww==' 'strict-dynamic'; default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'

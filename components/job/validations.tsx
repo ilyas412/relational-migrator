@@ -309,7 +309,24 @@ export function JobValidations({
                         ))}
                       </ul>
                     )}
-                    {r.examples.length > 0 && (
+                    {r.examples.length > 0 && r.valuesHidden && (
+                      <div className="space-y-1">
+                        <p className="text-sm text-muted-foreground">
+                          Nilai dan kunci baris tidak ditampilkan untuk peran viewer. Minta peran operator bila perlu melihatnya.
+                        </p>
+                        <ul className="list-disc space-y-0.5 pl-5 text-sm">
+                          {r.examples.map((e, i) => (
+                            <li key={i}>
+                              {e.problem}
+                              {e.column ? (
+                                <span className="font-mono text-xs"> · {e.column}</span>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {r.examples.length > 0 && !r.valuesHidden && (
                       <DataTable>
                         <thead>
                           <tr>

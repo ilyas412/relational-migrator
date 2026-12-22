@@ -451,7 +451,8 @@ export function PipelineEditor({
           },
         ]
       : []),
-    { value: "preview", label: "Pratinjau" },
+    // viewer tidak boleh melihat isi baris (API menjawab 403); tab pratinjau disembunyikan
+    ...(canEdit ? [{ value: "preview" as Tab, label: "Pratinjau" }] : []),
   ]
 
   return (
@@ -887,7 +888,7 @@ export function PipelineEditor({
                   />
                 )}
 
-                {tab === "preview" && (
+                {tab === "preview" && canEdit && (
                   <PreviewPanel
                     key={mapping.source}
                     sourceConnectionId={draft.sourceConnectionId}

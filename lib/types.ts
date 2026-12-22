@@ -457,6 +457,8 @@ export interface ValidationTableResult {
     actual?: unknown
     problem: string
   }[]
+  /** Peran viewer: kunci dan nilai contoh dibuang oleh API. */
+  valuesHidden?: boolean
 }
 
 export interface Validation {
@@ -575,6 +577,8 @@ export interface ErrorRecord {
   status: "open" | "resolved" | "ignored"
   created_at: string
   updated_at: string
+  /** Peran viewer: payload dibuang dan nilai di pesan disamarkan oleh API. */
+  valuesHidden?: boolean
 }
 
 // ---------------------------------------------------------------------------
