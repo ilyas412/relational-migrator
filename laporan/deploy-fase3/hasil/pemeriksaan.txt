@@ -1,0 +1,20 @@
+# pemeriksaan pascapasang 2026-12-21 22:01:42 WIB
+rm-api rm-web: active active
+ActiveEnterTimestamp=Mon 2026-12-21 21:51:12 WIB
+ActiveEnterTimestamp=Mon 2026-12-21 21:51:12 WIB
+versi kode terpasang: f21af3d
+migrasi terakhir: 008_sqlserver.sql|2026-12-19 19:08:26.401386+07
+API_URL di build web: http://127.0.0.1:4000
+galat di log rm-api sejak restart: 0
+
+NEXT                        LEFT          LAST PASSED UNIT              ACTIVATES
+Tue 2026-12-22 02:35:26 WIB 4h 33min left -    -      rm-cadangan.timer rm-cadangan.service
+
+portage-20261221-214941
+portage-20261221-215159
+
+# /etc/systemd/system/rm-cadangan.service
+ExecStart=/home/dev/rm/deploy/cadangkan.sh -d /home/dev/cadangan-portage -n 14
+# /etc/systemd/system/rm-cadangan.service.d/folder.conf
+ExecStart=
+ExecStart=/home/dev/rm/deploy/cadangkan.sh -d /home/dev/cadangan -n 14
