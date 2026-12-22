@@ -35,7 +35,7 @@ const QUERIES: Record<string, string> = {
   referential_constraints: `SELECT CONSTRAINT_NAME, TABLE_NAME, REFERENCED_TABLE_NAME FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = ?`,
 }
 ;(async () => {
-  const c = await mysql.createConnection({ host: "127.0.0.1", port: 3306, user: "root", password: rootPass, multipleStatements: true })
+  const c = await mysql.createConnection({ allowPublicKeyRetrieval: true, host: "127.0.0.1", port: 3306, user: "root", password: rootPass, multipleStatements: true })
   const [v] = await c.query<any[]>("SHOW VARIABLES LIKE 'information_schema_stats_expiry'")
   console.log("information_schema_stats_expiry =", v[0]?.Value, "| versi", (await c.query<any[]>("SELECT VERSION() AS v"))[0][0].v)
   const [have] = await c.query<any[]>("SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = ?", [db])
@@ -72,7 +72,7 @@ const QUERIES: Record<string, string> = {
   } finally {
     await api("DELETE", `/api/connections/${connection.id}`, {})
     if (!keep) {
-      const c2 = await mysql.createConnection({ host: "127.0.0.1", port: 3306, user: "root", password: rootPass })
+      const c2 = await mysql.createConnection({ allowPublicKeyRetrieval: true, host: "127.0.0.1", port: 3306, user: "root", password: rootPass })
       await c2.query(`DROP DATABASE IF EXISTS \`${db}\``)
       await c2.end()
     }

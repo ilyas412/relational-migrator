@@ -50,7 +50,7 @@ export async function dropTestSlots(databases: string[]) {
 }
 
 export async function myAdmin<T>(fn: (c: mysql.Connection) => Promise<T>, database?: string): Promise<T> {
-  const c = await mysql.createConnection({ ...MY, database, multipleStatements: true, dateStrings: true, supportBigNumbers: true, bigNumberStrings: false })
+  const c = await mysql.createConnection({ allowPublicKeyRetrieval: true, ...MY, database, multipleStatements: true, dateStrings: true, supportBigNumbers: true, bigNumberStrings: false })
   try {
     await c.query("SET time_zone = '+00:00'")
     return await fn(c)

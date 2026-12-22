@@ -7,7 +7,7 @@ const s = readFileSync(path.join(os.homedir(), "rahasia.txt"), "utf8")
 const pass = s.split("\n").find((l) => l.startsWith("mysql_root_password="))!.slice(20).trim().split(/\s+/)[0]
 ;(async () => {
   const db = `st_kat_${process.argv[2] ?? 200}`
-  const c = await mysql.createConnection({ host: "127.0.0.1", port: 3306, user: "root", password: pass })
+  const c = await mysql.createConnection({ allowPublicKeyRetrieval: true, host: "127.0.0.1", port: 3306, user: "root", password: pass })
   for (const expiry of (process.argv[3] ?? "86400,0,0").split(",")) {
     await c.query(`SET SESSION information_schema_stats_expiry = ${expiry}`)
     let t0 = performance.now()

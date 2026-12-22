@@ -57,6 +57,7 @@ export async function startMysqlStream(opts: {
     user: opts.options.user,
     password: opts.options.password,
     ssl: opts.options.ssl as never,
+    allowPublicKeyRetrieval: opts.options.allowPublicKeyRetrieval,
     dateStrings: true,
     supportBigNumbers: true,
     bigNumberStrings: true,
@@ -78,6 +79,9 @@ export async function startMysqlStream(opts: {
     resolveDone = resolve
     rejectDone = reject
   })
+  // An error during startup rejects `done` before it is ever handed to the engine (startup throws instead);
+  // keep that from surfacing as an unhandled rejection. The engine still sees the rejection when it awaits `done`.
+  done.catch(() => {})
 
   const fail = (err: Error) => {
     err = explainBinlogError(err)
