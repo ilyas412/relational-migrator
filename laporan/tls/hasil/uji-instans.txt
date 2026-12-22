@@ -1,0 +1,39 @@
+st_tls: buat ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+-- API: COOKIE_SECURE=false RM_TRUSTED_PROXIES=''
+setup: 200
+== A. COOKIE_SECURE=false, RM_TRUSTED_PROXIES kosong
+A-https-8444 {"login":200,"masuk":true,"di":"/","secureSetCookie":false,"tersimpan":[{"name":"rm_session","secure":false,"httpOnly":true,"sameSite":"Lax"}],"csp":0,"polling":{"respons":5,"gagal":0},"hsts":true,"galat":0}
+A-http-3100 {"login":200,"masuk":true,"di":"/","secureSetCookie":false,"tersimpan":[{"name":"rm_session","secure":false,"httpOnly":true,"sameSite":"Lax"}],"csp":0,"polling":{"respons":5,"gagal":0},"hsts":false,"galat":0}
+IP klien:
+| lewat Nginx https://192.168.0.62:8444, X-Forwarded-For palsu 203.0.113.7 | 200 | 192.168.0.62 |
+| langsung http://192.168.0.62:3100 (Next), X-Forwarded-For palsu 203.0.113.8 | 200 | 192.168.0.62 |
+| lewat Nginx dari loopback https://127.0.0.1:8444, X-Forwarded-For palsu 203.0.113.9 | 200 | 127.0.0.1 |
+Batas login per IP+akun lewat Nginx, X-Forwarded-For berganti tiap percobaan:
+  status: 401 401 401 401 401 429 429
+Body besar lewat Nginx + Next (batas API 10 MB), dibandingkan langsung ke API:
+  body9: proxy 400 langsung 400
+  body11: proxy 413 langsung 413
+Header respons API lewat 8444: x-frame-options: DENY x-content-type-options: nosniff strict-transport-security: max-age=86400 
+Logout lewat 8444 (Set-Cookie hapus sesi): HTTP/2 200  set-cookie: rm_session=; Max-Age=0; Path=/; Expires=Thu, 01  
+API mati sejenak:
+  /api saat API mati: {"error":"API tidak dapat dihubungi. Periksa service rm-api."} 502
+-- API: COOKIE_SECURE=false RM_TRUSTED_PROXIES=''
+== B. RM_TRUSTED_PROXIES=192.168.0.62 (proxy di mesin lain disimulasikan: alamat LAN mesin ini)
+-- API: COOKIE_SECURE=false RM_TRUSTED_PROXIES='192.168.0.62'
+| langsung http://192.168.0.62:3100, X-Forwarded-For 203.0.113.10 (peminta ada di daftar) | 200 | 203.0.113.10 |
+| lewat Nginx https://192.168.0.62:8444, X-Forwarded-For palsu 203.0.113.11 (Nginx menimpa) | 200 | 192.168.0.62 |
+== C. RM_TRUSTED_PROXIES salah format
+RM_TRUSTED_PROXIES tidak valid: "bukan-ip"
+  exit=1
+== D. COOKIE_SECURE=true
+-- API: COOKIE_SECURE=true RM_TRUSTED_PROXIES=''
+D-https-8444 {"login":200,"masuk":true,"di":"/","secureSetCookie":true,"tersimpan":[{"name":"rm_session","secure":true,"httpOnly":true,"sameSite":"Lax"}],"csp":0,"polling":{"respons":5,"gagal":0},"hsts":true,"galat":0}
+D-http-3100 {"login":200,"masuk":true,"di":"/","secureSetCookie":true,"tersimpan":[],"csp":0,"polling":{"respons":1,"gagal":0},"hsts":false,"galat":0}
+D-http-localhost-3100 {"login":200,"masuk":true,"di":"/","secureSetCookie":true,"tersimpan":[{"name":"rm_session","secure":true,"httpOnly":true,"sameSite":"Lax"}],"csp":0,"polling":{"respons":5,"gagal":0},"hsts":false,"galat":0}
+== bersih
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+st_tls: hapus ok
+  port 0.0.0.0:3000
+  port 0.0.0.0:8443
+  port [::]:8443
