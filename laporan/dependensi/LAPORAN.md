@@ -73,7 +73,7 @@ Perbaikan: `done.catch(() => {})` segera setelah promise dibuat, pola yang sudah
 
 Uji ulang di instance uji baru: `log_hilang_saat_jeda` + `sumber_mati` untuk my-pg dan pg-my, hasil sama seperti
 sebelumnya (TERTANGANI dan LOLOS), journal: `unhandled rejection` 0, `PUBLIC_KEY` 0
-(`hasil/ketahanan-ulang/`, `hasil/log/ketahanan-ulang-*.log`).
+(`hasil/ketahanan-ulang/`).
 
 ## 3. Matriks 9 arah yang melibatkan MySQL
 
