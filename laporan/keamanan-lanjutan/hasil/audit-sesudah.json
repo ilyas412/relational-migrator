@@ -1,0 +1,835 @@
+{
+  "api": "http://127.0.0.1:4100",
+  "web": "http://127.0.0.1:3100",
+  "waktu": "2026-12-22T02:41:57.031Z",
+  "setup": 200,
+  "matriks": [
+    {
+      "rute": "GET /api/auth/me",
+      "min": "viewer",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 200,
+      "viewA": 200,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/connections",
+      "min": "viewer",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 200,
+      "viewA": 200,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/connections/:id",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/connections/test",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 403,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/connections",
+      "min": "operator",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 400,
+      "opA": 400,
+      "viewA": 403,
+      "admin": 400
+    },
+    {
+      "rute": "PUT /api/connections/:id",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 400,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 400
+    },
+    {
+      "rute": "DELETE /api/connections/:buang",
+      "min": "operator",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "DELETE /api/connections/:id",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 409,
+      "opA": 404,
+      "viewA": 404,
+      "admin": "-"
+    },
+    {
+      "rute": "POST /api/connections/:id/test",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/connections/:id/schema",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/connections/:id/schema",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 400,
+      "operator": 400,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 400
+    },
+    {
+      "rute": "POST /api/connections/:id/prerequisites",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/connections/:id/tables/public.pelanggan/sample",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/connections/:id/check-unique",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 400,
+      "operator": 400,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 400
+    },
+    {
+      "rute": "GET /api/dashboard",
+      "min": "viewer",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 200,
+      "viewA": 200,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/workers",
+      "min": "viewer",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 200,
+      "viewA": 200,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/jobs",
+      "min": "viewer",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 200,
+      "viewA": 200,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/jobs",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 403,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/jobs/:id",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "PATCH /api/jobs/:id",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/jobs/:id/start",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 409
+    },
+    {
+      "rute": "POST /api/jobs/:id/pause",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 409
+    },
+    {
+      "rute": "POST /api/jobs/:id/resume",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 409
+    },
+    {
+      "rute": "POST /api/jobs/:id/cancel",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 409
+    },
+    {
+      "rute": "POST /api/jobs/:id/stop",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 400,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 400
+    },
+    {
+      "rute": "POST /api/jobs/:id/restart-snapshot",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 409
+    },
+    {
+      "rute": "POST /api/jobs/:id/use-latest-pipeline",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 409,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 409
+    },
+    {
+      "rute": "DELETE /api/jobs/:buang",
+      "min": "operator",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 200,
+      "viewA": 403,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/jobs/:id/logs",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/jobs/:id/errors",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/jobs/:id/errors/retry",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/jobs/:id/errors/ignore",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 400,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 400
+    },
+    {
+      "rute": "GET /api/jobs/:id/throughput",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/jobs/:id/validations",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/jobs/:id/validations",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 400,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 400
+    },
+    {
+      "rute": "GET /api/validations/:id",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/notifications/channels",
+      "min": "admin",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 403,
+      "opA": 403,
+      "viewA": 403,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/notifications/channels",
+      "min": "admin",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 403,
+      "opA": 403,
+      "viewA": 403,
+      "admin": 400
+    },
+    {
+      "rute": "PATCH /api/notifications/channels/:id",
+      "min": "admin",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 403,
+      "opA": 403,
+      "viewA": 403,
+      "admin": 404
+    },
+    {
+      "rute": "DELETE /api/notifications/channels/:id",
+      "min": "admin",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 403,
+      "opA": 403,
+      "viewA": 403,
+      "admin": 404
+    },
+    {
+      "rute": "POST /api/notifications/test",
+      "min": "admin",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 403,
+      "opA": 403,
+      "viewA": 403,
+      "admin": 400
+    },
+    {
+      "rute": "GET /api/notifications/history",
+      "min": "admin",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 403,
+      "opA": 403,
+      "viewA": 403,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/notifications/deliveries/:id/retry",
+      "min": "admin",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 403,
+      "opA": 403,
+      "viewA": 403,
+      "admin": 400
+    },
+    {
+      "rute": "GET /api/pipelines",
+      "min": "viewer",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 200,
+      "viewA": 200,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/pipelines/:id",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/pipelines/:id/versions",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/pipelines",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 403,
+      "admin": 409
+    },
+    {
+      "rute": "PUT /api/pipelines/:id",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 400,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 400
+    },
+    {
+      "rute": "DELETE /api/pipelines/:buang",
+      "min": "operator",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 200,
+      "viewA": 403,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/pipelines/draft",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 403,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/pipelines/plan",
+      "min": "viewer",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 404,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/pipelines/preview",
+      "min": "operator",
+      "scopedB": true,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 200,
+      "opA": 404,
+      "viewA": 403,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/settings/app",
+      "min": "viewer",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 200,
+      "viewA": 200,
+      "admin": 200
+    },
+    {
+      "rute": "PUT /api/settings/app",
+      "min": "admin",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 403,
+      "opA": 403,
+      "viewA": 403,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/schedule/preview",
+      "min": "viewer",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 200,
+      "operator": 200,
+      "opA": 200,
+      "viewA": 200,
+      "admin": 200
+    },
+    {
+      "rute": "GET /api/users",
+      "min": "admin",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 403,
+      "opA": 403,
+      "viewA": 403,
+      "admin": 200
+    },
+    {
+      "rute": "POST /api/users",
+      "min": "admin",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 403,
+      "opA": 403,
+      "viewA": 403,
+      "admin": 400
+    },
+    {
+      "rute": "PATCH /api/users/:id",
+      "min": "admin",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 403,
+      "opA": 403,
+      "viewA": 403,
+      "admin": 404
+    },
+    {
+      "rute": "GET /api/audit",
+      "min": "admin",
+      "scopedB": false,
+      "anon": 401,
+      "viewer": 403,
+      "operator": 403,
+      "opA": 403,
+      "viewA": 403,
+      "admin": 200
+    }
+  ],
+  "pelanggaran": [],
+  "daftarBocor": [],
+  "nilaiViewer": {
+    "tabel": [
+      {
+        "rute": "contoh baris",
+        "viewer": "403",
+        "viewA": "403",
+        "operator": "nilai terlihat",
+        "admin": "nilai terlihat"
+      },
+      {
+        "rute": "pratinjau pipeline",
+        "viewer": "403",
+        "viewA": "403",
+        "operator": "nilai terlihat",
+        "admin": "nilai terlihat"
+      },
+      {
+        "rute": "error records",
+        "viewer": "tanpa nilai",
+        "viewA": "tanpa nilai",
+        "operator": "nilai terlihat",
+        "admin": "nilai terlihat"
+      },
+      {
+        "rute": "hasil validasi",
+        "viewer": "tanpa nilai",
+        "viewA": "tanpa nilai",
+        "operator": "nilai terlihat",
+        "admin": "nilai terlihat"
+      },
+      {
+        "rute": "daftar validasi",
+        "viewer": "tanpa nilai",
+        "viewA": "tanpa nilai",
+        "operator": "tanpa nilai",
+        "admin": "tanpa nilai"
+      },
+      {
+        "rute": "log job",
+        "viewer": "tanpa nilai",
+        "viewA": "tanpa nilai",
+        "operator": "nilai terlihat",
+        "admin": "nilai terlihat"
+      },
+      {
+        "rute": "cari log \"Nama 3\"",
+        "viewer": "tanpa nilai",
+        "viewA": "tanpa nilai",
+        "operator": "tanpa nilai",
+        "admin": "tanpa nilai"
+      },
+      {
+        "rute": "detail job",
+        "viewer": "tanpa nilai",
+        "viewA": "tanpa nilai",
+        "operator": "tanpa nilai",
+        "admin": "tanpa nilai"
+      },
+      {
+        "rute": "daftar job",
+        "viewer": "tanpa nilai",
+        "viewA": "tanpa nilai",
+        "operator": "tanpa nilai",
+        "admin": "tanpa nilai"
+      }
+    ],
+    "bocorViewer": []
+  },
+  "cookie": {
+    "httpOnly": true,
+    "sameSite": "Lax",
+    "secure": false
+  },
+  "bruteForce": {
+    "statusPerPercobaan": [
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401,
+      401
+    ],
+    "ditolak429": 0,
+    "loginBenarSetelahnya": 200
+  },
+  "batasPerAkun": {
+    "ditolak429": 5,
+    "pertama429": 21
+  },
+  "enumerasi": {
+    "pesanSama": true,
+    "pesan": "{\"error\":\"Email atau password salah\"}",
+    "msAdaMedian": 55,
+    "msTidakAdaMedian": 55
+  },
+  "sesiSetelahNonaktif": 401,
+  "csrf": 403,
+  "jobSumberSalah": {
+    "status": 500,
+    "pesan": "Terjadi kesalahan di server: password authentication failed for user \"postgres\""
+  },
+  "rahasia": {
+    "respons": [],
+    "logServer": "tidak ada",
+    "metadataPlainText": [],
+    "uriTampil": "mongodb://127.0.0.1:1/rm_aman?serverSelectionTimeoutMS=500"
+  },
+  "ssrf": {
+    "http://127.0.0.1:18911/hook": {
+      "status": 400,
+      "cuplikan": "{\"error\":\"Tujuan 127.0.0.1 (127.0.0.1) adalah alamat internal (loopback, jaringan privat, link-local, atau metadata cloud) dan diblokir. Untuk instalasi internal yang memang mengirim ke alamat seperti ini, set RM_NOTIFY_"
+    },
+    "http://localhost:18911/hook": {
+      "status": 400,
+      "cuplikan": "{\"error\":\"Tujuan localhost (::1) adalah alamat internal (loopback, jaringan privat, link-local, atau metadata cloud) dan diblokir. Untuk instalasi internal yang memang mengirim ke alamat seperti ini, set RM_NOTIFY_ALLOW_"
+    },
+    "http://169.254.169.254/latest/meta-data/": {
+      "status": 400,
+      "cuplikan": "{\"error\":\"Tujuan 169.254.169.254 (169.254.169.254) adalah alamat internal (loopback, jaringan privat, link-local, atau metadata cloud) dan diblokir. Untuk instalasi internal yang memang mengirim ke alamat seperti ini, se"
+    },
+    "http://[::1]:18911/hook": {
+      "status": 400,
+      "cuplikan": "{\"error\":\"Tujuan [::1] (::1) adalah alamat internal (loopback, jaringan privat, link-local, atau metadata cloud) dan diblokir. Untuk instalasi internal yang memang mengirim ke alamat seperti ini, set RM_NOTIFY_ALLOW_PRIV"
+    },
+    "file:///etc/passwd": {
+      "status": 400,
+      "cuplikan": "{\"error\":\"url: URL harus diawali http:// atau https://\",\"details\":[{\"code\":\"custom\",\"path\":[\"url\"],\"message\":\"URL harus diawali http:// atau https://\"}]}"
+    },
+    "gopher://127.0.0.1:6379/_PING": {
+      "status": 400,
+      "cuplikan": "{\"error\":\"url: URL harus diawali http:// atau https://\",\"details\":[{\"code\":\"custom\",\"path\":[\"url\"],\"message\":\"URL harus diawali http:// atau https://\"}]}"
+    },
+    "simpanKanal": {
+      "status": 400,
+      "cuplikan": "{\"error\":\"Tujuan 127.0.0.1 (127.0.0.1) adalah alamat internal (loopback, jaringan privat, link-local, atau metadata cloud) dan diblokir. Untuk instalasi internal yang memang mengirim ke alamat seperti"
+    },
+    "smtp": {
+      "status": 400,
+      "cuplikan": "{\"error\":\"Tujuan 127.0.0.1 (127.0.0.1) adalah alamat internal (loopback, jaringan privat, link-local, atau metadata cloud) dan diblokir. Untuk instalasi internal yang memang mengirim ke alamat seperti ini, set RM_NOTIFY_",
+      "koneksiSampai": 0
+    },
+    "permintaanSampai": 0,
+    "isiHalamanTerbaca": false
+  },
+  "injeksi": {
+    "tabelDiDraft": 1,
+    "draftGalat": null,
+    "pipelineGalat": null,
+    "skema": 200,
+    "sampel": {
+      "status": 200,
+      "baris": 2
+    },
+    "pipeline": 200,
+    "job": "completed",
+    "barisTersalin": 2,
+    "tabelPelangganUtuh": true
+  },
+  "header": {
+    "content-security-policy": "script-src 'self' 'nonce-TPOVmlM/QVesfz3UiXwaQw==' 'strict-dynamic'; default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+    "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "x-powered-by": null
+  },
+  "cors": {
+    "status": 404,
+    "allowOrigin": null
+  }
+}

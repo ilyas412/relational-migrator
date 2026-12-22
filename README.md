@@ -531,11 +531,12 @@ Peran menentukan *apa* yang boleh dilakukan, cakupan menentukan *pada apa*. View
 | `SCHEDULE_TZ` | zona waktu komputer | Zona waktu cron bawaan, mis. `Asia/Jakarta` (bisa ditimpa di Pengaturan → Notifikasi & jadwal) |
 | `NOTIFY_DISPATCH_MS` / `NOTIFY_ALERT_MS` | `5000` / `15000` | Interval kirim antrean notifikasi / cek lag CDC |
 | `TELEGRAM_API_BASE` | `https://api.telegram.org` | Hanya bila Telegram harus lewat proxy/mirror internal |
+| `RM_TRUSTED_PROXIES` | (kosong) | Proxy/load balancer di mesin lain di depan `rm-web` yang `X-Forwarded-For`-nya dipercaya (IP atau CIDR, dipisah koma). Loopback selalu dipercaya; format salah membuat API menolak start |
 | `RM_NOTIFY_ALLOW_PRIVATE` | `0` | Webhook dan SMTP notifikasi ke alamat internal (loopback, jaringan privat, link-local/metadata cloud `169.254.169.254`, IPv6 lokal) ditolak saat kanal disimpan, diuji, dan dikirim (cegah SSRF). Set `1` bila webhook/SMTP memang di jaringan internal |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `TEST_SLOW_FACTOR` | `1` | Hanya untuk tes: pengali semua timeout tes integrasi di mesin lambat |
 
-Frontend: `API_URL` (default `http://127.0.0.1:4000`) jika API berjalan di alamat lain. Nilainya ditetapkan saat `npm run build` (tersimpan di `.next/`), jadi set saat build, bukan hanya di unit `rm-web`. `WEB_PORT` untuk `npm run dev:all`.
+Frontend: `API_URL` (default `http://127.0.0.1:4000`) jika API berjalan di alamat lain. Dibaca saat web start (unit `rm-web`), tidak perlu build ulang. `WEB_PORT` untuk `npm run dev:all`.
 
 ---
 

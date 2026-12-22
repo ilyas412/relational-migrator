@@ -126,11 +126,19 @@ export function JobErrors({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        Baris yang gagal ditulis tidak menghentikan job — baris itu disimpan di
-        sini lengkap dengan datanya. Perbaiki penyebabnya (mis. tipe kolom
-        target atau constraint), lalu coba ulang.
-      </p>
+      {canOperate ? (
+        <p className="text-sm text-muted-foreground">
+          Baris yang gagal ditulis tidak menghentikan job — baris itu disimpan di
+          sini lengkap dengan datanya. Perbaiki penyebabnya (mis. tipe kolom
+          target atau constraint), lalu coba ulang.
+        </p>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Baris yang gagal ditulis tidak menghentikan job. Contoh data dan nilai
+          baris tidak ditampilkan untuk peran viewer; nilai di pesan error
+          disamarkan. Minta peran operator bila perlu melihatnya.
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs
           value={status}
@@ -291,9 +299,15 @@ export function JobErrors({
                       <p className="mb-1 text-xs font-semibold text-muted-foreground">
                         Data baris
                       </p>
-                      <pre className="max-h-72 overflow-auto font-mono text-xs whitespace-pre-wrap">
-                        {JSON.stringify(r.payload, null, 2)}
-                      </pre>
+                      {r.valuesHidden ? (
+                        <p className="text-sm text-muted-foreground">
+                          Contoh data dan nilai baris tidak ditampilkan untuk peran viewer. Minta peran operator bila perlu melihatnya.
+                        </p>
+                      ) : (
+                        <pre className="max-h-72 overflow-auto font-mono text-xs whitespace-pre-wrap">
+                          {JSON.stringify(r.payload, null, 2)}
+                        </pre>
+                      )}
                     </td>
                   </tr>
                 )}

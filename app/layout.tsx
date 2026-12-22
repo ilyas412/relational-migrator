@@ -1,4 +1,5 @@
 import type { Metadata } from "next"
+import { headers } from "next/headers"
 import "@fontsource-variable/sora"
 import "@fontsource-variable/jetbrains-mono"
 
@@ -14,15 +15,17 @@ export const metadata: Metadata = {
     "Portage: migrasi data antar PostgreSQL, MySQL, MongoDB, Oracle, dan SQL Server — snapshot, CDC, banyak job paralel.",
 }
 
-export default function RootLayout({
+// Reading the request headers makes every page dynamic, which a per-request CSP nonce requires (proxy.ts).
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined
   return (
     <html lang="id" suppressHydrationWarning className="antialiased">
       <body className="min-h-dvh">
-        <Providers>{children}</Providers>
+        <Providers nonce={nonce}>{children}</Providers>
       </body>
     </html>
   )

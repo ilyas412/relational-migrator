@@ -3,6 +3,7 @@ import os from "node:os"
 import path from "node:path"
 import crypto from "node:crypto"
 import { fileURLToPath } from "node:url"
+import { parseTrustedProxies } from "./security/trusted-proxies.js"
 
 const serverRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 
@@ -79,6 +80,8 @@ export const config = {
   databaseUrl: process.env.DATABASE_URL ?? "postgres://localhost:5432/universal_migrator",
   sessionTtlHours: intEnv("SESSION_TTL_HOURS", 12, 1),
   cookieSecure: boolEnv("COOKIE_SECURE", false),
+  /** Proxy yang X-Forwarded-For-nya dipercaya: loopback + RM_TRUSTED_PROXIES (IP/CIDR). */
+  trustedProxies: parseTrustedProxies(process.env.RM_TRUSTED_PROXIES),
   logLevel: process.env.LOG_LEVEL ?? "info",
   worker: {
     enabled: boolEnv("WORKER_ENABLED", true),

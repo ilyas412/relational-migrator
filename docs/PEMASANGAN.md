@@ -118,7 +118,7 @@ Lalu buka `server/.env` dengan editor dan sesuaikan sisanya. Aplikasi membaca fi
 | `DATABASE_URL` | `postgres://localhost:5432/universal_migrator` | Database metadata. Tanpa password: password diambil dari `~/.pgpass`. |
 | `RM_SECRET_KEY` | (kosong) | Kunci AES-256-GCM, 32 byte base64, untuk mengenkripsi password koneksi sumber/target di metadata. **Lihat catatan di bawah tabel.** |
 | `HOST` | `127.0.0.1` | Alamat dengar API. Biarkan `127.0.0.1`: API tidak punya TLS dan hanya perlu dijangkau proses web di server yang sama. |
-| `PORT` | `4000` | Port API. Bila diubah, web harus di-build ulang dengan `API_URL` yang sama (bagian 5). |
+| `PORT` | `4000` | Port API. Bila diubah, set `API_URL` yang sama di unit `rm-web` (bagian 6). |
 | `WORKER_ENABLED` | `true` | `false` = proses ini hanya API, tidak menjalankan job (untuk memisah API dan worker). |
 | `WORKER_SLOTS` | `8` | Job yang boleh snapshot/mulai bersamaan di proses ini. Job berikutnya antre ("Menunggu slot worker kosong"). |
 | `WORKER_CDC_SLOTS` | `16` | Job yang boleh streaming CDC bersamaan. Terpisah dari `WORKER_SLOTS` karena job CDC berjalan sampai dihentikan. |
@@ -131,6 +131,7 @@ Lalu buka `server/.env` dengan editor dan sesuaikan sisanya. Aplikasi membaca fi
 | `NOTIFY_DISPATCH_MS` | `5000` | Interval pengiriman antrean notifikasi. |
 | `NOTIFY_ALERT_MS` | `15000` | Interval pemeriksaan lag CDC untuk peringatan. |
 | `TELEGRAM_API_BASE` | `https://api.telegram.org` | Hanya bila Telegram harus lewat proxy/mirror internal. |
+| `RM_TRUSTED_PROXIES` | (kosong) | Proxy di mesin lain yang `X-Forwarded-For`-nya dipercaya: IP atau CIDR dipisah koma. Loopback selalu dipercaya. Lihat bagian 7. |
 | `RM_NOTIFY_ALLOW_PRIVATE` | `0` | `1` = webhook/SMTP notifikasi boleh menuju alamat internal (127.0.0.1, 10/8, 172.16/12, 192.168/16, link-local, nama yang menunjuk ke sana). Bawaan diblokir untuk mencegah SSRF; kanal yang menuju alamat internal gagal permanen dengan pesan yang menyebut variabel ini. Set `1` hanya bila server notifikasi memang di jaringan lokal. |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error`. Log ditulis ke stdout (journal), JSON per baris. |
 | `TEST_SLOW_FACTOR` | `1` | Hanya untuk tes integrasi di mesin lambat; tidak dipakai produksi. |
@@ -150,7 +151,7 @@ Bukan di `server/.env`:
 
 | Variabel | Arti |
 |---|---|
-| `API_URL` | Alamat API tujuan Next.js untuk semua `/api/*` (bawaan `http://127.0.0.1:4000`). **Dibaca saat `npm run build`, bukan saat web start**: alamatnya tersimpan di hasil build (`.next/routes-manifest.json`). Mengubahnya di unit `rm-web` saja tidak berpengaruh. |
+| `API_URL` | Alamat API tujuan Next.js untuk semua `/api/*` (bawaan `http://127.0.0.1:4000`). Dibaca saat web start, dari `Environment=API_URL=…` di unit `rm-web`; tidak perlu build ulang. Penerus `/api/*` ada di `app/api/[...path]/route.ts`: ia meneruskan rantai `X-Forwarded-For` dengan benar (alamat peminta sebenarnya ditambahkan), sehingga klien yang membuka port 3000 langsung tidak bisa memalsukan IP-nya. |
 | `NODE_ENV=production` | Mode produksi Next.js dan API; di-set di kedua unit systemd. |
 
 **Tentang `RM_SECRET_KEY`.** Password koneksi (sumber dan target) disimpan terenkripsi dengan kunci ini. Bila kunci hilang atau berubah, password yang tersimpan **tidak bisa didekripsi lagi**: semua koneksi gagal dan password tiap koneksi harus diisi ulang; cadangan database metadata saja tidak cukup untuk memulihkannya. Karena itu:
@@ -166,13 +167,7 @@ cd /home/dev/rm
 npm run build:all     # .next/ (web) dan server/dist/ (API + worker)
 ```
 
-Bila API **tidak** di `127.0.0.1:4000` (mis. `PORT=4100`, atau API di server lain), build dengan alamatnya, dan ulangi setiap build berikutnya:
-
-```bash
-API_URL=http://127.0.0.1:4100 npm run build:all
-```
-
-Cek hasilnya: `grep -o '127.0.0.1:[0-9]*' .next/routes-manifest.json | sort -u` harus menunjukkan port API. Tanpa ini web diam-diam meneruskan ke port 4000 (di server dengan instance lain di 4000, permintaan masuk ke instance yang salah).
+Bila API **tidak** di `127.0.0.1:4000` (mis. `PORT=4100`, atau API di server lain), set `Environment=API_URL=http://127.0.0.1:4100` di unit `rm-web` (bagian 6); build tidak perlu diulang. Tanpa itu web meneruskan ke port 4000 (di server dengan instance lain di 4000, permintaan masuk ke instance yang salah).
 
 Build 1–5 menit (42 dtk saat diuji di 2 vCPU, setelah `npm run setup`). Cek cepat sebelum memasang service (Ctrl+C untuk berhenti):
 
@@ -204,7 +199,7 @@ Unit ada di `deploy/`. Sesuaikan `User`, `Group`, dan path bila tidak memakai us
 | `KillSignal=SIGTERM`, `TimeoutStopSec=60` | Saat stop/restart, job diberi waktu 60 dtk untuk menulis checkpoint dan berhenti rapi. |
 | `WantedBy=multi-user.target` | Start otomatis saat boot (setelah `enable`). |
 
-`deploy/rm-web.service`: sama, dengan `WorkingDirectory=/home/dev/rm`, `Environment=API_URL=http://127.0.0.1:4000` (hanya keterangan; alamat sebenarnya ditetapkan saat build, bagian 5), dan `ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 0.0.0.0 -p 3000` (`-H` alamat dengar, `-p` port). **Bila memakai Nginx (bagian 7), ganti `-H 0.0.0.0` menjadi `-H 127.0.0.1`** supaya UI hanya bisa dibuka lewat HTTPS.
+`deploy/rm-web.service`: sama, dengan `WorkingDirectory=/home/dev/rm`, `Environment=API_URL=http://127.0.0.1:4000` (alamat API, dibaca saat start), dan `ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 0.0.0.0 -p 3000` (`-H` alamat dengar, `-p` port). **Bila memakai Nginx (bagian 7), ganti `-H 0.0.0.0` menjadi `-H 127.0.0.1`** supaya UI hanya bisa dibuka lewat HTTPS.
 
 Pasang:
 
@@ -274,11 +269,20 @@ sudo systemctl daemon-reload && sudo systemctl restart rm-api rm-web
 Catatan: API mempercayai `X-Forwarded-For` hanya dari proxy di mesin yang sama (loopback: `rm-web` dan Nginx di server ini), untuk audit log dan batas login per IP. Karena itu API harus tetap mendengar di `127.0.0.1` saja.
 
 - Nginx di server yang sama (bagian ini): tidak perlu pengaturan apa pun.
-- Proxy atau load balancer di **mesin lain** di depan `rm-web`: belum ada variabel untuk mempercayainya (nilai `loopback` tetap di kode, `server/src/http/server.ts`). Akibatnya semua pengguna tercatat dengan IP proxy itu, dan batas 5 gagal per IP+akun berlaku bersama untuk semua yang login lewat proxy itu. Batas 20 gagal per akun (15 menit) tetap berlaku seperti biasa.
+- Proxy atau load balancer di **mesin lain** di depan `rm-web`: daftarkan alamatnya di `RM_TRUSTED_PROXIES` (IP atau CIDR, dipisah koma, mis. `RM_TRUSTED_PROXIES=10.0.0.5, 10.0.1.0/24`), lalu restart `rm-api`. Tanpa itu semua pengguna tercatat dengan IP proxy tersebut, dan batas 5 gagal per IP+akun berlaku bersama untuk semua yang login lewat proxy itu. Batas 20 gagal per akun (15 menit) berlaku apa pun pengaturannya.
+- Daftarkan hanya proxy yang Anda kendalikan: peminta yang ada di daftar boleh menentukan IP klien lewat `X-Forwarded-For`. Peminta di luar daftar tidak bisa memalsukan IP-nya. Format salah membuat `rm-api` menolak start dengan pesan `RM_TRUSTED_PROXIES tidak valid: "<entri>"` di journal.
 
 ## 8. Admin pertama
 
 Buka `https://portage.contoh.id` (atau `http://<server>:3000` tanpa Nginx). Selama belum ada pengguna, halaman **Setup** muncul: isi nama, email, dan password (minimal 10 karakter, dengan huruf dan angka). Akun ini menjadi **admin**. Setelah itu halaman setup tertutup permanen; pengguna lain dibuat admin di **Pengaturan → Pengguna** (peran admin, operator, viewer; cakupan akses per pengguna).
+
+| Peran | Boleh | Tidak boleh |
+| --- | --- | --- |
+| viewer | melihat koneksi, skema, pipeline, job, status, jumlah baris, hasil validasi (jumlah dan kolom yang berbeda), log dan error record **tanpa nilai baris** | contoh data tabel dan pratinjau pipeline (API menjawab 403), payload error record, contoh nilai validasi; nilai di pesan galat dan log disamarkan menjadi `[nilai disembunyikan]`, dan pencarian log hanya di teks yang sudah disamarkan |
+| operator | semua milik viewer, termasuk nilai baris; membuat dan menjalankan koneksi, pipeline, job | pengguna, pengaturan aplikasi, kanal notifikasi, log audit |
+| admin | semuanya | - |
+
+Cakupan "terbatas" mempersempit ketiganya ke koneksi yang dipilih.
 
 Tanpa browser (mis. server tanpa akses UI), admin pertama bisa dibuat lewat API:
 
@@ -386,7 +390,7 @@ deploy/cadangkan.sh -d /home/dev/cadangan-portage -n 14
 git fetch origin && git checkout main && git pull --ff-only origin main
 # 4. Dependensi (bila package-lock berubah) dan build
 npm run setup
-npm run build:all          # API bukan di :4000? API_URL=http://127.0.0.1:<port> npm run build:all
+npm run build:all          # API bukan di :4000? set API_URL di unit rm-web
 # 5. Restart
 sudo systemctl restart rm-api rm-web
 # 6. Cek migrasi dan kesehatan
