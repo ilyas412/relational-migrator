@@ -4,7 +4,7 @@ Proyek: **Portage**, alat migrasi DB dua arah antar 5 database: PostgreSQL, MySQ
 
 ## Status (Desember 2026)
 
-**Fase 3 selesai dan terpasang di VM**: `main` **f21af3d** (merge PR #33–#37), dipasang 21 Desember 2026 pukul 21:51 WIB. Bukti pemasangan: `laporan/deploy-fase3/LAPORAN.md`. Fase 2 (notifikasi, jadwal, hak akses, Oracle, SQL Server) sudah terpasang sebelumnya. Nama produk: Portage.
+**Fase 4 selesai dan terpasang di VM**: `main` **9c892bf** (merge PR #39–#42), dipasang 22 Desember 2026 pukul 11:18 WIB. Bukti pemasangan: `laporan/deploy-fase4/LAPORAN.md`. Fase 3 terpasang 21 Desember (`laporan/deploy-fase3/LAPORAN.md`); Fase 2 (notifikasi, jadwal, hak akses, Oracle, SQL Server) sebelumnya. Nama produk: Portage.
 
 - **Fase 1 (MVP):** snapshot + CDC dengan checkpoint, pipeline dan processor, Row Identity, validasi, error records, monitoring ala GoldenGate, peran pengguna.
 - **Fase 2, sudah di `main`:**
@@ -28,6 +28,17 @@ Proyek: **Portage**, alat migrasi DB dua arah antar 5 database: PostgreSQL, MySQ
     Matriks 59 rute × 6 peran: 0 pelanggaran. Laporan: `laporan/keamanan/LAPORAN.md`.
   - `fase3/sqlserver-2019` (PR #36): SQL Server 2019 dan Express. Express menolak CDC dengan pesan "CDC butuh SQL Server Agent (Standard/Enterprise)"; snapshot tetap jalan. Perbaikan pool target SQL Server (temuan 17). Laporan: `laporan/sqlserver-2019/LAPORAN.md`.
   - `fase3/regresi` (PR #37): matriks 25 arah, `npm test --prefix server` 272/272. Laporan: `laporan/regresi/LAPORAN.md`.
+- **Fase 4, sudah di `main`:**
+  - `fase4/operasional` (PR #39): disk VM dibersihkan (hanya data uji; sisa 84 GB, 26%), binlog MySQL disimpan 2 hari, `deploy/cek-disk.sh` + `rm-cek-disk.timer` (peringatan di journal di atas 85%). Laporan: `laporan/operasional/LAPORAN.md`.
+  - `fase4/mongodb-driver` (PR #40): driver MongoDB 6.22.0 → 7.10.1, bson 7.4.0, tanpa perubahan kode aplikasi; menutup advisori kritis. Matriks 9 arah MongoDB lolos penuh, ketahanan mg-pg/pg-mg sama dengan driver 6, CDC dilanjutkan dari resume token buatan driver 6 tanpa selisih. Laporan: `laporan/mongodb-driver/LAPORAN.md`.
+  - `fase4/keamanan-lanjutan` (PR #41):
+    - viewer tidak melihat nilai baris (contoh baris dan pratinjau 403; error record, validasi, log tanpa nilai), ditegakkan di API;
+    - `RM_TRUSTED_PROXIES` untuk proxy di mesin lain;
+    - CSP berbasis nonce (`proxy.ts`), tanpa `'unsafe-inline'` untuk script; semua halaman kini dinamis (+8 ms per muat halaman);
+    - penerus `/api` sendiri (`app/api/[...path]/route.ts`) menggantikan rewrite Next.js, karena rewrite meneruskan `X-Forwarded-For` palsu dari klien yang membuka port 3000 langsung.
+
+    Audit: 0 pelanggaran matriks, 0 kebocoran nilai ke viewer. Laporan: `laporan/keamanan-lanjutan/LAPORAN.md`.
+  - `fase4/tls` (PR #42): Nginx TLS di 8443 dengan sertifikat self-signed, port 3000 tetap; diuji dengan curl dan Playwright. Laporan: `laporan/tls/LAPORAN.md`.
 - Tes: `npm run lint`, `npm run typecheck`, dan `npm test --prefix server` (unit + integrasi). Di VM pakai `TEST_SLOW_FACTOR=4`. Oracle dan SQL Server tidak hidup bersamaan, jadi `oracle.test.ts` dijalankan terpisah saat Oracle hidup.
 
 ## Database yang didukung (regresi 5×5)
@@ -42,14 +53,18 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
 | **Oracle** | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` |
 | **SQL Server** | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` | ✅ 2026-12-21 `6d73947` |
 
-## Perubahan perilaku Fase 3 dan pengaturan di VM ini
+## Perubahan perilaku Fase 3–4 dan pengaturan di VM ini
 
 | Perubahan | Dampak ke instalasi berjalan | Pengaturan di VM ini |
 |---|---|---|
 | Webhook dan SMTP ke alamat internal (127.0.0.1, 10/8, 172.16/12, 192.168/16, link-local, metadata cloud) diblokir bawaan | Kanal yang menuju alamat internal gagal permanen, dengan pesan yang menyebut `RM_NOTIFY_ALLOW_PRIVATE` | 0 kanal notifikasi, jadi `RM_NOTIFY_ALLOW_PRIVATE` tidak diset (bawaan `0`). Set `1` lalu restart `rm-api` bila nanti ada webhook/SMTP di jaringan lokal |
 | Kredensial di connection string MongoDB dipindah ke user/password terenkripsi saat koneksi disimpan; yang lama disamarkan saat tampil dan dipindah saat start (`migrateUriCredentials`) | Tidak ada | 6 koneksi MongoDB, 0 dengan `user:password@` di URI |
-| Batas login: 5 gagal per IP+akun dan 20 gagal per akun dalam 15 menit; `X-Forwarded-For` hanya dipercaya dari loopback | Proxy di mesin lain membuat semua pengguna tercatat dengan IP proxy (`docs/PEMASANGAN.md` bagian 7); belum ada variabel untuk mempercayai proxy lain | Tanpa proxy: `rm-web` langsung di `0.0.0.0:3000`, API di `127.0.0.1:4000`. Diuji: percobaan salah ke-21 ke satu akun → 429 |
-| `API_URL` web ditetapkan saat `npm run build` | Ubah port/host API berarti build ulang web | Build tanpa `API_URL`, jadi `http://127.0.0.1:4000` (dicek di `.next/routes-manifest.json`) |
+| Batas login: 5 gagal per IP+akun dan 20 gagal per akun dalam 15 menit; `X-Forwarded-For` dipercaya dari loopback dan dari `RM_TRUSTED_PROXIES` (Fase 4) | Proxy di mesin lain perlu didaftarkan di `RM_TRUSTED_PROXIES`, selain itu semua pengguna tercatat dengan IP proxy. Klien yang membuka port 3000 langsung tidak bisa lagi memalsukan IP | `RM_TRUSTED_PROXIES` kosong (Nginx di mesin yang sama = loopback). Diuji di produksi: login dari 192.168.0.62 dengan `X-Forwarded-For: 203.0.113.77` tercatat 192.168.0.62 |
+| `API_URL` web dibaca saat `rm-web` start (Fase 4; dulu saat build) | Ubah port/host API cukup di unit `rm-web`, tanpa build ulang | `Environment=API_URL=http://127.0.0.1:4000` di `rm-web.service` |
+| Viewer tidak melihat nilai baris (Fase 4) | Pengguna viewer tidak lagi punya tab Contoh data/Pratinjau; error record dan validasi tampil tanpa nilai | Tidak ada pengaturan |
+| CSP berbasis nonce, halaman dirender dinamis (Fase 4) | Skrip inline sisipan diblokir; muat halaman penuh sekitar 8 ms lebih lambat | Tidak ada pengaturan |
+| HTTPS lewat Nginx (Fase 4) | Tersedia `https://<server>:8443` selain `http://<server>:3000` | Nginx 1.20.1, `/etc/nginx/conf.d/rm-tls.conf` = `deploy/nginx/rm-tls.conf`, sertifikat self-signed `/etc/pki/tls/certs/rm-selfsigned.crt` (SAN 192.168.0.62, training3, localhost, 127.0.0.1; sampai Mar 2029), server port 80 bawaan dimatikan. `COOKIE_SECURE=false` (dengan `true`, login lewat HTTP 3000 dari jaringan gagal) |
+| Pemantauan disk (Fase 4) | Peringatan `rm-cek-disk` di journal bila disk/inode di atas 85% | `rm-cek-disk.timer` tiap 15 menit; cek `journalctl -t rm-cek-disk -p warning` |
 
 ## Pemasangan dan cadangan
 
@@ -60,20 +75,20 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
   - Cek: `systemctl list-timers rm-cadangan.timer` dan `journalctl -u rm-cadangan.service -n 5`.
   - Cadangan manual: `deploy/cadangkan.sh -d ~/cadangan`.
   - Pemulihan: `deploy/pulihkan.sh -d ~/cadangan terbaru`, dengan `rm-api` dimatikan dulu.
-  - Crontab lama `~/bin/rm-backup.sh` (ke `~/backup`, tanpa `server/.env`) masih aktif sampai pemilik memutuskan mencabutnya.
-- `API_URL` web ditetapkan saat build (`.next/routes-manifest.json`), bukan dari unit `rm-web`.
+  - Crontab lama `~/bin/rm-backup.sh` (ke `~/backup`, tanpa `server/.env`) masih aktif berdampingan; keputusan pemilik: cabut sekitar 29 Desember 2026 setelah timer baru terbukti seminggu.
+- `API_URL` web dibaca dari unit `rm-web` saat start (sejak Fase 4).
 
 ## VM uji (RHEL 9.5, user `dev`, 2 CPU, 7,8 GB RAM, disk lambat)
 
-- Layanan systemd: `rm-api` (`server/dist`, 127.0.0.1:4000) dan `rm-web` (:3000), berjalan dari `~/rm` cabang `main`.
+- Layanan systemd: `rm-api` (`server/dist`, 127.0.0.1:4000), `rm-web` (:3000), dan `nginx` (HTTPS :8443 → :3000), berjalan dari `~/rm` cabang `main`. Timer: `rm-cadangan.timer`, `rm-cek-disk.timer`.
 - Deploy:
   ```
-  git pull && npm run build:all && sudo systemctl restart rm-api rm-web
+  git pull && npm ci && npm ci --prefix server && npm run build:all && sudo systemctl restart rm-api rm-web
   ```
   Migrasi database metadata diterapkan otomatis saat `rm-api` start. Pastikan tidak ada job `running`, lalu cadangkan dulu dengan `deploy/cadangkan.sh -d ~/cadangan`.
 - Oracle uji: Oracle Free 23ai di podman (user `dev`, layanan systemd user `oracle-rm`, 127.0.0.1:1521, PDB `FREEPDB1`, CDB `FREE`), dikelola `server/scripts/oracle-uji.sh` (`status`, `mulai`, `henti`, `sql root|pdb`, `url`, `bersihkan-arsip`, `redo <MB>`). Hentikan saat tidak dipakai (`oracle-uji.sh henti`). Oracle XE 21c (`ORA_VERSI=21`, container `oracle-rm-21`) sudah diuji; volume datanya dihapus 19 Desember 2026 untuk ruang disk, image-nya masih ada. Untuk memakainya lagi: `ORA_VERSI=21 oracle-uji.sh pasang && ORA_VERSI=21 oracle-uji.sh konfigurasi && ORA_VERSI=21 oracle-uji.sh tls`. Password di `~/oracle-rm.env` (chmod 600); `oracle-uji.sh url` menulis `ORACLE_TEST_URL`/`ORACLE_ADMIN_URL` ke `server/.env` untuk `oracle.test.ts`.
 - SQL Server uji: SQL Server 2022 Developer di podman (user `dev`, layanan systemd user `sqlserver-rm`, 127.0.0.1:1433, Agent aktif, `MSSQL_MEMORY_LIMIT_MB=2048`, `--memory=3g`), dikelola `server/scripts/sqlserver-uji.sh` (`status`, `mulai`, `henti`, `sql`, `db`, `url`). `mulai` menolak bila Oracle sedang hidup (RAM VM tidak cukup untuk keduanya). Untuk arah Oracle↔SQL Server, nyalakan Oracle dulu lalu `systemctl --user start sqlserver-rm` langsung; sisa RAM saat keduanya hidup ±2,5 GB. Varian lain lewat `SQLSERVER_VERSI=2019` / `SQLSERVER_EDISI=Express` (container terpisah; sudah dihapus setelah uji Fase 3). Hentikan saat tidak dipakai. Password `sa`, `rm_cdc`, `rm_app` di `~/sqlserver-rm.env` (chmod 600); `sqlserver-uji.sh url` menulis `SQLSERVER_TEST_URL`/`SQLSERVER_ADMIN_URL` ke `server/.env` untuk tes integrasi SQL Server.
-- `rm-api` dan `rm-web` di VM menjalankan `main` **f21af3d** (Fase 3 lengkap), dipasang 21 Desember 2026 pukul 21:51 WIB. Migrasi sampai `008_sqlserver.sql` terpasang (Fase 3 tidak menambah migrasi). Cadangan sebelum pemasangan: `~/cadangan/portage-20261221-214941/`.
+- `rm-api` dan `rm-web` di VM menjalankan `main` **9c892bf** (Fase 4 lengkap), dipasang 22 Desember 2026 pukul 11:18 WIB. Migrasi sampai `008_sqlserver.sql` terpasang (Fase 3 dan 4 tidak menambah migrasi). Cadangan sebelum pemasangan: `~/cadangan/portage-20261222-111245/`.
 - Kredensial ada di `~/rahasia.txt` dan `~/mongo-rm.uri` (chmod 600). Jangan dicetak ke log, chat, atau commit.
 - Uji ujung ke ujung terhadap aplikasi yang berjalan. Semuanya membersihkan sisa ujinya sendiri.
   ```
@@ -82,6 +97,8 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
   UJI_API=http://127.0.0.1:4100 npx tsx scripts/uji-jadwal-notifikasi.ts   # jadwal dan notifikasi; penerima lokal 127.0.0.1, jadi jalankan terhadap instance uji dengan RM_NOTIFY_ALLOW_PRIVATE=1 (produksi menolaknya), lihat laporan/deploy-fase3
   npx tsx scripts/matrix.ts <arah>            # satu arah matriks, mis. pg-my; Oracle: ora-pg, pg-ora, ora-my, my-ora, ora-mg, mg-ora, ora-ora; SQL Server: sql-pg, pg-sql, sql-my, my-sql, sql-mg, mg-sql, sql-ora, ora-sql, sql-sql
   npx tsx scripts/ketahanan.ts <arah> all     # chaos; me-restart postgresql/mysqld, jangan bersamaan uji lain
+                                              # instans uji: KETAHANAN_API, KETAHANAN_API_UNIT, KETAHANAN_OUT; matrix.ts: MATRIX_API, MATRIX_OUT
+  npx tsx scripts/audit-keamanan.ts <api> <web> <out.json> <log-api>   # audit keamanan, hanya terhadap instans uji (memicu batas login)
   npx tsx scripts/stress.ts <tahap>           # uji stres; lihat laporan/stres
   ```
 
@@ -94,7 +111,18 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
 - Database uji PostgreSQL/MySQL berawalan `st_` (atau `mx_` untuk matriks) dan dihapus setelah selesai. Di Oracle hanya schema/user uji berawalan `RM_` di PDB uji. Jangan sentuh `universal_migrator` (metadata aplikasi) di luar aplikasi, dan jangan sentuh `migrasi_nyata`.
 - Jangan force push dan jangan push langsung ke `main`; perubahan lewat cabang dan PR.
 
-## Belum dikerjakan (dari laporan Fase 3, apa adanya)
+## Belum dikerjakan dan butuh keputusan
+
+**Dari Fase 4:**
+- `COOKIE_SECURE`: tetap `false` karena port 3000 (HTTP) harus jalan. Pilihan: biarkan; `true` + hanya HTTPS (`rm-web` di 127.0.0.1); atau mode otomatis per permintaan (perlu kode). `laporan/tls/LAPORAN.md` bagian 4.
+- HSTS `max-age=86400` selama port 3000 dibuka dengan nama host yang sama; port 8443 atau 443; domain untuk Let's Encrypt (petunjuk di `docs/PEMASANGAN.md` 7.2, belum dijalankan).
+- `mongod.service` lokal (port 29019) mati sejak disk penuh 22 Desember pagi, dan rotasi log anggota lokal di port 28018 (`/data/mongodb.log`, kelola Ops Manager) gagal sehingga log tumbuh ±1 MB/menit. Tidak disentuh (anggota cluster bersama).
+- Database uji lama yang tidak berawalan `st_`/`mx_`/`rm_` (PostgreSQL: `bool_tgt cancel_src cancel_tgt mon_other mon_src mon_tgt mywait_tgt notif_src notif_tgt readers_src readers_tgt rec_pg_tgt rec_src slot_release src_pg tgt_pg uji_sumber uji_target`; MySQL: `uji_mysql mon_my rec_my_src rec_tgt src_my tgt_my mywait_src cancel_my bool_src bool_tgt_my`) dan image Oracle XE 21c (5,14 GB) dibiarkan.
+- `npm audit --omit=dev` server: mysql2 (tinggi, hanya pada mode `NO_BACKSLASH_ESCAPES`) dan tar (tinggi) belum dinaikkan.
+- Pencarian log job untuk operator/admin hanya di teks pesan, bukan di `details`.
+- Crontab cadangan lama: cabut sekitar 29 Desember 2026.
+
+**Dari Fase 3, masih berlaku** (yang sudah diselesaikan Fase 4 dihapus dari daftar: viewer dan contoh baris, driver MongoDB, CSP `'unsafe-inline'`, TLS/Nginx, proxy di mesin lain):
 
 **Stabilitas** (`laporan/stabilitas/LAPORAN.md`, "Yang tidak diuji"):
 - Kebocoran untuk arah selain pg-pg (MySQL, MongoDB, Oracle, SQL Server sebagai sumber) dan durasi lebih dari 60 menit; RSS diukur untuk proses `rm-api` saja (`rm-web` tidak).
@@ -102,22 +130,10 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
 - Arah throughput di luar 7 arah yang diminta (mis. my-my, sql-ora, ora-sql).
 - Suite integrasi dijalankan di VM ini saja; perilaku di mesin lain dengan disk cepat tidak diukur.
 
-**Keamanan, tidak diperbaiki dengan sengaja (perlu keputusan)** (`laporan/keamanan/LAPORAN.md`):
-1. Pesan galat 500 memuat teks dari driver database (mis. `password authentication failed for user "postgres"`). Bila ingin disembunyikan: jawab pesan umum + kode, detail hanya di log.
-2. Viewer boleh membaca contoh baris tabel, pratinjau pipeline, skema, dan menjalankan "tes koneksi" dengan password tersimpan. Bila data sumber sensitif, contoh baris bisa dibatasi ke operator.
-3. `npm audit --omit=dev`:
-   - mongodb 6.22.0 kritis (validasi SRV, kebingungan OIDC ENVIRONMENT); satu-satunya perbaikan driver 7.x (versi mayor), disarankan cabang tersendiri dengan uji penuh semua arah MongoDB;
-   - tar (tinggi), hanya dari `node-gyp` saat instalasi;
-   - cross-spawn (kritis, khusus Windows) dan minimatch (rendah), dari CLI `shadcn`.
-4. CSP memakai `'unsafe-inline'` untuk script dan style (Next.js App Router menyisipkan script inline; nonce memaksa semua halaman dinamis).
-5. Pemasangan VM ini: web melayani HTTP biasa di `0.0.0.0:3000` dan `COOKIE_SECURE=false`. Untuk pemakaian di luar jaringan uji: Nginx dengan TLS lalu `COOKIE_SECURE=true` (`docs/PEMASANGAN.md` bagian 7).
-
-**Keamanan, yang tidak diuji:**
-- Serangan lewat jaringan nyata dari mesin lain, termasuk TLS/Nginx: instance uji hanya di 127.0.0.1.
-- Rate limit untuk endpoint selain login.
-- Kekuatan kebijakan password: hanya panjang minimum yang ada; kebocoran password lewat layanan pihak ketiga juga tidak diuji.
-- Injeksi dengan tanda kutip di nama tabel untuk MySQL, Oracle, SQL Server, dan MongoDB secara end-to-end (dicakup tes unit escape dan skenario `nama_aneh`).
-- Telegram sebagai tujuan SSRF: alamatnya tetap `TELEGRAM_API_BASE` yang diatur admin lewat env.
+**Keamanan** (`laporan/keamanan/LAPORAN.md`, `laporan/keamanan-lanjutan/LAPORAN.md`):
+1. Pesan galat 500 memuat teks dari driver database (mis. `password authentication failed for user "postgres"`). Keputusan pemilik di Fase 4: tetap seperti ini.
+2. `npm audit`: cross-spawn (kritis, khusus Windows) dan minimatch (rendah), dari CLI `shadcn` (dev).
+3. Tidak diuji: rate limit untuk endpoint selain login; kekuatan kebijakan password (hanya panjang minimum); injeksi tanda kutip di nama tabel untuk MySQL, Oracle, SQL Server, MongoDB secara end-to-end (dicakup tes unit escape dan skenario `nama_aneh`); Telegram sebagai tujuan SSRF (`TELEGRAM_API_BASE` diatur admin lewat env).
 
 **SQL Server 2019** (`laporan/sqlserver-2019/LAPORAN.md`, "Yang tidak diuji"):
 - SQL Server 2019 Standard/Enterprise sungguhan, Windows, dan Azure SQL; hanya image Linux Developer dan Express.
@@ -128,10 +144,7 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
 **Regresi** (`laporan/regresi/LAPORAN.md`, "Yang tidak diuji"):
 - Varian Oracle 21c dan TLS tidak diulang (bukti lama tetap di `laporan/matriks-db/hasil/*-21c*.json` dan `*-tls.json`); regresi hanya Oracle Free 23ai tanpa TLS.
 - SQL Server 2019 dan Express: lihat `laporan/sqlserver-2019`.
-- Ketahanan dan beban tidak diulang untuk 25 arah; regresi hanya matriks.
-- Regresi berjalan pada 6d73947, sebelum perbaikan B12, keamanan, dan temuan 17 digabung. Sesudah penggabungan (f21af3d) yang diulang hanya pg-pg, hak akses, jadwal/notifikasi (`laporan/deploy-fase3`).
+- Ketahanan dan beban tidak diulang untuk 25 arah; regresi hanya matriks. Fase 4 mengulang 9 arah MongoDB (driver 7) dan ketahanan mg-pg/pg-mg; 16 arah lain tidak diulang setelah Fase 4.
 
-**Pemasangan** (`laporan/deploy-fase3/LAPORAN.md`):
-- Belum ada variabel untuk mempercayai proxy di mesin lain (nilai `loopback` tetap di kode).
+**Pemasangan:**
 - `deploy/pulihkan.sh` tidak dijalankan di VM produksi (diuji di instance `st_pasang`).
-
