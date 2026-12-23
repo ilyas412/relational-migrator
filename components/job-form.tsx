@@ -176,7 +176,9 @@ export function SettingsFields({
           onChange={num("maxRetries")}
         />
       </Field>
-      {mode !== "cdc" && (
+      {/* the server validates automatically only when a snapshot-only job completes; with CDC the data keeps
+          changing, so validation is started by hand from the job's Validasi tab */}
+      {mode === "snapshot" && (
         <Field
           label="Validasi otomatis"
           htmlFor="s-val"

@@ -407,7 +407,7 @@ function ProcessorForm({
         <Field
           label="Ubah ke tipe"
           htmlFor={`${id}-to`}
-          hint="Nilai yang tidak bisa dikonversi membuat baris masuk error records."
+          hint="Nilai yang tidak bisa dikonversi membuat baris masuk daftar Baris gagal."
         >
           <Select
             id={`${id}-to`}
@@ -735,6 +735,7 @@ export function ProcessorCanvas({
                     <>
                       <Switch
                         checked={p.enabled !== false}
+                        aria-label={`Aktifkan processor ${p.label || m.label}`}
                         onCheckedChange={(v) =>
                           onChange(
                             processors.map((x) =>

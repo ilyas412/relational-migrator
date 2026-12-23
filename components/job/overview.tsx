@@ -248,8 +248,11 @@ export function JobOverview({
           </div>
         )}
         <p className="mt-2 text-xs text-muted-foreground">
-          Jumlah baris di sumber adalah perkiraan statistik database, jadi
-          persentase bisa sedikit meleset.
+          {job.snapshotCompletedAt && job.progress >= 1
+            ? "Semua tabel sudah disalin. Angka di sumber adalah perkiraan statistik database, jadi bisa berbeda sedikit dari jumlah yang ditulis."
+            : "Jumlah baris di sumber adalah perkiraan statistik database, jadi persentase bisa sedikit meleset."}
+          {dropped > 0 &&
+            ` ${formatNumber(dropped)} baris sengaja tidak disalin karena dibuang filter di pipeline.`}
         </p>
       </Card>
 
@@ -362,7 +365,7 @@ export function JobOverview({
           >
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-sm font-semibold">Error records terbuka</p>
+                <p className="text-sm font-semibold">Baris gagal terbuka</p>
                 <p
                   className={cn(
                     "tabular mt-1 text-3xl font-bold",
@@ -421,7 +424,7 @@ export function JobOverview({
             ["Worker", job.workerId ?? "—"],
             ["Masuk antrean", formatDateTime(job.queuedAt)],
             ["Mulai", formatDateTime(job.startedAt)],
-            ["Selesai", formatDateTime(job.finishedAt)],
+            ["Selesai", ["running", "queued", "paused"].includes(job.status) ? "–" : formatDateTime(job.finishedAt)],
             [
               "Metrik diperbarui",
               detail.metricsUpdatedAt

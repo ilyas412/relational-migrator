@@ -93,9 +93,12 @@ function ThemeToggle({ className }: { className?: string }) {
 function Sidebar({
   user,
   onNavigate,
+  inDrawer = false,
 }: {
   user: User
   onNavigate?: () => void
+  /** the phone drawer puts its close button top right; keep the theme toggle clear of it */
+  inDrawer?: boolean
 }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -120,7 +123,7 @@ function Sidebar({
     .join("")
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between px-2 pt-1 pb-6">
+      <div className={cn("flex items-center justify-between px-2 pt-1 pb-6", inDrawer && "pr-11")}>
         <Link href="/" onClick={onNavigate}>
           <Logo />
         </Link>
@@ -272,7 +275,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               >
                 <XIcon className="size-4.5" />
               </button>
-              <Sidebar user={user} onNavigate={() => setMenuOpen(false)} />
+              <Sidebar user={user} onNavigate={() => setMenuOpen(false)} inDrawer />
             </div>
           </div>
         )}

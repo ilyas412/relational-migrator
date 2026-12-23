@@ -80,6 +80,14 @@ describe("messages", () => {
     expect(formatDurationId(2 * 3600_000 + 5 * 60_000)).toBe("2 jam 5 menit")
   })
 
+  it("a failure that only a new snapshot can fix does not tell the user to resume", () => {
+    const resumable = messages.jobFailed(job, "connect ECONNREFUSED", 0)
+    expect(resumable.body).toContain('klik "Lanjutkan"')
+    const gone = messages.jobFailed(job, 'Tabel/koleksi target produk dihapus ...; pilih "Ulangi snapshot" untuk menyalin ulang.', 0)
+    expect(gone.body).toContain('klik "Ulangi snapshot"')
+    expect(gone.body).not.toContain('klik "Lanjutkan"')
+  })
+
   it("job messages carry the job, the error, and what to do next; long errors are clipped", () => {
     const failed = messages.jobFailed(job, "x".repeat(2000), 5)
     expect(failed.severity).toBe("critical")

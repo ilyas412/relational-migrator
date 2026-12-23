@@ -44,7 +44,10 @@ type ListItem = Omit<Validation, "results" | "job_id"> & {
 // refreshInterval changes, and an inline function would change on every render.
 const listRefresh = (d?: { validations: ListItem[] }) =>
   d?.validations.some((v) => v.status === "running") ? 2000 : 15000
-const detailRefresh = (d?: { validation: Validation }) => (d?.validation.status === "running" ? 2000 : 0)
+// SWR evaluates the function only when it schedules the next poll, against what is cached at that moment. Right after
+// a validation is started the detail cache is still empty, so "no data yet" must keep polling; returning 0 there left
+// the panel on "Berjalan" until the page was reloaded.
+const detailRefresh = (d?: { validation: Validation }) => (!d || d.validation.status === "running" ? 2000 : 0)
 
 export function JobValidations({
   jobId,
@@ -68,7 +71,14 @@ export function JobValidations({
   const current = selected ?? list[0]?.id ?? null
   const { data: detail } = useSWR<{ validation: Validation }>(
     current ? `/api/validations/${current}` : null,
-    { refreshInterval: detailRefresh }
+    {
+      refreshInterval: detailRefresh,
+      // the list polls every 15 s once nothing looks running; refresh it as soon as the open validation finishes
+      onSuccess: (d) => {
+        if (d.validation.status !== "running" && list.some((x) => x.id === d.validation.id && x.status === "running"))
+          void mutate()
+      },
+    }
   )
 
   const run = async () => {
@@ -248,8 +258,16 @@ export function JobValidations({
                 {[
                   ["Tabel lolos", `${v.summary.passed}/${v.summary.tables}`],
                   ["Tabel gagal", v.summary.failed + v.summary.errored],
-                  ["Baris dibandingkan", formatNumber(v.summary.compared)],
-                  ["Selisih", formatNumber(v.summary.mismatched)],
+                  ...(v.mode === "count"
+                    ? [
+                        // a count check compares no rows; totals say more than "0 dibandingkan · selisih 0"
+                        ["Baris di sumber", formatNumber((v.results ?? []).reduce((n, r) => n + (r.sourceCount ?? 0), 0))],
+                        ["Baris di target", formatNumber((v.results ?? []).reduce((n, r) => n + (r.targetCount ?? 0), 0))],
+                      ]
+                    : [
+                        ["Baris dibandingkan", formatNumber(v.summary.compared)],
+                        ["Selisih", formatNumber(v.summary.mismatched)],
+                      ]),
                 ].map(([k, val]) => (
                   <div
                     key={k as string}
@@ -271,7 +289,8 @@ export function JobValidations({
                 <details
                   key={r.table}
                   className="rounded-2xl border border-border/70"
-                  open={r.status !== "passed"}
+                  // also open when the counts differ (e.g. a filter drops rows): the note explaining why sits inside
+                  open={r.status !== "passed" || (r.sourceCount !== null && r.targetCount !== null && r.sourceCount !== r.targetCount)}
                 >
                   <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 p-3 text-sm">
                     <ValidationBadge status={r.status} />
@@ -281,8 +300,9 @@ export function JobValidations({
                       {r.sourceCount !== null &&
                         `sumber ${formatNumber(r.sourceCount)} · `}
                       {r.targetCount !== null &&
-                        `target ${formatNumber(r.targetCount)} · `}
-                      {formatNumber(r.compared)} dibandingkan
+                        `target ${formatNumber(r.targetCount)}`}
+                      {v.mode !== "count" &&
+                        `${r.targetCount !== null ? " · " : ""}${formatNumber(r.compared)} dibandingkan`}
                     </span>
                   </summary>
                   <div className="space-y-3 border-t border-border/60 p-3">

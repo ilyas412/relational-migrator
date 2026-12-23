@@ -10,7 +10,7 @@ Tools migrasi data antar database — **PostgreSQL, MySQL, MongoDB, Oracle, dan 
 - **pipeline dengan processor** ala StreamSets/Talend (filter, kolom turunan, masking, lookup, konversi tipe, dll.) plus pratinjau per tahap;
 - **tabel tanpa primary key** didukung lewat lapisan *Row Identity* (unique index, kunci kustom, hash baris, append-only, full refresh);
 - **snapshot + CDC** dengan checkpoint: bisa dijeda, dilanjutkan, dan pulih sendiri setelah crash tanpa kehilangan atau menggandakan data;
-- validasi hasil (jumlah baris, sampel, penuh), error records yang bisa dicoba ulang, log, metrik per tahap, multi-user dengan peran.
+- validasi hasil (jumlah baris, sampel, penuh), baris gagal (*error records*) yang bisa dicoba ulang, log, metrik per tahap, multi-user dengan peran.
 
 Status Fase 2:
 - **selesai (di `main`):** notifikasi (Telegram, email, webhook), jadwal cron, cakupan akses per pengguna, konektor Oracle (snapshot + CDC LogMiner, lihat [Oracle](#oracle)), konektor SQL Server (snapshot SNAPSHOT isolation + CDC bawaan SQL Server, lihat [SQL Server](#sql-server) dan `laporan/sqlserver/LAPORAN.md`), serta perbaikan dari uji matriks, ketahanan, stres, dan hak akses di VM;
@@ -106,6 +106,10 @@ npm start              # terminal 2 — web di :3000
 Kapasitas bisa ditambah dengan menjalankan beberapa proses API/worker (beri `WORKER_ID` berbeda, `DATABASE_URL` sama). Job yang worker-nya mati diambil alih worker lain dari checkpoint terakhir.
 
 ---
+
+## Panduan pengguna
+
+Cara memakai Portage dari layar, langkah demi langkah dengan gambar: akun admin pertama, koneksi, pipeline dengan masking dan filter, job Snapshot + CDC, arti status dan lag, jeda/lanjut, validasi, jadwal, notifikasi, apa yang dilakukan bila job gagal, serta pengguna Operator dan Viewer: **[docs/PANDUAN-PENGGUNA.md](docs/PANDUAN-PENGGUNA.md)**.
 
 ## Pemasangan
 
@@ -327,7 +331,7 @@ Nama dari sumber lain diubah ke HURUF BESAR saat target Oracle (dan ke huruf kec
 
 ### Batasan Oracle
 
-- Oracle menyimpan `''` sebagai `NULL`. Ke target Oracle, kolom teks bukan-kunci dibuat `NULL`-able; validasi menganggap `''` = `NULL` bila Oracle salah satu sisinya. String kosong di kolom kunci tidak bisa disimpan (baris masuk *error records*).
+- Oracle menyimpan `''` sebagai `NULL`. Ke target Oracle, kolom teks bukan-kunci dibuat `NULL`-able; validasi menganggap `''` = `NULL` bila Oracle salah satu sisinya. String kosong di kolom kunci tidak bisa disimpan (baris masuk daftar *Baris gagal*).
 - Oracle sebelum 23ai tidak punya `BOOLEAN`: kolom `NUMBER(1)` sumber direplikasi sebagai bilangan (0/1), bukan boolean.
 - Nilai LOB > 4.000 byte (CLOB) / > 2.000 byte (BLOB) ditulis lewat LOB sementara: ±70 baris/detik per pembaca, jauh lebih lambat dari baris biasa.
 - `ALTER TABLE … MOVE`/`SHRINK` sumber saat CDC tertinggal: ROWID lama tidak berlaku, baris yang berubah sebelum MOVE dibaca dari keadaan sekarang (lihat `laporan/oracle/`).
@@ -402,7 +406,7 @@ Aplikasi **tidak pernah** mengaktifkan CDC, snapshot isolation, atau grant sendi
 | `bit` | boolean | `bit` |
 | `decimal(p,s)`, `numeric(p,s)` | decimal(p,s) | `decimal(p,s)` (p > 38 dipotong ke 38; tanpa presisi → `decimal(38,10)` + peringatan) |
 | `money` / `smallmoney` | decimal(19,4) / decimal(10,4) | `decimal(…)` |
-| `real`, `float(≤24)` / `float` | float32 / float64 | `real` / `float` (NaN/Infinity → error records) |
+| `real`, `float(≤24)` / `float` | float32 / float64 | `real` / `float` (NaN/Infinity → Baris gagal) |
 | `char/varchar(n)`, `nchar/nvarchar(n)` | string(n) | `nvarchar(2n)` (`nvarchar` menghitung unit UTF-16, emoji butuh dua; n > 2.000 → `nvarchar(max)`; kunci maks `nvarchar(450)`) |
 | `varchar/nvarchar(max)`, `text`, `ntext`, `xml` | text | `nvarchar(max)` |
 | `date` / `time(n)` | date / time | `date` / `time(n)` |
@@ -419,7 +423,7 @@ Aplikasi **tidak pernah** mengaktifkan CDC, snapshot isolation, atau grant sendi
 
 - Kolom **computed** tidak dibaca ke target (Prasyarat menyebutnya); kolom `rowversion`/computed di tabel target dilewati saat menulis.
 - Kolom **IDENTITY** di target: baris ditulis dengan `SET IDENTITY_INSERT … ON` agar nilai kunci sumber tetap.
-- Penulisan target memakai `MERGE … WITH (HOLDLOCK)` per batch; satu perintah maks 2.100 parameter dan 1.000 baris (`VALUES`), jadi batch dipecah otomatis. Baris yang ditolak masuk *error records* satu per satu.
+- Penulisan target memakai `MERGE … WITH (HOLDLOCK)` per batch; satu perintah maks 2.100 parameter dan 1.000 baris (`VALUES`), jadi batch dipecah otomatis. Baris yang ditolak masuk daftar *Baris gagal* satu per satu.
 - Nama dikutip `[…]`; batas identifier 128 karakter. Kolom kunci dan unique bertipe teks di target memakai collation `Latin1_General_100_BIN2` (peka huruf besar/kecil, seperti PostgreSQL/MySQL `utf8mb4_bin`), supaya `'Aa'` dan `'aA'` tidak bentrok.
 - `''` (string kosong) tetap bukan `NULL` (berbeda dengan Oracle; ke/dari Oracle berlaku aturan Oracle).
 
@@ -435,6 +439,8 @@ Aplikasi **tidak pernah** mengaktifkan CDC, snapshot isolation, atau grant sendi
 
 ## Alur pemakaian
 
+Versi bergambar untuk pengguna baru: [docs/PANDUAN-PENGGUNA.md](docs/PANDUAN-PENGGUNA.md).
+
 1. **Koneksi** — daftarkan database sumber dan target, tes, lihat skema dan contoh data. Skema dibaca sekali dan dipakai bersama semua pipeline (tombol *Baca ulang skema* bila struktur berubah). Job, draft pipeline, cek rencana, pratinjau, dan prasyarat hanya membaca skema tabel yang dipakai (lalu menyimpannya ke cache bersama), bukan seluruh database: pada MongoDB, membaca skema semua koleksi berarti mengambil sampel dokumen dari tiap koleksi, yang di database besar bisa makan puluhan menit dan membebani server. API: `GET /api/connections/:id/schema?tables=db.koleksi1,db.koleksi2[&refresh=1]`. Tanpa `tables`, endpoint ini mengembalikan *katalog*: pada MongoDB hanya daftar koleksi dan perkiraan jumlah dokumen (`light: true`, tanpa kolom, murah walau database berisi puluhan koleksi besar), dilengkapi skema lengkap untuk koleksi yang pernah dibaca pipeline atau job; skema koleksi lain dibaca saat dibutuhkan (dibuka di halaman Koneksi atau dipilih di pipeline). *Baca ulang skema* pada MongoDB hanya menyegarkan daftar dan koleksi yang sudah pernah dibaca, bukan seluruh database. Atur kuota: maks job bersamaan, pembaca paralel, dan batas baris/detik.
 2. **Pipeline** — pilih tabel, lalu per tabel atur:
    - *Pemetaan*: nama tabel/koleksi target, kolom yang dibawa, nama dan tipe target (tipe native opsional), aksi jika tabel target sudah ada; untuk target MongoDB bisa *embed* tabel anak ke dokumen induk (ada saran otomatis dari foreign key); untuk MongoDB → relasional ada kolom sisa JSON dan pemecahan array ke tabel anak.
@@ -442,11 +448,11 @@ Aplikasi **tidak pernah** mengaktifkan CDC, snapshot isolation, atau grant sendi
    - *Processor*: rangkaian langkah sebelum pemetaan — filter, kolom turunan, nilai default, ganti nama, hapus field, masking, cari & ganti, konversi tipe, lookup, flatten, parse JSON. Ekspresi memakai bahasa sederhana yang aman (bantuan tersedia di editor).
    - *Pratinjau*: 10 baris contoh dijalankan melewati setiap tahap tanpa menulis ke target.
    - Tipe bawaan pipeline baru:
-     - Kolom `BOOLEAN`/`TINYINT(1)` MySQL dipetakan ke boolean. Nilai selain 0 dan 1 masuk error records; pilih `int16` di pemetaan bila kolom itu berisi angka.
+     - Kolom `BOOLEAN`/`TINYINT(1)` MySQL dipetakan ke boolean. Nilai selain 0 dan 1 masuk daftar Baris gagal; pilih `int16` di pemetaan bila kolom itu berisi angka.
      - Desimal MongoDB tidak punya skala per field, jadi kolom targetnya dibuat tanpa skala tetap. Nilai disalin persis, tetapi `0.10` tampil `0.1` di PostgreSQL. *Cek rencana* menyarankan tipe asli dari sampel (mis. `numeric(18,2)`) yang bisa diisi di pemetaan.
    - **Cek rencana**: masalah yang harus diperbaiki, peringatan, tipe kolom final, perintah DDL, dan prasyarat sumber.
    Setiap simpan membuat **versi** baru; job menyimpan salinan versinya sendiri.
-3. **Job** — pilih pipeline dan mode (*Snapshot sekali*, *Snapshot + CDC*, *CDC saja*), prioritas, job yang harus ditunggu, jadwal cron (untuk snapshot), dan pengaturan performa. Di detail job ada ringkasan & throughput, status per tabel, metrik per tahap, log, error records (coba ulang/abaikan), validasi, pengaturan, riwayat run, dan checkpoint CDC. Aksi: jeda, lanjutkan, selesaikan CDC, ulangi snapshot, pakai versi pipeline terbaru, batalkan, hapus.
+3. **Job** — pilih pipeline dan mode (*Snapshot sekali*, *Snapshot + CDC*, *CDC saja*), prioritas, job yang harus ditunggu, jadwal cron (untuk snapshot), dan pengaturan performa. Di detail job ada ringkasan & throughput, status per tabel, metrik per tahap, log, Baris gagal (coba ulang/abaikan), validasi, pengaturan, riwayat run, dan checkpoint CDC. Aksi: jeda, lanjutkan, selesaikan CDC, ulangi snapshot, pakai versi pipeline terbaru, batalkan, hapus.
 4. **Pengaturan** — ganti password, kelola pengguna (admin), audit log, status worker. Tema terang/gelap (tombol **D**).
 
 **Kuota per koneksi** (form koneksi, *Kuota & batas beban*):
@@ -498,7 +504,7 @@ Job snapshot bisa dijadwalkan dengan ekspresi cron 5 bagian (menit jam tanggal b
 | Peran | Bisa |
 | --- | --- |
 | Admin | Semua, termasuk kelola pengguna, notifikasi, zona waktu jadwal, dan audit log |
-| Operator | Membuat/mengubah koneksi, pipeline, job, menjalankan validasi dan menangani error records |
+| Operator | Membuat/mengubah koneksi, pipeline, job, menjalankan validasi dan menangani Baris gagal |
 | Viewer | Hanya melihat |
 
 ### Cakupan akses per pengguna
@@ -603,7 +609,7 @@ Semua uji dijalankan di VM uji (RHEL 9.5, 2 vCPU, 7,8 GB RAM, disk lambat) terha
   - Bila tabel target di-drop di luar aplikasi, job berhenti dan menyarankan *Ulangi snapshot*.
   - Lihat `laporan/ketahanan/`.
 - **Regex** di ekspresi dan processor memakai mesin RE2 (waktu linear, aman dari pola yang membuat server macet). Konsekuensinya *backreference* (`\1`) dan *lookaround* (`(?<=…)`) tidak didukung. Jika modul `re2` gagal terpasang di komputer Anda, aplikasi tetap jalan dengan regex biasa yang dibatasi (pola berbahaya ditolak, teks maks 2.000 karakter).
-- MySQL tidak bisa menyimpan `NaN`/`Infinity`; baris seperti itu masuk ke *error records* dengan pesan yang jelas, bukan hilang diam-diam.
+- MySQL tidak bisa menyimpan `NaN`/`Infinity`; baris seperti itu masuk daftar *Baris gagal* dengan pesan yang jelas, bukan hilang diam-diam.
 - Penerapan CDC ke MongoDB dibatasi oleh write concern cluster target. Dengan `majority` di cluster bersama yang diuji, lajunya 1,2–3,7 ribu operasi/detik. `w=1` di URI koneksi target (bila pemilik data menerimanya) jauh lebih cepat; lihat `laporan/stres/` (B10, N1).
 - Tanggal di MongoDB presisinya milidetik, jadi timestamp mikrodetik dari PostgreSQL/MySQL dibulatkan ke milidetik.
 - Jumlah baris di layar memakai perkiraan statistik database, jadi persentase progres bisa sedikit meleset; validasi memakai hitungan sebenarnya.

@@ -9,6 +9,7 @@ import {
   GitPullRequestArrowIcon,
   PlayIcon,
   PlugZapIcon,
+  RotateCcwIcon,
   RotateCwIcon,
 } from "lucide-react"
 import { useCan } from "@/lib/auth"
@@ -109,6 +110,8 @@ function JobDetailInner() {
   const metricsLabel = data.metrics?.cdc?.writer?.positionLabel
   const cdcCheckpoint = data.cdc.positionLabel ?? (metricsLabel && metricsLabel !== "–" ? metricsLabel : null)
   const snapshotTables = data.tables.filter((t) => t.phase === "snapshotting" || t.phase === "failed")
+  // the server's message names the remedy when resuming cannot help (target table dropped, binlog/WAL/oplog gone…)
+  const needsResnapshot = job.status === "failed" && /Ulangi snapshot/.test(job.error ?? "")
   const resumeFrom =
     job.mode !== "snapshot" && job.snapshotCompletedAt && cdcCheckpoint && cdcCheckpoint !== "–"
       ? `CDC ${cdcCheckpoint}`
@@ -208,7 +211,17 @@ function JobDetailInner() {
             tone="danger"
             title="Job berhenti"
             action={
-              canOperate && (
+              canOperate &&
+              (needsResnapshot ? (
+                <Button
+                  size="sm"
+                  variant="ink"
+                  disabled={Boolean(busy)}
+                  onClick={() => run("restart-snapshot", job)}
+                >
+                  <RotateCcwIcon /> Ulangi snapshot
+                </Button>
+              ) : (
                 <Button
                   size="sm"
                   variant="ink"
@@ -217,13 +230,14 @@ function JobDetailInner() {
                 >
                   <PlayIcon /> Lanjutkan dari checkpoint
                 </Button>
-              )
+              ))
             }
           >
             <span className="block break-words">{job.error ?? "Penyebab tidak diketahui; lihat tab Log."}</span>
             <span className="mt-1 block text-muted-foreground">
-              Perbaiki penyebabnya, lalu lanjutkan: job meneruskan dari checkpoint terakhir
-              {resumeFrom ? ` (${resumeFrom})` : ""} tanpa menyalin ulang data yang sudah ada.
+              {needsResnapshot
+                ? "Melanjutkan dari checkpoint tidak memulihkan keadaan ini. Pilih “Ulangi snapshot”: semua tabel disalin ulang, lalu CDC diteruskan."
+                : `Perbaiki penyebabnya, lalu lanjutkan: job meneruskan dari checkpoint terakhir${resumeFrom ? ` (${resumeFrom})` : ""} tanpa menyalin ulang data yang sudah ada.`}
             </span>
           </Alert>
         )}
@@ -254,7 +268,7 @@ function JobDetailInner() {
           { value: "logs", label: "Log" },
           {
             value: "errors",
-            label: "Error records",
+            label: "Baris gagal",
             count: job.openErrors || undefined,
           },
           { value: "validation", label: "Validasi" },

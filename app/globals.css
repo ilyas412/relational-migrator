@@ -222,6 +222,14 @@
   kbd {
     @apply font-mono;
   }
+  /* JetBrains Mono draws != <= >= as ≠ ⩽ ⩾; in expressions and help text users must see (and type) the real characters */
+  code,
+  pre,
+  kbd,
+  .font-mono {
+    font-variant-ligatures: none;
+    font-feature-settings: "calt" 0, "liga" 0;
+  }
 }
 
 @layer components {

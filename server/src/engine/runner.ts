@@ -731,10 +731,10 @@ export class JobRunner {
     if (errors.length) {
       const saved = await saveErrorRecords(this.job.id, errors, MAX_ERROR_RECORDS)
       if (saved < errors.length) {
-        await this.log("warn", `Batas ${MAX_ERROR_RECORDS} error records tercapai; ${errors.length - saved} error tidak disimpan detailnya`)
+        await this.log("warn", `Batas ${MAX_ERROR_RECORDS} Baris gagal tercapai; ${errors.length - saved} error tidak disimpan detailnya`)
       }
       const sample = errors[0]
-      await this.log("warn", `${errors.length} baris gagal dan masuk error records`, { table: sample.tableKey, stage: sample.stage, error: sample.message })
+      await this.log("warn", `${errors.length} baris gagal dan masuk daftar Baris gagal`, { table: sample.tableKey, stage: sample.stage, error: sample.message })
     }
   }
 
@@ -816,7 +816,7 @@ export class JobRunner {
     })
     if (diff.widened.length) notes.push(`tipe ${diff.widened.map((w) => `${w.after.name} ${w.before.sourceType} → ${w.after.sourceType}`).join(", ")} diperbesar`)
     if (diff.otherTypeChanges.length)
-      notes.push(`tipe ${diff.otherTypeChanges.map((w) => `${w.after.name} ${w.before.sourceType} → ${w.after.sourceType}`).join(", ")} berubah dan TIDAK diterapkan ke target; nilai yang tidak muat masuk error records`)
+      notes.push(`tipe ${diff.otherTypeChanges.map((w) => `${w.after.name} ${w.before.sourceType} → ${w.after.sourceType}`).join(", ")} berubah dan TIDAK diterapkan ke target; nilai yang tidak muat masuk daftar Baris gagal`)
     this.job.definition = def
     await pool.query("UPDATE jobs SET definition = $2, updated_at = now() WHERE id = $1", [this.job.id, JSON.stringify(def)])
     await this.log(diff.otherTypeChanges.length || diff.removed.length ? "warn" : "info", `Struktur tabel sumber ${key} berubah: ${notes.join("; ")}`, {

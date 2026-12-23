@@ -74,6 +74,11 @@ function hostFromUri(uri: string) {
   return m ? m[1].slice(0, 255) : ""
 }
 
+/** "PostgreSQL 16.15 on x86_64-redhat-linux-gnu, compiled by gcc ..." → "PostgreSQL 16.15"; the full text stays in the tooltip. */
+function shortVersion(v: string) {
+  return v.split(/ on |, compiled by |\n/)[0].trim() || v
+}
+
 function intOrUndefined(s: string) {
   if (s.trim() === "") return undefined
   const n = Number(s)
@@ -124,11 +129,16 @@ function ConnectionFormBody({
   const [saveError, setSaveError] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
   const [testing, setTesting] = React.useState(false)
+  // the result is shown above the form; on a phone the user is at the bottom next to the buttons, so bring it into view
+  const resultRef = React.useRef<HTMLDivElement>(null)
   const [test, setTest] = React.useState<
     | { ok: true; version: string; latencyMs: number }
     | { ok: false; error: string }
     | null
   >(null)
+  React.useEffect(() => {
+    if (test || saveError) resultRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" })
+  }, [test, saveError])
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => {
     setF((s) => ({ ...s, [k]: v }))
@@ -263,13 +273,14 @@ function ConnectionFormBody({
     <>
       <DialogBody>
         <div className="space-y-5">
+          <div ref={resultRef} className="space-y-5 empty:hidden">
           {saveError && <Alert tone="danger">{saveError}</Alert>}
           {test &&
             (test.ok ? (
               <Alert tone="success" title="Koneksi berhasil">
-                <span className="inline-flex items-center gap-1.5">
+                <span className="inline-flex items-center gap-1.5" title={test.version}>
                   <CheckCircle2Icon className="size-4 text-success" />{" "}
-                  {test.version} · {test.latencyMs} ms
+                  {shortVersion(test.version)} · {test.latencyMs} ms
                 </span>
               </Alert>
             ) : (
@@ -280,6 +291,7 @@ function ConnectionFormBody({
                 </span>
               </Alert>
             ))}
+          </div>
 
           <div>
             <p className="mb-2 text-sm font-medium">Jenis database</p>

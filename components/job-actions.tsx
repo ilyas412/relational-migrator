@@ -56,7 +56,7 @@ const CONFIRM: Partial<
   },
   delete: {
     title: "Hapus job?",
-    text: "Job beserta log, metrik, error records, dan riwayat validasinya dihapus. Data di database target tidak disentuh.",
+    text: "Job beserta log, metrik, daftar baris gagal, dan riwayat validasinya dihapus. Data di database target tidak disentuh.",
     label: "Hapus job",
     destructive: true,
   },

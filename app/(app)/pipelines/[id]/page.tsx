@@ -4,6 +4,7 @@ import * as React from "react"
 import { useParams } from "next/navigation"
 import useSWR from "swr"
 import { api } from "@/lib/api"
+import { useCan } from "@/lib/auth"
 import type { Pipeline } from "@/lib/types"
 import { PageHeader } from "@/components/app-shell"
 import { Alert, Skeleton } from "@/components/ui/misc"
@@ -16,6 +17,7 @@ import {
 export default function PipelineDetailPage() {
   const { id } = useParams<{ id: string }>()
   const toast = useToast()
+  const canEdit = useCan("operator")
   const { data, error, mutate } = useSWR<{ pipeline: Pipeline }>(
     `/api/pipelines/${id}`,
     { revalidateOnFocus: false }
@@ -50,7 +52,11 @@ export default function PipelineDetailPage() {
       <PageHeader
         back={{ href: "/pipelines", label: "Pipeline" }}
         title={p.name}
-        description="Ubah pemetaan, cek rencana, lalu simpan sebagai versi baru."
+        description={
+          canEdit
+            ? "Ubah pemetaan, cek rencana, lalu simpan sebagai versi baru."
+            : "Hanya lihat: peran Anda tidak bisa mengubah pipeline."
+        }
       />
       <PipelineEditor
         key={p.id}
