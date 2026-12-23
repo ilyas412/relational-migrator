@@ -26,18 +26,24 @@ import { canonicalMysqlRow, canonicalToMysql, mysqlSelectList, mysqlToCanonical,
 import { startMysqlStream } from "./cdc.js"
 
 export function mysqlOptions(cfg: ConnectionConfig): mysql.PoolOptions {
+  const ssl =
+    cfg.options.ssl === "require"
+      ? { rejectUnauthorized: false }
+      : cfg.options.ssl === "verify"
+        ? { rejectUnauthorized: true }
+        : undefined
   return {
     host: cfg.host,
     port: cfg.port,
     user: cfg.username ?? undefined,
     password: cfg.password ?? undefined,
     database: cfg.database,
-    ssl:
-      cfg.options.ssl === "require"
-        ? { rejectUnauthorized: false }
-        : cfg.options.ssl === "verify"
-          ? { rejectUnauthorized: true }
-          : undefined,
+    ssl,
+    // MySQL 8 caching_sha2_password needs the server's RSA key for a full login (e.g. right after the server
+    // restarts) when the connection has no TLS. mysql2 >= 3.26 refuses to fetch it unless allowed; without this,
+    // connections without TLS fail with PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED after every MySQL restart. Keeps the
+    // behaviour of mysql2 < 3.26. With TLS the key travels inside the encrypted channel and is not needed.
+    allowPublicKeyRetrieval: ssl === undefined,
     dateStrings: true,
     supportBigNumbers: true,
     bigNumberStrings: true,

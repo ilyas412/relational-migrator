@@ -58,7 +58,7 @@ async function pgDo<T>(database: string, fn: (c: pg.Client) => Promise<T>, super
   }
 }
 async function myDo<T>(fn: (c: mysql.Connection) => Promise<T>): Promise<T> {
-  const c = await mysql.createConnection({ host: "127.0.0.1", port: 3306, user: "root", password: S.myRootPass, multipleStatements: true })
+  const c = await mysql.createConnection({ allowPublicKeyRetrieval: true, host: "127.0.0.1", port: 3306, user: "root", password: S.myRootPass, multipleStatements: true })
   try {
     return await fn(c)
   } finally {

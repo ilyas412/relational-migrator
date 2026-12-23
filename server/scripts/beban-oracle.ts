@@ -142,7 +142,7 @@ interface XConn {
 }
 async function xConn(db: string | null = X_DB, admin = false): Promise<XConn> {
   if (isMy) {
-    const c = await mysql.createConnection({ host: "127.0.0.1", port: 3306, user: "root", password: S.myRootPass, database: db ?? undefined, dateStrings: true, supportBigNumbers: true, bigNumberStrings: true, multipleStatements: false })
+    const c = await mysql.createConnection({ allowPublicKeyRetrieval: true, host: "127.0.0.1", port: 3306, user: "root", password: S.myRootPass, database: db ?? undefined, dateStrings: true, supportBigNumbers: true, bigNumberStrings: true, multipleStatements: false })
     c.on("error", () => {})
     await c.query("SET time_zone = '+00:00'")
     return { q: async (sql, params) => ((await c.query(sql, params))[0] as Row[]), end: () => c.end().catch(() => {}) }

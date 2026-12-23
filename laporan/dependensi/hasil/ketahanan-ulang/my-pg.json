@@ -1,0 +1,145 @@
+{
+  "arah": "my-pg",
+  "sumber": "MySQL",
+  "target": "PostgreSQL",
+  "updatedAt": "2026-12-22T08:08:24.099Z",
+  "scenarios": {
+    "sumber_mati": {
+      "title": "Server sumber mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC",
+      "verdict": "LOLOS",
+      "note": "pulih dan identik 29 dtk setelah sumber kembali (gangguan 23 dtk)",
+      "seconds": 61,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 28739,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2044,
+            "targetCount": 2044,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "downSecs": 22.618,
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 2,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Koneksi terputus / gangguan sementara: Gagal membaca skema sumber: connect ECONNREFUSED 127.0.0.1:3306. Dicoba lagi otomatis dalam 30 detik (percobaan 2/5) dan lanjut dari checkpoint terakhir",
+            "error: Job gagal: Gagal membaca skema sumber: connect ECONNREFUSED 127.0.0.1:3306",
+            "warn: Koneksi terputus / gangguan sementara: Connection lost: The server closed the connection.. Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir",
+            "error: Job gagal: Connection lost: The server closed the connection."
+          ],
+          "cdc": "{\"start\":{\"pos\":14684614,\"file\":\"mysql-bin.000061\"},\"position\":{\"pos\":15213,\"file\":\"mysql-bin.000062\"},\"resources\":{\"serverId\":73142895},\"positionLabel\":\"mysql-bin.000062:15213\"}"
+        }
+      }
+    },
+    "log_hilang_saat_jeda": {
+      "title": "Saat job dijeda, log perubahan sumber hilang (slot di-drop / binlog di-purge); lalu job dilanjutkan",
+      "verdict": "TERTANGANI",
+      "note": "job berhenti dengan pesan: File binlog MySQL pada posisi terakhir job sudah tidak ada di server (terhapus oleh retensi binlog atau PURGE BINARY LOGS). Perubahan sejak posisi itu tidak bisa diambil lagi; pilih \"Ulangi snapshot\" agar data disalin ulang. Pesan server: Could not find first log file name in binary log index file",
+      "seconds": 92,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": false,
+          "ms": 61324,
+          "cmp": {
+            "same": false,
+            "sourceCount": 2022,
+            "targetCount": 2000,
+            "missing": 25,
+            "extra": 3,
+            "diffs": 20,
+            "examples": [
+              {
+                "key": "11",
+                "kolom": "qty",
+                "sumber": "i:5011",
+                "target": "i:11"
+              },
+              {
+                "key": "11",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "s:catatan 11 ✓"
+              },
+              {
+                "key": "12",
+                "kolom": "qty",
+                "sumber": "i:5012",
+                "target": "i:12"
+              },
+              {
+                "key": "12",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "s:catatan 12 ✓"
+              },
+              {
+                "key": "13",
+                "kolom": "qty",
+                "sumber": "i:5013",
+                "target": "i:13"
+              },
+              {
+                "key": "13",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "s:catatan 13 ✓"
+              },
+              {
+                "key": "14",
+                "kolom": "qty",
+                "sumber": "i:5014",
+                "target": "i:14"
+              },
+              {
+                "key": "14",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "s:catatan 14 ✓"
+              },
+              {
+                "key": "15",
+                "kolom": "qty",
+                "sumber": "i:5015",
+                "target": "i:15"
+              },
+              {
+                "key": "15",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "null"
+              }
+            ]
+          }
+        },
+        "job": {
+          "status": "failed",
+          "phase": "cdc",
+          "error": "File binlog MySQL pada posisi terakhir job sudah tidak ada di server (terhapus oleh retensi binlog atau PURGE BINARY LOGS). Perubahan sejak posisi itu tidak bisa diambil lagi; pilih \"Ulangi snapshot\" agar data disalin ulang. Pesan server: Could not find first log file name in binary log index file",
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "error: Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Perbaiki penyebabnya lalu klik \"Lanjutkan\" (lanjut dari checkpoint terakhir)",
+            "warn: Binlog mysql-bin.000062 sudah dihapus server (retensi binlog); CDC tidak bisa lanjut, pilih \"Ulangi snapshot\"",
+            "error: Job gagal: File binlog MySQL pada posisi terakhir job sudah tidak ada di server (terhapus oleh retensi binlog atau PURGE BINARY LOGS). Perubahan sejak posisi itu tidak bisa diambil lagi; pilih \"Ulangi snapshot\" agar data disalin ulang. Pesan server: Could not find first log file name in binary log i"
+          ],
+          "cdc": "{\"start\":{\"pos\":113841,\"file\":\"mysql-bin.000062\"},\"position\":null,\"resources\":{\"serverId\":77348831},\"positionLabel\":\"mysql-bin.000062:113841\"}"
+        }
+      }
+    }
+  }
+}

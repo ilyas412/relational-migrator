@@ -97,7 +97,7 @@ describe("cancel during a long-running statement (B4)", () => {
 
   it("MySQL source read blocked by a lock: the job is cancelled within seconds", async () => {
     // another session holds the source table for writing: the job's snapshot SELECT waits for it
-    const locker: mysql.Connection = await mysqlLib.createConnection({ ...MY, database: "cancel_my" })
+    const locker: mysql.Connection = await mysqlLib.createConnection({ allowPublicKeyRetrieval: true, ...MY, database: "cancel_my" })
     try {
       await locker.query("LOCK TABLES m WRITE")
       const jobId = await makeJob("my", ["cancel_my.m"], "my-lock")

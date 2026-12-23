@@ -1,0 +1,141 @@
+{
+  "arah": "pg-my",
+  "sumber": "PostgreSQL",
+  "target": "MySQL",
+  "updatedAt": "2026-12-22T08:10:27.866Z",
+  "scenarios": {
+    "sumber_mati": {
+      "title": "Server sumber mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC",
+      "verdict": "LOLOS",
+      "note": "pulih dan identik 14 dtk setelah sumber kembali (gangguan 3 dtk)",
+      "seconds": 30,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 14478,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2044,
+            "targetCount": 2044,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "downSecs": 3.088,
+        "job": {
+          "status": "running",
+          "phase": "starting",
+          "error": null,
+          "retryCount": 1,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "warn: Koneksi terputus / gangguan sementara: the database system is shutting down. Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"25/5D713090\"},\"position\":{\"lsn\":\"25/5D741188\"},\"resources\":{\"slot\":\"rm_slot_3_363a835faa57\",\"publication\":\"rm_pub_3_363a835faa57\",\"publicationCreated\":true},\"positionLabel\":\"LSN 25/5D741188\"}"
+        }
+      }
+    },
+    "log_hilang_saat_jeda": {
+      "title": "Saat job dijeda, log perubahan sumber hilang (slot di-drop / binlog di-purge); lalu job dilanjutkan",
+      "verdict": "TERTANGANI",
+      "note": "job berhenti dengan pesan: Slot replikasi rm_slot_4_3b3953861393 tidak ada lagi di sumber (mungkin dihapus manual). Perubahan sejak posisi terakhir tidak bisa diambil; pilih \"Ulangi snapshot\" agar slot baru dibuat dan data disalin ulang.",
+      "seconds": 92,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": false,
+          "ms": 61261,
+          "cmp": {
+            "same": false,
+            "sourceCount": 2022,
+            "targetCount": 2000,
+            "missing": 25,
+            "extra": 3,
+            "diffs": 20,
+            "examples": [
+              {
+                "key": "13",
+                "kolom": "qty",
+                "sumber": "i:5013",
+                "target": "i:13"
+              },
+              {
+                "key": "13",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "s:catatan 13 ✓"
+              },
+              {
+                "key": "14",
+                "kolom": "qty",
+                "sumber": "i:5014",
+                "target": "i:14"
+              },
+              {
+                "key": "14",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "s:catatan 14 ✓"
+              },
+              {
+                "key": "15",
+                "kolom": "qty",
+                "sumber": "i:5015",
+                "target": "i:15"
+              },
+              {
+                "key": "15",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "null"
+              },
+              {
+                "key": "16",
+                "kolom": "qty",
+                "sumber": "i:5016",
+                "target": "i:16"
+              },
+              {
+                "key": "16",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "s:catatan 16 ✓"
+              },
+              {
+                "key": "17",
+                "kolom": "qty",
+                "sumber": "i:5017",
+                "target": "i:17"
+              },
+              {
+                "key": "17",
+                "kolom": "note",
+                "sumber": "s:stlh-hilang diubah",
+                "target": "s:catatan 17 ✓"
+              }
+            ]
+          }
+        },
+        "job": {
+          "status": "failed",
+          "phase": "cdc",
+          "error": "Slot replikasi rm_slot_4_3b3953861393 tidak ada lagi di sumber (mungkin dihapus manual). Perubahan sejak posisi terakhir tidak bisa diambil; pilih \"Ulangi snapshot\" agar slot baru dibuat dan data disalin ulang.",
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [
+            "error: Job berhenti karena error yang tidak akan hilang dengan dicoba ulang. Perbaiki penyebabnya lalu klik \"Lanjutkan\" (lanjut dari checkpoint terakhir)",
+            "error: Job gagal: Slot replikasi rm_slot_4_3b3953861393 tidak ada lagi di sumber (mungkin dihapus manual). Perubahan sejak posisi terakhir tidak bisa diambil; pilih \"Ulangi snapshot\" agar slot baru dibuat dan data disalin ulang."
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"25/5DBFED88\"},\"position\":{\"lsn\":\"25/5DC080A8\"},\"resources\":{\"slot\":\"rm_slot_4_3b3953861393\",\"publication\":\"rm_pub_4_3b3953861393\",\"publicationCreated\":true},\"positionLabel\":\"LSN 25/5DC080A8\"}"
+        }
+      }
+    }
+  }
+}

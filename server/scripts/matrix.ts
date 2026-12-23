@@ -439,7 +439,7 @@ async function pgClient(database: string, superuser = false) {
   return c
 }
 async function myConn(database?: string) {
-  const c = await mysql.createConnection({
+  const c = await mysql.createConnection({ allowPublicKeyRetrieval: true,
     host: "127.0.0.1",
     port: 3306,
     user: "root",

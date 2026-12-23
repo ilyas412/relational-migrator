@@ -66,6 +66,9 @@ export async function startPgStream(opts: {
     resolveDone = resolve
     rejectDone = reject
   })
+  // An error during startup rejects `done` before it is ever handed to the engine (startup throws instead);
+  // keep that from surfacing as an unhandled rejection. The engine still sees the rejection when it awaits `done`.
+  done.catch(() => {})
 
   const keyOf = (rel: Relation) => `${rel.schema}.${rel.name}`
 
