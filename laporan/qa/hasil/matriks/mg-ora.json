@@ -1,0 +1,1541 @@
+{
+  "arah": "mg-ora",
+  "sumber": "MongoDB",
+  "target": "Oracle",
+  "databases": {
+    "source": "rm_mx_mg_ora_src",
+    "target": "RM_MX_MG_ORA_TGT"
+  },
+  "commit": "7a28a65",
+  "startedAt": "2026-12-24T20:29:51.825Z",
+  "steps": {
+    "snapshot": {
+      "ok": true,
+      "note": "20000 baris, 4.4 dtk, 4549 baris/dtk"
+    },
+    "validasiSnapshot": {
+      "ok": true,
+      "note": "validator passed (0 beda, 20000 dibanding); independen identik; kosmetik decimal 2003"
+    },
+    "cdc": {
+      "ok": true,
+      "note": "identik 1.1 dtk setelah perubahan terakhir; lag ≤1 dtk setelah 3.1 dtk; lag puncak 1141 ms (sampel 1 dtk), 1142 ms (per menit)"
+    },
+    "validasiCdc": {
+      "ok": true,
+      "note": "validator passed (0 beda); independen identik; jumlah 5025/5025, 15725/15725"
+    },
+    "jedaLanjut": {
+      "ok": true,
+      "note": "jeda 10 dtk; identik 4.8 dtk setelah lanjut; validator passed; ganda 0"
+    },
+    "bersih": {
+      "ok": true,
+      "note": "CDC selesai, tanpa sisa slot/publication/pembaca; DB, job, pipeline, koneksi uji dihapus"
+    }
+  },
+  "details": {
+    "seed": {
+      "customers": 5000,
+      "orders": 15000,
+      "seconds": 4.146
+    },
+    "prerequisites": [
+      {
+        "key": "version",
+        "ok": true
+      },
+      {
+        "key": "replica_set",
+        "ok": true
+      },
+      {
+        "key": "change_stream",
+        "ok": true
+      }
+    ],
+    "plan": {
+      "errors": [],
+      "warnings": [
+        {
+          "table": "rm_mx_mg_ora_src.mx_customers",
+          "column": "balance",
+          "message": "Desimal MongoDB tidak punya skala per field: nilainya disalin persis, tetapi nol di belakang koma tidak dipertahankan (0.10 menjadi 0.1). Di sampel paling banyak 5 digit di depan dan 2 digit di belakang koma. Untuk skala tetap, isi tipe asli di pemetaan, mis. NUMBER(18,2); nilai dengan lebih banyak digit di belakang koma akan dibulatkan oleh database."
+        },
+        {
+          "table": "rm_mx_mg_ora_src.mx_customers",
+          "column": "BALANCE",
+          "message": "Desimal tanpa presisi di sumber; di Oracle dipakai NUMBER (maksimal 38 digit bermakna). Nilai dengan lebih dari 38 digit bermakna dibulatkan oleh Oracle."
+        },
+        {
+          "table": "rm_mx_mg_ora_src.mx_orders",
+          "column": "total",
+          "message": "Desimal MongoDB tidak punya skala per field: nilainya disalin persis, tetapi nol di belakang koma tidak dipertahankan (0.10 menjadi 0.1). Di sampel paling banyak 5 digit di depan dan 2 digit di belakang koma. Untuk skala tetap, isi tipe asli di pemetaan, mis. NUMBER(18,2); nilai dengan lebih banyak digit di belakang koma akan dibulatkan oleh database."
+        },
+        {
+          "table": "rm_mx_mg_ora_src.mx_orders",
+          "column": "TOTAL",
+          "message": "Desimal tanpa presisi di sumber; di Oracle dipakai NUMBER (maksimal 38 digit bermakna). Nilai dengan lebih dari 38 digit bermakna dibulatkan oleh Oracle."
+        }
+      ],
+      "statements": [
+        "CREATE TABLE \"RM_MX_MG_ORA_TGT\".\"MX_CUSTOMERS\" (\n  \"_ID\" NUMBER(10) NOT NULL,\n  \"ACTIVE\" NUMBER(1) CHECK (\"ACTIVE\" IN (0, 1)),\n  \"BALANCE\" NUMBER,\n  \"BORN\" TIMESTAMP(6) WITH TIME ZONE,\n  \"CREATED_AT\" TIMESTAMP(6) WITH TIME ZONE,\n  \"EMAIL\" CLOB,\n  \"NAME\" CLOB,\n  \"NOTES\" CLOB,\n  \"SCORE\" BINARY_DOUBLE,\n  \"_extra\" CLOB CHECK (\"_extra\" IS JSON),\n  PRIMARY KEY (\"_ID\")\n)  -- bila belum ada",
+        "CREATE TABLE \"RM_MX_MG_ORA_TGT\".\"MX_ORDERS\" (\n  \"_ID\" NUMBER(10) NOT NULL,\n  \"CUSTOMER_ID\" NUMBER(10),\n  \"PLACED_AT\" TIMESTAMP(6) WITH TIME ZONE,\n  \"STATUS\" CLOB,\n  \"TOTAL\" NUMBER,\n  \"_extra\" CLOB CHECK (\"_extra\" IS JSON),\n  PRIMARY KEY (\"_ID\")\n)  -- bila belum ada"
+      ],
+      "columns": [
+        {
+          "source": "rm_mx_mg_ora_src.mx_customers",
+          "target": "MX_CUSTOMERS",
+          "mode": "table",
+          "strategy": "primaryKey",
+          "estimatedRows": 5000,
+          "columns": [
+            {
+              "name": "_ID",
+              "type": "int32",
+              "nativeType": "NUMBER(10)",
+              "nullable": false
+            },
+            {
+              "name": "ACTIVE",
+              "type": "boolean",
+              "nativeType": "NUMBER(1)",
+              "nullable": true
+            },
+            {
+              "name": "BALANCE",
+              "type": "decimal",
+              "nativeType": "NUMBER",
+              "nullable": true
+            },
+            {
+              "name": "BORN",
+              "type": "timestamptz",
+              "nativeType": "TIMESTAMP(6) WITH TIME ZONE",
+              "nullable": true
+            },
+            {
+              "name": "CREATED_AT",
+              "type": "timestamptz",
+              "nativeType": "TIMESTAMP(6) WITH TIME ZONE",
+              "nullable": true
+            },
+            {
+              "name": "EMAIL",
+              "type": "text",
+              "nativeType": "CLOB",
+              "nullable": true
+            },
+            {
+              "name": "NAME",
+              "type": "text",
+              "nativeType": "CLOB",
+              "nullable": true
+            },
+            {
+              "name": "NOTES",
+              "type": "text",
+              "nativeType": "CLOB",
+              "nullable": true
+            },
+            {
+              "name": "SCORE",
+              "type": "float64",
+              "nativeType": "BINARY_DOUBLE",
+              "nullable": true
+            },
+            {
+              "name": "_extra",
+              "type": "json",
+              "nativeType": "CLOB",
+              "nullable": true
+            }
+          ]
+        },
+        {
+          "source": "rm_mx_mg_ora_src.mx_orders",
+          "target": "MX_ORDERS",
+          "mode": "table",
+          "strategy": "primaryKey",
+          "estimatedRows": 15000,
+          "columns": [
+            {
+              "name": "_ID",
+              "type": "int32",
+              "nativeType": "NUMBER(10)",
+              "nullable": false
+            },
+            {
+              "name": "CUSTOMER_ID",
+              "type": "int32",
+              "nativeType": "NUMBER(10)",
+              "nullable": true
+            },
+            {
+              "name": "PLACED_AT",
+              "type": "timestamptz",
+              "nativeType": "TIMESTAMP(6) WITH TIME ZONE",
+              "nullable": true
+            },
+            {
+              "name": "STATUS",
+              "type": "text",
+              "nativeType": "CLOB",
+              "nullable": true
+            },
+            {
+              "name": "TOTAL",
+              "type": "decimal",
+              "nativeType": "NUMBER",
+              "nullable": true
+            },
+            {
+              "name": "_extra",
+              "type": "json",
+              "nativeType": "CLOB",
+              "nullable": true
+            }
+          ]
+        }
+      ]
+    },
+    "mapping": [
+      {
+        "source": "rm_mx_mg_ora_src.mx_customers",
+        "target": {
+          "name": "MX_CUSTOMERS",
+          "namespace": "RM_MX_MG_ORA_TGT"
+        },
+        "identity": {
+          "strategy": "primaryKey",
+          "columns": [
+            "_id"
+          ]
+        },
+        "columns": [
+          "_id→_ID",
+          "active→ACTIVE",
+          "balance→BALANCE",
+          "born→BORN",
+          "created_at→CREATED_AT",
+          "email→EMAIL",
+          "name→NAME",
+          "notes→NOTES",
+          "score→SCORE"
+        ]
+      },
+      {
+        "source": "rm_mx_mg_ora_src.mx_orders",
+        "target": {
+          "name": "MX_ORDERS",
+          "namespace": "RM_MX_MG_ORA_TGT"
+        },
+        "identity": {
+          "strategy": "primaryKey",
+          "columns": [
+            "_id"
+          ]
+        },
+        "columns": [
+          "_id→_ID",
+          "customer_id→CUSTOMER_ID",
+          "placed_at→PLACED_AT",
+          "status→STATUS",
+          "total→TOTAL"
+        ]
+      }
+    ],
+    "jobSettings": {
+      "autoValidate": "none"
+    },
+    "snapshot": {
+      "seconds": 4.397,
+      "secondsFromCreate": 4.878,
+      "rowsWritten": 20000,
+      "rowsPerSecond": 4549,
+      "tables": [
+        {
+          "table": "rm_mx_mg_ora_src.mx_customers",
+          "rowsWritten": 5000,
+          "rowsError": 0,
+          "phase": "streaming"
+        },
+        {
+          "table": "rm_mx_mg_ora_src.mx_orders",
+          "rowsWritten": 15000,
+          "rowsError": 0,
+          "phase": "streaming"
+        }
+      ]
+    },
+    "validasiSnapshot": {
+      "validator": {
+        "status": "passed",
+        "summary": {
+          "failed": 0,
+          "passed": 2,
+          "tables": 2,
+          "errored": 0,
+          "compared": 20000,
+          "mismatched": 0
+        },
+        "error": null,
+        "tables": [
+          {
+            "table": "rm_mx_mg_ora_src.mx_customers",
+            "status": "passed",
+            "sourceCount": 5000,
+            "targetCount": 5000,
+            "compared": 5000,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          },
+          {
+            "table": "rm_mx_mg_ora_src.mx_orders",
+            "status": "passed",
+            "sourceCount": 15000,
+            "targetCount": 15000,
+            "compared": 15000,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          }
+        ]
+      },
+      "independen": {
+        "ok": true,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5000,
+            "targetCount": 5000,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 503,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": [
+              {
+                "key": "10",
+                "column": "balance",
+                "source": "n:-4208.10",
+                "target": "n:-4208.1"
+              },
+              {
+                "key": "20",
+                "column": "balance",
+                "source": "n:-3416.20",
+                "target": "n:-3416.2"
+              },
+              {
+                "key": "30",
+                "column": "balance",
+                "source": "n:-2624.30",
+                "target": "n:-2624.3"
+              },
+              {
+                "key": "40",
+                "column": "balance",
+                "source": "n:-1832.40",
+                "target": "n:-1832.4"
+              },
+              {
+                "key": "50",
+                "column": "balance",
+                "source": "n:-1040.50",
+                "target": "n:-1040.5"
+              },
+              {
+                "key": "60",
+                "column": "balance",
+                "source": "n:-248.60",
+                "target": "n:-248.6"
+              },
+              {
+                "key": "70",
+                "column": "balance",
+                "source": "n:543.30",
+                "target": "n:543.3"
+              },
+              {
+                "key": "80",
+                "column": "balance",
+                "source": "n:1335.20",
+                "target": "n:1335.2"
+              },
+              {
+                "key": "90",
+                "column": "balance",
+                "source": "n:2127.10",
+                "target": "n:2127.1"
+              },
+              {
+                "key": "100",
+                "column": "balance",
+                "source": "n:2919.00",
+                "target": "n:2919"
+              }
+            ],
+            "extraColumnNonNull": 0
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15000,
+            "targetCount": 15000,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 1500,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": [
+              {
+                "key": "10",
+                "column": "total",
+                "source": "n:357.10",
+                "target": "n:357.1"
+              },
+              {
+                "key": "20",
+                "column": "total",
+                "source": "n:714.20",
+                "target": "n:714.2"
+              },
+              {
+                "key": "30",
+                "column": "total",
+                "source": "n:1071.30",
+                "target": "n:1071.3"
+              },
+              {
+                "key": "40",
+                "column": "total",
+                "source": "n:1428.40",
+                "target": "n:1428.4"
+              },
+              {
+                "key": "50",
+                "column": "total",
+                "source": "n:1785.50",
+                "target": "n:1785.5"
+              },
+              {
+                "key": "60",
+                "column": "total",
+                "source": "n:2142.60",
+                "target": "n:2142.6"
+              },
+              {
+                "key": "70",
+                "column": "total",
+                "source": "n:2499.70",
+                "target": "n:2499.7"
+              },
+              {
+                "key": "80",
+                "column": "total",
+                "source": "n:2856.80",
+                "target": "n:2856.8"
+              },
+              {
+                "key": "90",
+                "column": "total",
+                "source": "n:3213.90",
+                "target": "n:3213.9"
+              },
+              {
+                "key": "100",
+                "column": "total",
+                "source": "n:3571.00",
+                "target": "n:3571"
+              }
+            ],
+            "extraColumnNonNull": 0
+          }
+        ]
+      }
+    },
+    "targetTypesAfterSnapshot": [
+      {
+        "T": "MX_CUSTOMERS",
+        "C": "_ID",
+        "TYPE": "NUMBER(10,0)",
+        "IS_NULLABLE": "N"
+      },
+      {
+        "T": "MX_CUSTOMERS",
+        "C": "ACTIVE",
+        "TYPE": "NUMBER(1,0)",
+        "IS_NULLABLE": "Y"
+      },
+      {
+        "T": "MX_CUSTOMERS",
+        "C": "BALANCE",
+        "TYPE": "NUMBER(,)",
+        "IS_NULLABLE": "Y"
+      },
+      {
+        "T": "MX_CUSTOMERS",
+        "C": "BORN",
+        "TYPE": "TIMESTAMP(6) WITH TIME ZONE",
+        "IS_NULLABLE": "Y"
+      },
+      {
+        "T": "MX_CUSTOMERS",
+        "C": "CREATED_AT",
+        "TYPE": "TIMESTAMP(6) WITH TIME ZONE",
+        "IS_NULLABLE": "Y"
+      },
+      {
+        "T": "MX_CUSTOMERS",
+        "C": "EMAIL",
+        "TYPE": "CLOB",
+        "IS_NULLABLE": "Y"
+      },
+      {
+        "T": "MX_CUSTOMERS",
+        "C": "NAME",
+        "TYPE": "CLOB",
+        "IS_NULLABLE": "Y"
+      },
+      {
+        "T": "MX_CUSTOMERS",
+        "C": "NOTES",
+        "TYPE": "CLOB",
+        "IS_NULLABLE": "Y"
+      },
+      {
+        "T": "MX_CUSTOMERS",
+        "C": "SCORE",
+        "TYPE": "BINARY_DOUBLE",
+        "IS_NULLABLE": "Y"
+      },
+      {
+        "T": "MX_CUSTOMERS",
+        "C": "_extra",
+        "TYPE": "CLOB",
+        "IS_NULLABLE": "Y"
+      },
+      {
+        "T": "MX_ORDERS",
+        "C": "_ID",
+        "TYPE": "NUMBER(10,0)",
+        "IS_NULLABLE": "N"
+      },
+      {
+        "T": "MX_ORDERS",
+        "C": "CUSTOMER_ID",
+        "TYPE": "NUMBER(10,0)",
+        "IS_NULLABLE": "Y"
+      },
+      {
+        "T": "MX_ORDERS",
+        "C": "PLACED_AT",
+        "TYPE": "TIMESTAMP(6) WITH TIME ZONE",
+        "IS_NULLABLE": "Y"
+      },
+      {
+        "T": "MX_ORDERS",
+        "C": "STATUS",
+        "TYPE": "CLOB",
+        "IS_NULLABLE": "Y"
+      },
+      {
+        "T": "MX_ORDERS",
+        "C": "TOTAL",
+        "TYPE": "NUMBER(,)",
+        "IS_NULLABLE": "Y"
+      },
+      {
+        "T": "MX_ORDERS",
+        "C": "_extra",
+        "TYPE": "CLOB",
+        "IS_NULLABLE": "Y"
+      }
+    ],
+    "cdc": {
+      "ops": {
+        "insert": 100,
+        "update": 100,
+        "delete": 50,
+        "batch": 2000,
+        "pkChange": "tidak diuji: _id MongoDB tidak bisa diubah (immutable)"
+      },
+      "mutationSeconds": 15.848,
+      "ok": true,
+      "lastCompare": {
+        "ok": true,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5025,
+            "targetCount": 5025,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 506,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": [
+              {
+                "key": "10",
+                "column": "balance",
+                "source": "n:-4208.10",
+                "target": "n:-4208.1"
+              },
+              {
+                "key": "20",
+                "column": "balance",
+                "source": "n:-3416.20",
+                "target": "n:-3416.2"
+              },
+              {
+                "key": "30",
+                "column": "balance",
+                "source": "n:-2624.30",
+                "target": "n:-2624.3"
+              },
+              {
+                "key": "40",
+                "column": "balance",
+                "source": "n:-1832.40",
+                "target": "n:-1832.4"
+              },
+              {
+                "key": "50",
+                "column": "balance",
+                "source": "n:-1040.50",
+                "target": "n:-1040.5"
+              },
+              {
+                "key": "60",
+                "column": "balance",
+                "source": "n:-248.60",
+                "target": "n:-248.6"
+              },
+              {
+                "key": "70",
+                "column": "balance",
+                "source": "n:543.30",
+                "target": "n:543.3"
+              },
+              {
+                "key": "80",
+                "column": "balance",
+                "source": "n:1335.20",
+                "target": "n:1335.2"
+              },
+              {
+                "key": "90",
+                "column": "balance",
+                "source": "n:2127.10",
+                "target": "n:2127.1"
+              },
+              {
+                "key": "100",
+                "column": "balance",
+                "source": "n:2919.00",
+                "target": "n:2919"
+              }
+            ],
+            "extraColumnNonNull": 0
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 1569,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": [
+              {
+                "key": "50",
+                "column": "total",
+                "source": "n:1785.50",
+                "target": "n:1785.5"
+              },
+              {
+                "key": "60",
+                "column": "total",
+                "source": "n:2142.60",
+                "target": "n:2142.6"
+              },
+              {
+                "key": "70",
+                "column": "total",
+                "source": "n:2499.70",
+                "target": "n:2499.7"
+              },
+              {
+                "key": "80",
+                "column": "total",
+                "source": "n:2856.80",
+                "target": "n:2856.8"
+              },
+              {
+                "key": "90",
+                "column": "total",
+                "source": "n:3213.90",
+                "target": "n:3213.9"
+              },
+              {
+                "key": "100",
+                "column": "total",
+                "source": "n:3571.00",
+                "target": "n:3571"
+              },
+              {
+                "key": "110",
+                "column": "total",
+                "source": "n:3928.10",
+                "target": "n:3928.1"
+              },
+              {
+                "key": "120",
+                "column": "total",
+                "source": "n:4285.20",
+                "target": "n:4285.2"
+              },
+              {
+                "key": "130",
+                "column": "total",
+                "source": "n:4642.30",
+                "target": "n:4642.3"
+              },
+              {
+                "key": "140",
+                "column": "total",
+                "source": "n:4999.40",
+                "target": "n:4999.4"
+              }
+            ],
+            "extraColumnNonNull": 0
+          }
+        ]
+      },
+      "secondsToConverge": 1.081,
+      "secondsToLagZero": 3.102,
+      "peakLagMs": 1141,
+      "perMinute": {
+        "peakLagMs": 1142,
+        "cdcEvents": 2250
+      }
+    },
+    "validasiCdc": {
+      "validator": {
+        "status": "passed",
+        "summary": {
+          "failed": 0,
+          "passed": 2,
+          "tables": 2,
+          "errored": 0,
+          "compared": 20750,
+          "mismatched": 0
+        },
+        "error": null,
+        "tables": [
+          {
+            "table": "rm_mx_mg_ora_src.mx_customers",
+            "status": "passed",
+            "sourceCount": 5025,
+            "targetCount": 5025,
+            "compared": 5025,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          },
+          {
+            "table": "rm_mx_mg_ora_src.mx_orders",
+            "status": "passed",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "compared": 15725,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          }
+        ]
+      },
+      "independen": {
+        "ok": true,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5025,
+            "targetCount": 5025,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 506,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": [
+              {
+                "key": "10",
+                "column": "balance",
+                "source": "n:-4208.10",
+                "target": "n:-4208.1"
+              },
+              {
+                "key": "20",
+                "column": "balance",
+                "source": "n:-3416.20",
+                "target": "n:-3416.2"
+              },
+              {
+                "key": "30",
+                "column": "balance",
+                "source": "n:-2624.30",
+                "target": "n:-2624.3"
+              },
+              {
+                "key": "40",
+                "column": "balance",
+                "source": "n:-1832.40",
+                "target": "n:-1832.4"
+              },
+              {
+                "key": "50",
+                "column": "balance",
+                "source": "n:-1040.50",
+                "target": "n:-1040.5"
+              },
+              {
+                "key": "60",
+                "column": "balance",
+                "source": "n:-248.60",
+                "target": "n:-248.6"
+              },
+              {
+                "key": "70",
+                "column": "balance",
+                "source": "n:543.30",
+                "target": "n:543.3"
+              },
+              {
+                "key": "80",
+                "column": "balance",
+                "source": "n:1335.20",
+                "target": "n:1335.2"
+              },
+              {
+                "key": "90",
+                "column": "balance",
+                "source": "n:2127.10",
+                "target": "n:2127.1"
+              },
+              {
+                "key": "100",
+                "column": "balance",
+                "source": "n:2919.00",
+                "target": "n:2919"
+              }
+            ],
+            "extraColumnNonNull": 0
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 1569,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": [
+              {
+                "key": "50",
+                "column": "total",
+                "source": "n:1785.50",
+                "target": "n:1785.5"
+              },
+              {
+                "key": "60",
+                "column": "total",
+                "source": "n:2142.60",
+                "target": "n:2142.6"
+              },
+              {
+                "key": "70",
+                "column": "total",
+                "source": "n:2499.70",
+                "target": "n:2499.7"
+              },
+              {
+                "key": "80",
+                "column": "total",
+                "source": "n:2856.80",
+                "target": "n:2856.8"
+              },
+              {
+                "key": "90",
+                "column": "total",
+                "source": "n:3213.90",
+                "target": "n:3213.9"
+              },
+              {
+                "key": "100",
+                "column": "total",
+                "source": "n:3571.00",
+                "target": "n:3571"
+              },
+              {
+                "key": "110",
+                "column": "total",
+                "source": "n:3928.10",
+                "target": "n:3928.1"
+              },
+              {
+                "key": "120",
+                "column": "total",
+                "source": "n:4285.20",
+                "target": "n:4285.2"
+              },
+              {
+                "key": "130",
+                "column": "total",
+                "source": "n:4642.30",
+                "target": "n:4642.3"
+              },
+              {
+                "key": "140",
+                "column": "total",
+                "source": "n:4999.40",
+                "target": "n:4999.4"
+              }
+            ],
+            "extraColumnNonNull": 0
+          }
+        ]
+      }
+    },
+    "jedaLanjut": {
+      "secondsToPause": 1.021,
+      "pausedSeconds": 9.552,
+      "sourceStateWhilePaused": {
+        "mongoOpsOnSourceDb": []
+      },
+      "targetChangedWhilePaused": false,
+      "ok": true,
+      "lastCompare": {
+        "ok": true,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5030,
+            "targetCount": 5030,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 507,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": [
+              {
+                "key": "10",
+                "column": "balance",
+                "source": "n:-4208.10",
+                "target": "n:-4208.1"
+              },
+              {
+                "key": "20",
+                "column": "balance",
+                "source": "n:-3416.20",
+                "target": "n:-3416.2"
+              },
+              {
+                "key": "30",
+                "column": "balance",
+                "source": "n:-2624.30",
+                "target": "n:-2624.3"
+              },
+              {
+                "key": "40",
+                "column": "balance",
+                "source": "n:-1832.40",
+                "target": "n:-1832.4"
+              },
+              {
+                "key": "50",
+                "column": "balance",
+                "source": "n:-1040.50",
+                "target": "n:-1040.5"
+              },
+              {
+                "key": "60",
+                "column": "balance",
+                "source": "n:-248.60",
+                "target": "n:-248.6"
+              },
+              {
+                "key": "70",
+                "column": "balance",
+                "source": "n:543.30",
+                "target": "n:543.3"
+              },
+              {
+                "key": "80",
+                "column": "balance",
+                "source": "n:1335.20",
+                "target": "n:1335.2"
+              },
+              {
+                "key": "90",
+                "column": "balance",
+                "source": "n:2127.10",
+                "target": "n:2127.1"
+              },
+              {
+                "key": "100",
+                "column": "balance",
+                "source": "n:2919.00",
+                "target": "n:2919"
+              }
+            ],
+            "extraColumnNonNull": 0
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 1569,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": [
+              {
+                "key": "50",
+                "column": "total",
+                "source": "n:1785.50",
+                "target": "n:1785.5"
+              },
+              {
+                "key": "60",
+                "column": "total",
+                "source": "n:2142.60",
+                "target": "n:2142.6"
+              },
+              {
+                "key": "70",
+                "column": "total",
+                "source": "n:2499.70",
+                "target": "n:2499.7"
+              },
+              {
+                "key": "80",
+                "column": "total",
+                "source": "n:2856.80",
+                "target": "n:2856.8"
+              },
+              {
+                "key": "90",
+                "column": "total",
+                "source": "n:3213.90",
+                "target": "n:3213.9"
+              },
+              {
+                "key": "100",
+                "column": "total",
+                "source": "n:3571.00",
+                "target": "n:3571"
+              },
+              {
+                "key": "110",
+                "column": "total",
+                "source": "n:3928.10",
+                "target": "n:3928.1"
+              },
+              {
+                "key": "120",
+                "column": "total",
+                "source": "n:4285.20",
+                "target": "n:4285.2"
+              },
+              {
+                "key": "130",
+                "column": "total",
+                "source": "n:4642.30",
+                "target": "n:4642.3"
+              },
+              {
+                "key": "140",
+                "column": "total",
+                "source": "n:4999.40",
+                "target": "n:4999.4"
+              }
+            ],
+            "extraColumnNonNull": 0
+          }
+        ]
+      },
+      "secondsToConverge": 4.798,
+      "secondsToLagZero": 4.805,
+      "peakLagMs": 9066,
+      "validator": {
+        "status": "passed",
+        "summary": {
+          "failed": 0,
+          "passed": 2,
+          "tables": 2,
+          "errored": 0,
+          "compared": 20755,
+          "mismatched": 0
+        },
+        "error": null,
+        "tables": [
+          {
+            "table": "rm_mx_mg_ora_src.mx_customers",
+            "status": "passed",
+            "sourceCount": 5030,
+            "targetCount": 5030,
+            "compared": 5030,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          },
+          {
+            "table": "rm_mx_mg_ora_src.mx_orders",
+            "status": "passed",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "compared": 15725,
+            "mismatched": 0,
+            "missing": 0,
+            "extra": 0,
+            "notes": [
+              "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+            ],
+            "examples": []
+          }
+        ]
+      },
+      "independen": {
+        "ok": true,
+        "tables": [
+          {
+            "table": "mx_customers",
+            "sourceCount": 5030,
+            "targetCount": 5030,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 507,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": [
+              {
+                "key": "10",
+                "column": "balance",
+                "source": "n:-4208.10",
+                "target": "n:-4208.1"
+              },
+              {
+                "key": "20",
+                "column": "balance",
+                "source": "n:-3416.20",
+                "target": "n:-3416.2"
+              },
+              {
+                "key": "30",
+                "column": "balance",
+                "source": "n:-2624.30",
+                "target": "n:-2624.3"
+              },
+              {
+                "key": "40",
+                "column": "balance",
+                "source": "n:-1832.40",
+                "target": "n:-1832.4"
+              },
+              {
+                "key": "50",
+                "column": "balance",
+                "source": "n:-1040.50",
+                "target": "n:-1040.5"
+              },
+              {
+                "key": "60",
+                "column": "balance",
+                "source": "n:-248.60",
+                "target": "n:-248.6"
+              },
+              {
+                "key": "70",
+                "column": "balance",
+                "source": "n:543.30",
+                "target": "n:543.3"
+              },
+              {
+                "key": "80",
+                "column": "balance",
+                "source": "n:1335.20",
+                "target": "n:1335.2"
+              },
+              {
+                "key": "90",
+                "column": "balance",
+                "source": "n:2127.10",
+                "target": "n:2127.1"
+              },
+              {
+                "key": "100",
+                "column": "balance",
+                "source": "n:2919.00",
+                "target": "n:2919"
+              }
+            ],
+            "extraColumnNonNull": 0
+          },
+          {
+            "table": "mx_orders",
+            "sourceCount": 15725,
+            "targetCount": 15725,
+            "missing": 0,
+            "extra": 0,
+            "valueDiffs": 0,
+            "cosmeticDiffs": 1569,
+            "idMismatch": 0,
+            "examples": [],
+            "cosmeticExamples": [
+              {
+                "key": "50",
+                "column": "total",
+                "source": "n:1785.50",
+                "target": "n:1785.5"
+              },
+              {
+                "key": "60",
+                "column": "total",
+                "source": "n:2142.60",
+                "target": "n:2142.6"
+              },
+              {
+                "key": "70",
+                "column": "total",
+                "source": "n:2499.70",
+                "target": "n:2499.7"
+              },
+              {
+                "key": "80",
+                "column": "total",
+                "source": "n:2856.80",
+                "target": "n:2856.8"
+              },
+              {
+                "key": "90",
+                "column": "total",
+                "source": "n:3213.90",
+                "target": "n:3213.9"
+              },
+              {
+                "key": "100",
+                "column": "total",
+                "source": "n:3571.00",
+                "target": "n:3571"
+              },
+              {
+                "key": "110",
+                "column": "total",
+                "source": "n:3928.10",
+                "target": "n:3928.1"
+              },
+              {
+                "key": "120",
+                "column": "total",
+                "source": "n:4285.20",
+                "target": "n:4285.2"
+              },
+              {
+                "key": "130",
+                "column": "total",
+                "source": "n:4642.30",
+                "target": "n:4642.3"
+              },
+              {
+                "key": "140",
+                "column": "total",
+                "source": "n:4999.40",
+                "target": "n:4999.4"
+              }
+            ],
+            "extraColumnNonNull": 0
+          }
+        ]
+      },
+      "duplicates": 0
+    },
+    "final": {
+      "status": "completed",
+      "error": null,
+      "rowsError": 0,
+      "cdcResources": {},
+      "runs": [
+        {
+          "run_number": 2,
+          "worker_id": "rm-api-uji-1",
+          "status": "completed",
+          "started_at": "2026-12-24T20:30:39.662Z",
+          "finished_at": "2026-12-24T20:30:48.943Z",
+          "error": null
+        },
+        {
+          "run_number": 1,
+          "worker_id": "rm-api-uji-1",
+          "status": "paused",
+          "started_at": "2026-12-24T20:29:57.588Z",
+          "finished_at": "2026-12-24T20:30:30.009Z",
+          "error": null
+        }
+      ]
+    },
+    "leftoversAfterStop": {
+      "mongoOpsOnSourceDb": []
+    },
+    "errorRecords": {
+      "open": 0,
+      "resolved": 0,
+      "ignored": 0,
+      "examples": []
+    },
+    "jobLogs": {
+      "total": 18,
+      "warnOrError": [
+        {
+          "ts": "2026-12-24T20:30:39.923Z",
+          "level": "warn",
+          "message": "Jam server sumber tertinggal 41,9 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+        },
+        {
+          "ts": "2026-12-24T20:30:01.990Z",
+          "level": "warn",
+          "message": "Jam server sumber tertinggal 41,9 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+        }
+      ],
+      "last": [
+        "2026-12-24T20:30:48.933Z info CDC dihentikan dan job diselesaikan",
+        "2026-12-24T20:30:41.925Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-24T20:30:39.923Z warn Jam server sumber tertinggal 41,9 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.",
+        "2026-12-24T20:30:39.919Z info CDC dilanjutkan dari checkpoint resume token @ 2026-12-24 20:29:41Z #5",
+        "2026-12-24T20:30:39.917Z info Job dimulai di worker rm-api-uji-1 (run ke-2)",
+        "2026-12-24T20:30:29.999Z info Job dijeda",
+        "2026-12-24T20:30:25.000Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-24T20:30:07.996Z info CDC mengalir · lag 1,1 dtk",
+        "2026-12-24T20:30:03.993Z info CDC idle, sudah sinkron dengan sumber",
+        "2026-12-24T20:30:01.990Z warn Jam server sumber tertinggal 41,9 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.",
+        "2026-12-24T20:30:01.986Z info CDC dimulai dari cluster time 2026-12-24 20:29:14Z #11",
+        "2026-12-24T20:30:01.985Z info Yang disalin hanya baris dan kunci utama: indeks, unik, foreign key, default, check, dan sequence/identity/AUTO_INCREMENT tidak dibuat di target. Ambil skrip SQL-nya di tab \"Siap pindah\" dan jalankan sendiri sebelum aplikasi dialihkan.",
+        "2026-12-24T20:30:01.985Z info Snapshot selesai untuk semua tabel",
+        "2026-12-24T20:30:01.984Z info Snapshot rm_mx_mg_ora_src.mx_customers selesai: 5.000 baris ditulis dalam 4 dtk",
+        "2026-12-24T20:30:01.984Z info Snapshot rm_mx_mg_ora_src.mx_orders selesai: 15.000 baris ditulis dalam 3,8 dtk",
+        "2026-12-24T20:29:57.966Z info Snapshot 2 tabel (paralel 2)",
+        "2026-12-24T20:29:57.965Z info CDC disiapkan",
+        "2026-12-24T20:29:57.961Z info Job dimulai di worker rm-api-uji-1 (run ke-1)"
+      ]
+    },
+    "journal": {
+      "totalLines": 0,
+      "warnOrError": [],
+      "warnOrErrorCount": 0
+    },
+    "throughput": [
+      {
+        "minute": "2026-12-24T20:29:00.000Z",
+        "written": 5000,
+        "errors": 0,
+        "cdcEvents": 0,
+        "lagMs": null,
+        "backlogBytes": null
+      },
+      {
+        "minute": "2026-12-24T20:30:00.000Z",
+        "written": 17275,
+        "errors": 0,
+        "cdcEvents": 2275,
+        "lagMs": 9066,
+        "backlogBytes": null
+      }
+    ],
+    "lagSamples": [
+      [
+        "20:29:58",
+        null,
+        "connecting",
+        "running"
+      ],
+      [
+        "20:30:03",
+        null,
+        "connecting",
+        "running"
+      ],
+      [
+        "20:30:08",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "20:30:10",
+        1137,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:11",
+        1137,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:12",
+        1138,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:13",
+        1138,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:14",
+        1137,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:15",
+        1137,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:16",
+        1139,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:17",
+        1139,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:18",
+        1139,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:19",
+        1139,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:20",
+        1140,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:21",
+        1140,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:22",
+        1141,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:23",
+        1141,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:24",
+        1140,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:25",
+        1140,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:28",
+        0,
+        "idle",
+        "running"
+      ],
+      [
+        "20:30:33",
+        0,
+        "idle",
+        "paused"
+      ],
+      [
+        "20:30:38",
+        0,
+        "idle",
+        "paused"
+      ],
+      [
+        "20:30:42",
+        9066,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:43",
+        9066,
+        "streaming",
+        "running"
+      ],
+      [
+        "20:30:48",
+        0,
+        "idle",
+        "running"
+      ]
+    ]
+  },
+  "errors": [],
+  "finishedAt": "2026-12-24T20:30:54.736Z"
+}

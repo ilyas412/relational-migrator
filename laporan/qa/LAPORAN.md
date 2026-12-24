@@ -17,44 +17,49 @@ Suite integrasi lama (tanpa Oracle, SQL Server, MongoDB): 109 dari 110 lolos. Ya
 
 ### Kritis
 
-| No | Temuan | Bukti | Uji |
-|---|---|---|---|
-| Q1 | **Sumber = target menghapus data sumber.** Koneksi yang sama (atau dua koneksi ke database yang sama) dengan aksi `truncate` atau `recreate` diterima tanpa peringatan. | Baris sumber 100 → 0 (PostgreSQL), 3 → 0 (MySQL); job "Selesai" | C7, H2 |
-| Q2 | **CDC tabel partisi PostgreSQL hilang diam-diam.** Publication dibuat tanpa `publish_via_partition_root`; perubahan datang atas nama partisi dan dibuang. | 10 update, 1 insert, 1 delete tidak sampai; status "Berjalan", lag 0, prasyarat hijau, 0 baris gagal | A4, B1 |
-| Q3 | **MySQL `ON DELETE CASCADE` / `SET NULL` tidak ikut.** MySQL tidak menulis perubahan cascade tabel anak ke binlog. Tidak ada peringatan di prasyarat, log, atau dokumentasi. | Anak terhapus di sumber, tetap ada di target; lag dan baris gagal 0 | B3 |
-| Q4 | **Putusnya satu koneksi ke target PostgreSQL mematikan seluruh proses API.** Klien yang sedang dipinjam dari pool tidak punya penangan `error` (`connectors/postgres/connector.ts` `write`, `swapShadow`). Restart atau failover target cukup untuk memicunya; semua job lain ikut mati. Di VM tersamar oleh `Restart=always`. | `pg_terminate_backend` 1 kali → proses mati (57P01); koneksi hilang → mati (ETIMEDOUT). Target MySQL aman. Pola kode yang sama ada di `db/pool.ts` `withTransaction` (belum dibuktikan) | i.ts, g2.ts |
-| Q5 | **"Coba ulang baris gagal" menimpa data baru dengan data lama** dan menghidupkan kembali baris yang sudah dihapus. Payload lama diterapkan tanpa memeriksa perubahan sesudahnya. | Sumber id 1 = 2, target jadi 77777; id 90001 sudah dihapus di sumber, muncul lagi di target; laporan "2 berhasil" | E5 |
+| No | Temuan | Bukti | Uji | Status |
+|---|---|---|---|---|
+| Q1 | **Sumber = target menghapus data sumber.** Koneksi yang sama (atau dua koneksi ke database yang sama) dengan aksi `truncate` atau `recreate` diterima tanpa peringatan. | Baris sumber 100 → 0 (PostgreSQL), 3 → 0 (MySQL); job "Selesai" | C7, H2 | Diperbaiki (216585d). Tes: qa-same-table, qa-identity, unit same-table. C7/H2 kini ditolak 400 |
+| Q2 | **CDC tabel partisi PostgreSQL hilang diam-diam.** Publication dibuat tanpa `publish_via_partition_root`; perubahan datang atas nama partisi dan dibuang. | 10 update, 1 insert, 1 delete tidak sampai; status "Berjalan", lag 0, prasyarat hijau, 0 baris gagal | A4, B1 | Diperbaiki (5e5bed1). Tes: qa-partitions. A4, B1 LOLOS |
+| Q3 | **MySQL `ON DELETE CASCADE` / `SET NULL` tidak ikut.** MySQL tidak menulis perubahan cascade tabel anak ke binlog. Tidak ada peringatan di prasyarat, log, atau dokumentasi. | Anak terhapus di sumber, tetap ada di target; lag dan baris gagal 0 | B3 | Diperbaiki (f30c18d). Tes: qa-mysql-cascade. B3 LOLOS |
+| Q4 | **Putusnya satu koneksi ke target PostgreSQL mematikan seluruh proses API.** Klien yang sedang dipinjam dari pool tidak punya penangan `error` (`connectors/postgres/connector.ts` `write`, `swapShadow`). Restart atau failover target cukup untuk memicunya; semua job lain ikut mati. Di VM tersamar oleh `Restart=always`. | `pg_terminate_backend` 1 kali → proses mati (57P01); koneksi hilang → mati (ETIMEDOUT). Target MySQL aman. Pola kode yang sama ada di `db/pool.ts` `withTransaction` (belum dibuktikan) | i.ts, g2.ts | Diperbaiki (13e32b3). Tes: qa-connection-loss. i.ts: diputus 4×, proses hidup, data sama |
+| Q5 | **"Coba ulang baris gagal" menimpa data baru dengan data lama** dan menghidupkan kembali baris yang sudah dihapus. Payload lama diterapkan tanpa memeriksa perubahan sesudahnya. | Sumber id 1 = 2, target jadi 77777; id 90001 sudah dihapus di sumber, muncul lagi di target; laporan "2 berhasil" | E5 | Diperbaiki (0edb0e4). Tes: qa-retry-current. E5 LOLOS |
 
 ### Tinggi
 
-| No | Temuan | Bukti | Uji |
-|---|---|---|---|
-| Q6 | PostgreSQL: mengubah primary key pada baris dengan teks panjang (TOAST) membuat teks itu NULL di target; bila kolom NOT NULL, baris masuk Baris gagal dan baris lama tertinggal. | 5 dari 5 baris kehilangan teks 96 KB, 0 baris gagal | E1, H3 |
-| Q7 | PostgreSQL: kolom `GENERATED … STORED` menjadi NULL di target setelah INSERT/UPDATE lewat CDC (snapshot benar). | nilai 2 → NULL (sumber 14) | B2 |
-| Q8 | MySQL: kolom spasial (`POINT`, dll.) disimpan sebagai teks `[object Object]`. **Validasi full: lolos.** | koordinat hilang | F1, H1 |
-| Q9 | Angka besar di JSON berubah: dibulatkan (PostgreSQL) atau menjadi teks (MySQL). **Validasi full: lolos**, karena validator memakai pembacaan yang sama. | 1.500 dari 3.000 baris rusak; 12345678901234567890 → 12345678901234567000 | C1, H1 |
-| Q10 | PostgreSQL → MySQL: kunci teks yang hanya beda huruf besar/kecil atau aksen saling menimpa karena kolasi bawaan target. Job "Selesai", 0 baris gagal. Validasi count (aktif bawaan) menangkapnya. | 3.674 baris → 2.027 | C3 |
-| Q11 | **Target belum siap dipakai aplikasi setelah pindah.** Sequence/AUTO_INCREMENT, nilai default, indeks, unik, foreign key, dan check tidak dibuat, dan ini tidak disebut di UI maupun dokumentasi. Bila tabel dibuat manual lebih dulu, sequence tidak dimajukan. | insert pertama gagal: "null value in column id", "Field 'id' doesn't have a default value", "duplicate key" | A1, A2, E7 |
-| Q12 | Koneksi yang hilang diam-diam (state NAT/firewall lenyap) lama pulih. Keepalive aktif tetapi memakai jeda bawaan kernel (2 jam). Sumber/target PostgreSQL: 16 menit belum pulih. Sumber MySQL hanya mendengar, jadi menunggu keepalive. Status "macet" muncul di log setelah 1 menit, tetapi tidak menyambung ulang. | g2.ts, uji 18 menit | E2, E3 |
+| No | Temuan | Bukti | Uji | Status |
+|---|---|---|---|---|
+| Q6 | PostgreSQL: mengubah primary key pada baris dengan teks panjang (TOAST) membuat teks itu NULL di target; bila kolom NOT NULL, baris masuk Baris gagal dan baris lama tertinggal. | 5 dari 5 baris kehilangan teks 96 KB, 0 baris gagal | E1, H3 | Diperbaiki (604ff1d). Tes: qa-toast-key. E1, H3 LOLOS |
+| Q7 | PostgreSQL: kolom `GENERATED … STORED` menjadi NULL di target setelah INSERT/UPDATE lewat CDC (snapshot benar). | nilai 2 → NULL (sumber 14) | B2 | Diperbaiki (8212d4b). Tes: qa-generated. Kolom generated di B2 sama |
+| Q8 | MySQL: kolom spasial (`POINT`, dll.) disimpan sebagai teks `[object Object]`. **Validasi full: lolos.** | koordinat hilang | F1, H1 | Diperbaiki (411c78a): disalin sebagai teks EWKT, bukan tipe spasial. Tes: qa-spatial, unit mysql-spatial |
+| Q9 | Angka besar di JSON berubah: dibulatkan (PostgreSQL) atau menjadi teks (MySQL). **Validasi full: lolos**, karena validator memakai pembacaan yang sama. | 1.500 dari 3.000 baris rusak; 12345678901234567890 → 12345678901234567000 | C1, H1 | Diperbaiki (b96987d). Tes: qa-json-numbers, unit json-lossless |
+| Q10 | PostgreSQL → MySQL: kunci teks yang hanya beda huruf besar/kecil atau aksen saling menimpa karena kolasi bawaan target. Job "Selesai", 0 baris gagal. Validasi count (aktif bawaan) menangkapnya. | 3.674 baris → 2.027 | C3 | Diperbaiki (b79fd94). Tes: qa-key-collation. C3 4 arah LOLOS |
+| Q11 | **Target belum siap dipakai aplikasi setelah pindah.** Sequence/AUTO_INCREMENT, nilai default, indeks, unik, foreign key, dan check tidak dibuat, dan ini tidak disebut di UI maupun dokumentasi. Bila tabel dibuat manual lebih dulu, sequence tidak dimajukan. | insert pertama gagal: "null value in column id", "Field 'id' doesn't have a default value", "duplicate key" | A1, A2, E7 | Diperbaiki (3cb0fff, 18f1033): tab "Siap pindah" berisi skrip SQL; sequence tabel target yang dibuat lebih dulu dimajukan otomatis. Tes: qa-cutover, unit cutover, qa-target-sequence. E7 LOLOS; A1/A2 tetap GAGAL karena skripnya tidak menjalankan skrip "Siap pindah" |
+| Q12 | Koneksi yang hilang diam-diam (state NAT/firewall lenyap) lama pulih. Keepalive aktif tetapi memakai jeda bawaan kernel (2 jam). Sumber/target PostgreSQL: 16 menit belum pulih. Sumber MySQL hanya mendengar, jadi menunggu keepalive. Status "macet" muncul di log setelah 1 menit, tetapi tidak menyambung ulang. | g2.ts, uji 18 menit | E2, E3 | Diperbaiki (eae9359). Tes: qa-dead-connection, unit write-watchdog. g2: gs 143 dtk, gt 147 dtk, gy 65 dtk |
 
 ### Sedang
 
-| No | Temuan | Uji |
-|---|---|---|
-| Q13 | Validasi full pada tabel berfilter tidak menghitung baris yatim di target: baris tambahan dan baris yang seharusnya tersaring tetap "lolos". | C2 |
-| Q14 | Validasi sample hanya memeriksa 1.000 baris pertama menurut kunci; 7 dari 7 kerusakan di baris 2.500 tidak terdeteksi. UI memakai sample sebagai bawaan. | C1 |
-| Q15 | Dua job menulis ke tabel target yang sama tanpa peringatan; 50 dari 100 baris tertimpa. | D9 |
-| Q16 | Tabel anak disalin sebelum induk bila target punya foreign key: 3.000 dari 3.000 baris anak masuk Baris gagal, job "Selesai". | E8 |
-| Q17 | Izin tulis target dicabut: seluruh 5.000 baris masuk Baris gagal, job tetap "Berjalan". Tidak ada data hilang; coba ulang memulihkan semuanya. Sebaiknya job berhenti. | D3, E6 |
-| Q18 | Satu nilai `timestamp` sebelum Masehi menggagalkan snapshot seluruh tabel dan job, sedangkan nilai buruk lain hanya masuk Baris gagal. | B2 |
-| Q19 | Menjalankan ulang snapshot mengosongkan target lebih dulu: pembaca sempat melihat 0 dari 300.000 baris. | K2 |
-| Q20 | Job "Selesai" dan 100% walau ada baris gagal; teksnya menyebut selisih itu karena "perkiraan statistik". | UI |
+| No | Temuan | Uji | Status |
+|---|---|---|---|
+| Q13 | Validasi full pada tabel berfilter tidak menghitung baris yatim di target: baris tambahan dan baris yang seharusnya tersaring tetap "lolos". | C2 | Diperbaiki (56e94d5). Tes: qa-validation. C2 LOLOS |
+| Q14 | Validasi sample hanya memeriksa 1.000 baris pertama menurut kunci; 7 dari 7 kerusakan di baris 2.500 tidak terdeteksi. UI memakai sample sebagai bawaan. | C1 | Diperbaiki (56e94d5): sampel acak di seluruh kunci. Tes: qa-validation. C1: 5 dari 7 kerusakan satu baris tertangkap sampel (sebelumnya 0); sifatnya peluang |
+| Q15 | Dua job menulis ke tabel target yang sama tanpa peringatan; 50 dari 100 baris tertimpa. | D9 | Diperbaiki (c8a1bbe): peringatan saat membuat job dan di log. Tes: qa-fk-order. D9 kini memperingatkan (baris tetap tertimpa bila job tetap dijalankan) |
+| Q16 | Tabel anak disalin sebelum induk bila target punya foreign key: 3.000 dari 3.000 baris anak masuk Baris gagal, job "Selesai". | E8 | Diperbaiki (c8a1bbe). Tes: qa-fk-order, unit fk-order. E8 LOLOS |
+| Q17 | Izin tulis target dicabut: seluruh 5.000 baris masuk Baris gagal, job tetap "Berjalan". Tidak ada data hilang; coba ulang memulihkan semuanya. Sebaiknya job berhenti. | D3, E6 | Diperbaiki (c8a1bbe): job berhenti dengan pesan "Izin ditolak", 0 baris gagal. Tes: qa-permission. D3 LOLOS; E6 tetap GAGAL karena skripnya mengharapkan perilaku lama (baris gagal lalu coba ulang) |
+| Q18 | Satu nilai `timestamp` sebelum Masehi menggagalkan snapshot seluruh tabel dan job, sedangkan nilai buruk lain hanya masuk Baris gagal. | B2 | Diperbaiki (d711421). Tes: qa-types-rendah, unit bc-dates |
+| Q19 | Menjalankan ulang snapshot mengosongkan target lebih dulu: pembaca sempat melihat 0 dari 300.000 baris. | K2 | Diperbaiki (1b47555). Tes: qa-rerun-inplace. K2: minimum 300.000 dari 300.000 |
+| Q20 | Job "Selesai" dan 100% walau ada baris gagal; teksnya menyebut selisih itu karena "perkiraan statistik". | UI | Diperbaiki (3acca0d). Tes: unit job-status-text |
 
 ### Rendah
 
-- Nama koneksi berisi karakter NUL → 500, bukan 400 (1 dari 229 permintaan tidak wajar) (F3).
-- `timetz` kehilangan zona; tanggal nol MySQL menjadi NULL tanpa catatan; `NaN`/`Infinity` numeric, tanggal sebelum Masehi, dan JSON skalar teks MySQL masuk Baris gagal walau target PostgreSQL/MySQL bisa menyimpannya (B2, F1).
-- Pertukaran nilai unik lewat constraint deferrable masuk Baris gagal (F2).
+| Temuan | Uji | Status |
+|---|---|---|
+| Nama koneksi berisi karakter NUL → 500, bukan 400 (1 dari 229 permintaan tidak wajar) | F3 | Diperbaiki (d711421): 400 sebelum rute berjalan. Tes: qa-types-rendah. F3: 229 permintaan, 0 respons 5xx |
+| `timetz` kehilangan zona | B2, A5 | Diperbaiki (d711421) untuk PostgreSQL → PostgreSQL. Tes: qa-types-rendah |
+| Tanggal nol MySQL menjadi NULL tanpa catatan | F1 | Diperbaiki (d711421): tetap NULL, kini diperingatkan di log job per kolom. Tes: qa-types-rendah |
+| `NaN`/`Infinity` numeric dan tanggal sebelum Masehi masuk Baris gagal walau target bisa menyimpannya | B2 | Diperbaiki (d711421); target yang memang tidak bisa (MySQL) menolak baris itu saja. Tes: qa-types-rendah, unit bc-dates, unit canonical |
+| JSON skalar teks MySQL masuk Baris gagal | F1 | Diperbaiki (d711421). Tes: qa-types-rendah |
+| Pertukaran nilai unik lewat constraint deferrable masuk Baris gagal | F2 | Diperbaiki (d711421). Tes: qa-types-rendah. F2 (PostgreSQL dan MySQL) LOLOS |
 
 ## Yang terbukti kuat
 
@@ -66,3 +71,58 @@ Suite integrasi lama (tanpa Oracle, SQL Server, MongoDB): 109 dari 110 lolos. Ya
 - Validasi full menangkap 7 dari 7 kerusakan sengaja, sampai selisih 1 mikrodetik (C1).
 - Transaksi batal, savepoint, tukar kunci; baris 60 MB; jadwal dan dependensi; hapus objek yang masih dipakai ditolak.
 - 11 halaman × 2 lebar layar: tanpa galat dan tanpa tata letak meluber.
+
+## Perbaikan dan bukti ulang (tahap 1–4, 24–25 Desember 2026)
+
+Perbaikan ada di cabang `qa/kritis` (Q1–Q5), `qa/tinggi` (Q6–Q12), `qa/sedang` (Q13–Q20, Rendah), dan `qa/bukti` (temuan tahap 4 dan laporan ini). Belum di-merge ke `main`. **Keputusan di atas tidak diubah**: perbaikan belum dipakai di produksi, dan masih ada butir terbuka di bawah.
+
+Bukti ulang dijalankan di VM (bukan sandbox), pada instance uji terpisah (API :4100, database metadata `st_qa_bukti_meta`). Produksi (:4000/:3000) tidak disentuh. Oracle dan SQL Server tidak dinyalakan bersamaan: fase A dengan SQL Server, fase B dengan Oracle.
+
+| Uji | Kode | Hasil | Berkas |
+|---|---|---|---|
+| Suite penuh (unit + integrasi), fase A | cfa1618 | 75 berkas lolos, 1 dilewati (Oracle); 418 tes lolos, 4 dilewati, 0 gagal | log tidak di-commit |
+| Tes Oracle (oracle, qa-identity, qa-target-sequence, unit oracle-*), fase B | 7c8ae5b + 7a28a65 | 24 lolos, 2 dilewati; 1 gagal di pembersihan tes qa-identity (ORA-01940), diperbaiki di 7a28a65, lalu 2/2 lolos | — |
+| Matriks 16 arah tanpa Oracle (fase A) | cfa1618 | 16/16 LOLOS PENUH | `hasil/matriks/*.json` |
+| Matriks 7 arah Oracle (fase B) | 7c8ae5b | 7/7 LOLOS PENUH | `hasil/matriks/*.json` |
+| Matriks sql-ora, ora-sql | — | **Tidak dijalankan**: kedua arah butuh Oracle dan SQL Server hidup bersamaan, dan itu dilarang di VM ini (RAM) | — |
+| Ketahanan my-pg / pg-my / pg-pg / mg-pg / sql-pg (semua skenario, dijalankan sendirian) | cfa1618 | 30 LOLOS + 3 TERTANGANI / 29 + 4 / 29 + 4 / 28 + 2 + 3 LEWAT / 29 + 3 + 1 LEWAT; **0 GAGAL** | `hasil/ketahanan/*.json` |
+| Ketahanan ora-pg | 7c8ae5b | 30 LOLOS + 3 TERTANGANI, **0 GAGAL** | `hasil/ketahanan/ora-pg.json` |
+| Skrip `server/qa` (a, b, c, d, e, f, h, i, k, g2) | 1fef29a–18f1033 | lihat di bawah | `hasil/skrip/hasil-akhir.txt`, `hasil-akhir-e-ulang.txt` |
+
+TERTANGANI = data tidak bisa direplikasi, tetapi job menandainya jelas (kolom/tabel target dihapus, slot/binlog/retensi CDC hilang, tabel tanpa PK tanpa REPLICA IDENTITY FULL). LEWAT = tidak boleh disimulasikan di VM ini (user/oplog cluster MongoDB bersama, `sp_rename` pada tabel ber-CDC SQL Server, koleksi MongoDB selalu punya `_id`).
+
+Skrip `server/qa` yang masih GAGAL, dan alasannya:
+
+- **A1, A2** (cutover): skrip menulis ke target mentah tanpa menjalankan skrip "Siap pindah" (Q11). Bukti perbaikan: qa-cutover.
+- **A3**: skripnya sendiri gagal saat menyiapkan data ("Cannot delete or update a parent row"), sama seperti di run awal. Bukti Q3 ada di B3 (LOLOS).
+- **A5, B2** (tipe satu-satu): yang ditemukan laporan (generated NULL, nilai sebelum Masehi, NaN/Infinity, timetz) sudah tidak muncul, dan tidak ada baris gagal. Sisa perbedaan bentuk dicatat sebagai butir terbuka di bawah.
+- **E6**: skrip mengharapkan 5.000 baris gagal lalu coba ulang. Kini job berhenti dengan 0 baris gagal (Q17) dan skrip tidak melanjutkannya. Bukti: qa-permission (berhenti, dilanjutkan, data sama).
+- **H1**: syarat lolos skrip adalah "validasi tidak boleh lolos". Data kini benar (POINT sebagai EWKT, angka JSON utuh), jadi validasi lolos.
+- **H2**: skrip mengharapkan job sumber = target bisa dibuat. Kini ditolak 400 (Q1).
+
+Kasus lain yang LOLOS di run akhir: A4, B1, B3, C1–C7, D1–D8 (D9 memperingatkan), E1–E5, E7, E8, F2–F5 (F1 informatif), H3, i.ts, K1, K2, g2 (gs, gt, gy pulih).
+
+### Temuan baru di tahap 4 (semua sudah diperbaiki)
+
+| No | Temuan | Status |
+|---|---|---|
+| T1 | Pemeriksaan backlog CDC yang masih berjalan saat job berakhir membuka pool baru setelah konektor ditutup. Sesinya tertinggal di SQL Server (ketahanan sql-pg `transaksi_terbuka`: GAGAL, sebelumnya LOLOS). | Diperbaiki (1fef29a): kelima konektor menolak membuka pool setelah `close()`. Tes: unit connector-closed. Skenario diulang 2×: LOLOS |
+| T2 | Kueri metadata yang jawabannya hilang (blackhole) membuat tick penjadwal menunggu selamanya. Tidak ada slot dibagi lagi, dan semua job berikutnya "Antre" (qa/e.ts setelah E4). | Diperbaiki (e70e4dd): `query_timeout` pool metadata (`RM_META_QUERY_TIMEOUT_MS`, bawaan 120 dtk); pernyataan panjang memakai `longQuery()`. Tes: qa-meta-timeout (tanpa perbaikan, tes menggantung) |
+| T3 | Sequence tabel target yang dibuat lebih dulu tidak maju (E7, bagian dari Q11). | Diperbaiki (18f1033): PostgreSQL dan Oracle dimajukan otomatis; MySQL dan SQL Server memajukannya sendiri. Tes: qa-target-sequence (PostgreSQL, SQL Server, Oracle) |
+| T4 | Regresi dari T1: penulisan yang bersamaan dengan pembersihan job masuk Baris gagal (1.000 baris hilang setelah dilanjutkan; monitoring.test.ts). | Diperbaiki (cfa1618): dianggap gangguan sementara. Tes: unit connector-closed, monitoring 6/6 |
+
+### Belum selesai
+
+- Matriks **sql-ora** dan **ora-sql** tidak dijalankan (lihat di atas).
+- Perbedaan bentuk nilai PostgreSQL → PostgreSQL di B2/A5. Tidak ada baris gagal, tetapi tidak identik:
+  - jsonb `null` menjadi SQL NULL (makna berubah);
+  - `numeric` 1.50 → 1.5 (skala hilang pada numeric tanpa batas);
+  - float `-0` → 0;
+  - `inet` `::1/128` → `::1`;
+  - `char(5)` menjadi `varchar(5)` berisi spasi;
+  - json dengan kunci ganda dirapikan oleh jsonb.
+
+  Belum diperbaiki: butir-butir ini tidak ada di daftar temuan, dan perlu keputusan pemetaan tipe.
+- Q14: sampel acak bersifat peluang. Kerusakan satu baris bisa lolos dari validasi sample; validasi **full** tetap disarankan setelah migrasi.
+- Q8: kolom spasial MySQL disalin sebagai teks EWKT, bukan tipe spasial target.
+- Perbaikan belum di-merge, di-deploy, atau diuji di produksi.

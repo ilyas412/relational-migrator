@@ -1,0 +1,41 @@
+{
+  "arah": "sql-pg",
+  "sumber": "SQL Server",
+  "target": "PostgreSQL",
+  "updatedAt": "2026-12-24T14:32:03.267Z",
+  "scenarios": {
+    "transaksi_terbuka": {
+      "title": "Transaksi sumber terbuka lama saat job dimulai, di-commit 30 dtk kemudian",
+      "verdict": "LOLOS",
+      "note": "isi transaksi yang terbuka saat snapshot tidak hilang",
+      "seconds": 65,
+      "teardown": [],
+      "details": {
+        "r": {
+          "ok": true,
+          "ms": 2340,
+          "cmp": {
+            "same": true,
+            "sourceCount": 2008,
+            "targetCount": 2008,
+            "missing": 0,
+            "extra": 0,
+            "diffs": 0,
+            "examples": []
+          }
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 0,
+          "errorSamples": [],
+          "warnLogs": [],
+          "cdc": "{\"start\":{\"lsn\":\"0000002c00000356001a\"},\"position\":{\"lsn\":\"0000002c0000083e0007\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002c00000356001a\",\"preparedAt\":\"2026-12-24 14:31:22.273\"},\"positionLabel\":\"LSN 0000002C:0000083E:0007\"}"
+        }
+      }
+    }
+  }
+}

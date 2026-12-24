@@ -1,0 +1,16 @@
+LOLOS C1-validator-mutasi (12s): 
+  awal: passed; json sumber="{\"id\": 9007199254740994}" target="{\"id\": 9007199254740994}"
+  baris JSON rusak=0, validasi full=passed
+  numeric mikro: full=failed sample=passed count=passed
+  teks 1 huruf: full=failed sample=passed count=passed
+  float ulp: full=failed sample=passed count=passed
+  ts 1us: full=failed sample=passed count=passed
+  bytea: full=failed sample=passed count=passed
+  bool null: full=failed sample=passed count=passed
+  swap hapus+tambah: full=failed sample=passed count=passed
+GAGAL C2-filter-validasi-dan-cdc (11s): cdc filter sama=true hilang= lebih=; validasi: bersih=passed, kurang1+lebih1=failed, hanya lebih1 (yatim)=passed, baris yang harusnya tersaring ada=passed
+GAGAL D3-izin-target-dicabut-lalu-kembali (76s): saat dicabut: status=running openErr=100 err=undefined rec=[{"id":1,"table_key":"public.t","stage":"writer","op":"update","payload":{"op":"update","key":null,"after":{"v":0,"x":"dddddddddddddddddddddddddddddddddddddddddddddddddd","id":1},"before":null,"tableK; setelah pulih sama=false status=running openErr=100
+INFO  D9-dua-pipeline-satu-target (4s): job kedua=completed log=[]; target=[{"n":100,"tertimpa":50}]
+LOLOS E6-izin-dicabut-lalu-retry (38s): saat izin hilang status=running openErr=5000/5000; retry={"retried":5000,"resolved":5000,"failed":0}; data sama (0s); sisa err=0
+GAGAL E8-fk-anak-dulu (11s): status=completed target={"i":50000,"a":0} openErr=3000 err=undefined
+LOLOS K2-jalankan-ulang-menjaga-index-dan-izin (20s): status=completed err=null; index tersisa=1 izin=true; jumlah baris minimum yang terlihat pembaca selama jalan ulang=0 dari 300000 (42 pantauan)
