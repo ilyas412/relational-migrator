@@ -6,6 +6,7 @@ import { PacketTooLargeError, inlinedParamBytes, splitByPacket, statementBudget 
 import { fitMysqlRow } from "./rowsize.js"
 import { normalizeForCompare } from "../../core/canonical.js"
 import type {
+  CascadeRule,
   CdcBacklog,
   CdcPosition,
   CdcResources,
@@ -377,6 +378,43 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return Number(rows[0].n)
   }
 
+  async cascadeRules(tables: TableSchema[]): Promise<CascadeRule[]> {
+    if (!tables.length) return []
+    const names = tables.map((t) => [t.namespace ?? this.cfg.database, t.name])
+    const [rows] = await this.getPool().query<RowDataPacket[]>(
+      `SELECT rc.CONSTRAINT_SCHEMA AS cs, rc.CONSTRAINT_NAME AS name, rc.TABLE_NAME AS child, rc.REFERENCED_TABLE_NAME AS parent,
+              k.REFERENCED_TABLE_SCHEMA AS ps, rc.DELETE_RULE AS del, rc.UPDATE_RULE AS upd,
+              k.COLUMN_NAME AS col, k.REFERENCED_COLUMN_NAME AS pcol, k.ORDINAL_POSITION AS pos
+         FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+         JOIN information_schema.KEY_COLUMN_USAGE k
+           ON k.CONSTRAINT_SCHEMA = rc.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = rc.CONSTRAINT_NAME AND k.TABLE_NAME = rc.TABLE_NAME
+        WHERE (rc.DELETE_RULE IN ('CASCADE', 'SET NULL', 'SET DEFAULT') OR rc.UPDATE_RULE IN ('CASCADE', 'SET NULL', 'SET DEFAULT'))
+          AND ((rc.CONSTRAINT_SCHEMA, rc.TABLE_NAME) IN (?) OR (k.REFERENCED_TABLE_SCHEMA, rc.REFERENCED_TABLE_NAME) IN (?))
+        ORDER BY rc.CONSTRAINT_SCHEMA, rc.TABLE_NAME, rc.CONSTRAINT_NAME, k.ORDINAL_POSITION`,
+      [names, names]
+    )
+    const out = new Map<string, CascadeRule>()
+    for (const r of rows) {
+      const id = `${r.cs}.${r.child}.${r.name}`
+      let rule = out.get(id)
+      if (!rule) {
+        rule = {
+          name: String(r.name),
+          child: `${r.cs}.${r.child}`,
+          parent: `${r.ps}.${r.parent}`,
+          childColumns: [],
+          parentColumns: [],
+          onDelete: String(r.del) as CascadeRule["onDelete"],
+          onUpdate: String(r.upd) as CascadeRule["onUpdate"],
+        }
+        out.set(id, rule)
+      }
+      rule.childColumns.push(String(r.col))
+      rule.parentColumns.push(String(r.pcol))
+    }
+    return [...out.values()]
+  }
+
   async checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]> {
     const pool = this.getPool()
     const out: Prerequisite[] = []
@@ -483,6 +521,24 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
       detail: expire ? `Binlog dihapus setelah ${Math.round(expire / 3600)} jam. Job yang berhenti lebih lama dari itu harus snapshot ulang.` : "Binlog tidak dihapus otomatis",
     })
     if (tables.length) {
+      // InnoDB applies ON DELETE/UPDATE CASCADE and SET NULL inside the engine: the binlog has the parent change only
+      const rules = await this.cascadeRules(tables)
+      if (rules.length) {
+        const selected = new Set(tables.map((t) => t.key))
+        const lines = rules.map((r) => {
+          const acts = [r.onDelete !== "RESTRICT" && r.onDelete !== "NO ACTION" ? `ON DELETE ${r.onDelete}` : "", r.onUpdate !== "RESTRICT" && r.onUpdate !== "NO ACTION" ? `ON UPDATE ${r.onUpdate}` : ""].filter(Boolean).join(" ")
+          const both = selected.has(r.child) && selected.has(r.parent)
+          return `${r.child}(${r.childColumns.join(", ")}) → ${r.parent} ${acts}${both ? "" : ` — ${selected.has(r.child) ? "tabel induk" : "tabel anak"} TIDAK ikut dipilih: perubahan berantai ini tidak bisa diterapkan di target`}`
+        })
+        out.push({
+          key: "fk_cascade",
+          label: "Foreign key CASCADE / SET NULL",
+          ok: false,
+          severity: "warning",
+          detail: `MySQL tidak mencatat perubahan akibat foreign key CASCADE/SET NULL di binlog. Job menerapkannya sendiri di target bila tabel induk dan anak sama-sama ikut dan kolom kunci/FK dipetakan apa adanya; selain itu baris anak di target tidak ikut berubah. ${lines.join("; ")}`,
+          fix: "Pilih tabel induk dan anak bersama-sama, jangan ubah/filter kolom kunci dan kolom FK tabel anak.",
+        })
+      }
       out.push({
         key: "server_id",
         label: "server_id unik",

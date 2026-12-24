@@ -131,6 +131,21 @@ export interface CdcBacklog {
   unreadBytes?: number | null
 }
 
+/**
+ * A foreign key whose ON DELETE / ON UPDATE action changes child rows at the source without those changes reaching
+ * the change log (MySQL/InnoDB: cascaded changes are not written to the binlog).
+ */
+export interface CascadeRule {
+  name: string
+  /** Table keys, as in TableSchema.key. */
+  child: string
+  parent: string
+  childColumns: string[]
+  parentColumns: string[]
+  onDelete: "CASCADE" | "SET NULL" | "SET DEFAULT" | "RESTRICT" | "NO ACTION"
+  onUpdate: "CASCADE" | "SET NULL" | "SET DEFAULT" | "RESTRICT" | "NO ACTION"
+}
+
 export interface SourceConnector {
   readonly type: DbType
   test(): Promise<{ version: string; latencyMs: number }>
@@ -158,6 +173,11 @@ export interface SourceConnector {
   openTableReader(table: TableSchema, keyColumns: string[], opts: { consistent: boolean; readers: number }): Promise<TableReader>
   /** Reads rows by key (validation). */
   readByKeys(table: TableSchema, keyColumns: string[], keys: unknown[][]): Promise<Row[]>
+  /**
+   * Foreign keys of the source whose cascaded changes are missing from the change stream (only MySQL; other
+   * sources log cascaded changes as ordinary row changes). Rules where `tables` holds the parent or the child.
+   */
+  cascadeRules?(tables: TableSchema[]): Promise<CascadeRule[]>
   /** Prepares CDC (slot/publication/binlog position) and returns the starting position. */
   /**
    * jobKey: unique id of the job (UUID without dashes). Resource names (slot, publication, server id)

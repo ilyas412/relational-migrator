@@ -221,6 +221,8 @@ ALTER TABLE skema.tabel REPLICA IDENTITY FULL;
 
 Tools membuat replication slot (`rm_slot_…`) dan publication (`rm_pub_…`) per job, dan menghapusnya saat job dibatalkan, diselesaikan, atau dihapus. Slot yang tertinggal membuat WAL menumpuk — cek dengan `SELECT * FROM pg_replication_slots`.
 
+Tabel berpartisi: publication buatan tools memakai `publish_via_partition_root` (PostgreSQL 13+), jadi perubahan semua partisi, partisi baru, dan `ATTACH`/`DETACH PARTITION` ikut direplikasi. Publication manual tanpa opsi itu tetap jalan (perubahan partisi dipetakan ke tabel induknya), tetapi prasyarat menyarankan `ALTER PUBLICATION … SET (publish_via_partition_root = true)`. `TRUNCATE` atau `DROP` **satu partisi** tidak direplikasi: job memberi peringatan, lalu ulangi snapshot tabel itu.
+
 **MySQL** (5.7/8.x)
 
 ```ini
@@ -235,6 +237,8 @@ binlog_row_image = FULL
 ```sql
 GRANT SELECT, RELOAD, LOCK TABLES, REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO 'nama_user'@'%';
 ```
+
+**Foreign key `ON DELETE/UPDATE CASCADE` dan `SET NULL` di MySQL:** MySQL tidak menulis perubahan berantai ini ke binlog; yang tercatat hanya perubahan tabel induk. Tools menerapkannya sendiri di target (juga berantai sampai cucu, dan di dalam transaksi yang sama) bila tabel induk **dan** anak sama-sama ada di pipeline dan kolom kunci serta kolom FK tabel anak dipetakan apa adanya (tanpa prosesor yang mengubahnya). Bila tidak (misalnya tabel induk tidak dipilih, atau `SET DEFAULT`), baris anak di target **tidak ikut berubah**: prasyarat, pembuatan job, dan log job memberi peringatan. Butuh `binlog_row_image = FULL`.
 
 **MongoDB** (4.0+) — change streams hanya tersedia di **replica set** atau sharded cluster. Untuk lokal:
 

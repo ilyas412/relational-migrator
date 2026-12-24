@@ -1,3 +1,4 @@
+import { CascadeExpander, describeCascadeIssue } from "./cascade.js"
 import { SourceProgress } from "./source-lag.js"
 import { pool } from "../db/pool.js"
 import type { TableSchema } from "../core/canonical.js"
@@ -871,6 +872,21 @@ export class JobRunner {
     )
     const from = (checkpoint.cdc_position ?? checkpoint.cdc_start) as CdcPosition
     if (!from) throw new JobConfigError("Posisi awal CDC tidak ada; ulangi snapshot")
+    // QA Q3: foreign-key cascades the source does not log (MySQL) are applied by the job itself where provable
+    let cascade: CascadeExpander | null = null
+    if (this.source.cascadeRules) {
+      const rules = await this.source.cascadeRules(this.compiled.tables.map((t) => t.source))
+      cascade = new CascadeExpander(rules, this.compiled.byKey, this.source, this.target)
+      for (const issue of cascade.issues) await this.log("warn", describeCascadeIssue(issue))
+      if (cascade.active) await this.log("info", "Perubahan berantai foreign key (CASCADE/SET NULL) diterapkan job di target", { rules: rules.map((r) => r.name) })
+      if (!cascade.active) cascade = null
+    }
+    const cascadeWarned = new Set<string>()
+    const cascadeWarn = (msg: string) => {
+      if (cascadeWarned.has(msg)) return
+      cascadeWarned.add(msg)
+      void this.log("warn", msg)
+    }
     const cdc = this.metrics.cdc
     const describe = (p: unknown) => {
       try {
@@ -958,22 +974,38 @@ export class JobRunner {
       applyingOldestMs = localTs(txs.find((t) => t.timestampMs)) ?? Date.now()
       cdc.writer.applying = true
       try {
-        const items: { table: CompiledTable; event: ChangeEvent }[] = []
+        let items: { table: CompiledTable; event: ChangeEvent }[] = []
+        const all: { table: CompiledTable; event: ChangeEvent }[] = []
+        const take = (tx: CdcTransaction, ev: ChangeEvent) => {
+          const t = this.compiled.byKey.get(ev.tableKey)
+          if (!t) return
+          const counters = this.metrics.table(t.key)
+          counters.cdcEvents++
+          const point = skipPoints.get(t.key)
+          if (point && this.source.comparePoints(tx.commit, point) < 0) {
+            counters.skipped++
+            return
+          }
+          items.push({ table: t, event: ev })
+          all.push({ table: t, event: ev })
+        }
         for (const tx of txs) {
           for (const ev of tx.events) {
-            const t = this.compiled.byKey.get(ev.tableKey)
-            if (!t) continue
-            const counters = this.metrics.table(t.key)
-            counters.cdcEvents++
-            const point = skipPoints.get(t.key)
-            if (point && this.source.comparePoints(tx.commit, point) < 0) {
-              counters.skipped++
+            if (cascade?.cascades(ev) && this.compiled.byKey.has(ev.tableKey)) {
+              // the child rows are looked up in the target: everything before this change must be written first
+              if (items.length) await this.applyEvents(items, "cdc")
+              items = []
+              const extra = await cascade.expand(ev, cascadeWarn)
+              for (const e of extra.before) take(tx, e)
+              take(tx, ev)
+              for (const e of extra.after) take(tx, e)
               continue
             }
-            items.push({ table: t, event: ev })
+            take(tx, ev)
           }
         }
         await this.applyEvents(items, "cdc")
+        items = all
         const last = txs[txs.length - 1]
         await pool.query("UPDATE job_checkpoints SET cdc_position = $2, updated_at = now() WHERE job_id = $1", [
           this.job.id,

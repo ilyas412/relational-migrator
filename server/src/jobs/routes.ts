@@ -1,3 +1,5 @@
+import { jobLog } from "../engine/support.js"
+import { cascadeWarnings } from "../engine/cascade.js"
 import { allowedConnectionIds, assertJobAccess, assertPipelineAccess, scopeCondition, visibleJobIds } from "../auth/access.js"
 import type { SessionUser } from "../auth/sessions.js"
 import type { FastifyInstance } from "fastify"
@@ -198,6 +200,13 @@ export async function jobRoutes(app: FastifyInstance) {
       const reason = await withConnector(await getConnectionConfig(pipeline.source_connection_id), async (c) => (c.cdcUnavailable ? c.cdcUnavailable() : null)).catch(() => null)
       if (reason) throw badRequest(reason)
     }
+    // QA Q3: foreign-key cascades MySQL does not log
+    const warnings =
+      body.mode === "snapshot"
+        ? []
+        : await withConnector(await getConnectionConfig(pipeline.source_connection_id), async (c) =>
+            c.cascadeRules ? cascadeWarnings(await c.cascadeRules(compiled.tables.map((t) => t.source)), compiled.byKey) : []
+          ).catch(() => [] as string[])
     const settings = jobSettingsSchema.parse(body.settings)
     const { rows } = await pool.query<JobRow>(
       `INSERT INTO jobs(name, pipeline_id, pipeline_version, source_connection_id, target_connection_id, definition, mode,
@@ -222,7 +231,8 @@ export async function jobRoutes(app: FastifyInstance) {
       ]
     )
     await audit(user, "create_job", "job", rows[0].id, { name: body.name, mode: body.mode, start: body.start })
-    return { job: (await summarize(rows, user))[0] }
+    for (const w of warnings) await jobLog(rows[0].id, "warn", w)
+    return { job: (await summarize(rows, user))[0], warnings }
   })
 
   app.get("/api/jobs/:id", async (req) => {

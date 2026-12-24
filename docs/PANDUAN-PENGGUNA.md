@@ -124,6 +124,8 @@ Buka **Job**, klik **Job baru**.
 3. **Pengaturan lanjutan** berisi ukuran batch, jumlah tabel paralel, dan batas percobaan ulang. Nilai bawaannya cukup untuk mulai.
 4. Klik **Buat & jalankan**.
 
+Bila sumbernya MySQL dan tabel yang dipilih punya foreign key `ON DELETE CASCADE`/`SET NULL`, muncul peringatan saat job dibuat (juga di log job). MySQL tidak mencatat perubahan berantai itu; aplikasi menerapkannya sendiri hanya bila tabel induk dan anak sama-sama dipilih. Bila peringatan menyebut "TIDAK ikut berubah", tambahkan tabel induknya ke pipeline.
+
 ![Form job baru](gambar/15-job-baru.png)
 
 Halaman job menampilkan:
@@ -244,7 +246,7 @@ Dalam uji, tabel `produk` di target sengaja dihapus saat CDC berjalan. Datanya h
 
 ![Log job](gambar/26-log-job.png)
 
-**4. Lihat tab Baris gagal.** Baris yang gagal ditulis disimpan lengkap dengan pesan errornya. Setelah penyebabnya diperbaiki (misalnya tipe kolom target), klik **Coba ulang semua**. Bila baris itu memang tidak diperlukan, klik **Abaikan semua**.
+**4. Lihat tab Baris gagal.** Baris yang gagal ditulis disimpan lengkap dengan pesan errornya. Setelah penyebabnya diperbaiki (misalnya tipe kolom target), klik **Coba ulang semua**. Coba ulang membaca keadaan **terbaru** baris itu dari sumber (bukan data lama saat gagal): bila baris sudah dihapus di sumber, baris itu dihapus juga di target. Bila baris itu memang tidak diperlukan, klik **Abaikan semua**.
 
 ![Baris gagal](gambar/27-baris-gagal.png)
 
