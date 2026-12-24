@@ -3,7 +3,7 @@ import { foreignKeyLevels } from "./fk-order.js"
 import { CascadeExpander, describeCascadeIssue } from "./cascade.js"
 import { SourceProgress } from "./source-lag.js"
 import { pool } from "../db/pool.js"
-import type { TableSchema } from "../core/canonical.js"
+import { normalizeForCompare, type TableSchema } from "../core/canonical.js"
 import { compilePipeline, type CompiledPipeline, type CompiledTable } from "../core/compile.js"
 import { conflictsForCompiled, sameTableMessage } from "./same-table.js"
 import type { JobSettings } from "../core/definition.js"
@@ -558,6 +558,43 @@ export class JobRunner {
     }
   }
 
+  /**
+   * QA Q19: whether a rerun can overwrite the target table in place (upsert, then delete rows gone from the source)
+   * instead of emptying it first. Needs a key that maps one-to-one onto the target, between relational databases, with
+   * no processor that drops rows or changes the key; otherwise the table is emptied as before.
+   */
+  private canRerunInPlace(t: CompiledTable): boolean {
+    if (!t.hasKey || !KEYED.has(t.strategy) || !t.plan || t.embed || t.arrays.length) return false
+    if (t.sourceType === "mongodb" || t.targetType === "mongodb") return false
+    if (t.keyTargets.length !== t.identityColumns.length) return false
+    const keys = new Set([...t.identityColumns, ...t.keyTargets.map((k) => k.source)])
+    if (t.processors.some((p) => p.kind === "filter" || p.kind === "flatten" || p.kind === "lookup" || p.writes.some((w) => keys.has(w)))) return false
+    return t.keyTargets.every((k, i) => k.source === t.identityColumns[i] && k.type === t.source.columns.find((c) => c.name === k.source)?.type)
+  }
+
+  /** Deletes target rows whose key no longer exists at the source (after an in-place rerun). */
+  private async pruneOrphans(t: CompiledTable) {
+    const plan = t.plan!
+    const keys = t.keyTargets
+    const norm = (vals: unknown[]) => vals.map((v, i) => normalizeForCompare(v, keys[i].type)).join("\u0001")
+    // collected first and deleted after the scan: deleting while the scan holds its read open could block on it
+    const gone: Record<string, unknown>[] = []
+    await this.target.scanAll(plan, 2000, async (rows) => {
+      this.checkStop()
+      const wanted = rows.map((r) => keys.map((k) => r[k.target]))
+      const found = await this.source.readByKeys(t.source, t.identityColumns, wanted)
+      const present = new Set(found.map((r) => norm(t.identityColumns.map((c) => r[c]))))
+      for (let i = 0; i < rows.length; i++) {
+        if (!present.has(norm(wanted[i]))) gone.push(Object.fromEntries(keys.map((k) => [k.target, rows[i][k.target]])))
+      }
+    })
+    for (let i = 0; i < gone.length; i += 500) {
+      this.checkStop()
+      await this.target.write(gone.slice(i, i + 500).map((key) => ({ kind: "delete" as const, table: plan.id, key })))
+    }
+    if (gone.length) await this.log("info", `${gone.length.toLocaleString("id-ID")} baris di target ${t.key} tidak ada lagi di sumber dan dihapus`)
+  }
+
   private async snapshotTable(t: CompiledTable, refresh: boolean) {
     const row = this.tableRows.get(t.key)!
     const consistent = this.job.mode !== "snapshot" && !refresh && t.strategy !== "fullRefresh"
@@ -580,6 +617,9 @@ export class JobRunner {
     }
     let chunks: ChunkState[]
     let attempt = row.snapshot_attempt
+    // QA Q19: a rerun keeps a keyed table in place instead of emptying it (readers saw 0 rows; see canRerunInPlace).
+    // needs_clear stays set until the orphan pass is done, so a resumed run still removes them.
+    let inPlace = resumable && row.needs_clear && this.canRerunInPlace(t)
 
     if (resumable) {
       chunks = (decodeStorable(row.chunks) as ChunkState[]).map((c) => ({ ...c }))
@@ -594,6 +634,9 @@ export class JobRunner {
       if (useShadow) {
         await this.target.clearTable(t.shadowPlan!)
         await this.target.ensureTables([t.shadowPlan!])
+      } else if (row.needs_clear && this.canRerunInPlace(t)) {
+        inPlace = true
+        await this.log("info", `Target ${t.key} tidak dikosongkan: baris ditimpa dengan data sumber terbaru, lalu baris yang sudah tidak ada di sumber dihapus`)
       } else if (row.needs_clear || !t.hasKey) {
         // tables without a key can't be upserted: start from an empty target, otherwise rows double
         await this.clearTargetFor(t)
@@ -630,7 +673,7 @@ export class JobRunner {
 
       await pool.query(
         `UPDATE job_tables SET phase = 'snapshotting', snapshot_attempt = $3, snapshot_point = $4, chunks = $5,
-                needs_clear = false, error = NULL, estimated_rows = $6, updated_at = now()
+                needs_clear = $7, error = NULL, estimated_rows = $6, updated_at = now()
           WHERE job_id = $1 AND table_key = $2`,
         [
           this.job.id,
@@ -639,6 +682,7 @@ export class JobRunner {
           point ? JSON.stringify(point) : null,
           JSON.stringify(encodeStorable(chunks)),
           counters.estimated,
+          inPlace,
         ]
       )
       row.phase = "snapshotting"
@@ -681,6 +725,11 @@ export class JobRunner {
         })
       )
       this.checkStop()
+      if (inPlace) {
+        await this.pruneOrphans(t)
+        await pool.query("UPDATE job_tables SET needs_clear = false WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key])
+        row.needs_clear = false
+      }
       if (useShadow) {
         await this.target.swapShadow(t.plan!, t.shadowPlan!)
         await pool.query("UPDATE job_tables SET last_refresh_at = now() WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key])
