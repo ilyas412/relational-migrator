@@ -338,6 +338,19 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     return [...tables.values()]
   }
 
+  async sampleRandom(table: TableSchema, limit: number, total: number): Promise<Row[]> {
+    const n = Math.max(1, Math.min(limit, 1000))
+    // oversample 1.5× then shuffle, so the LIMIT does not cut the end of the table
+    const pct = total > n ? Math.min(100, (150 * n) / total) : 100
+    // CHECKSUM(NEWID()) alone can be evaluated once per query (every row in, or none); a column makes it per row
+    const where =
+      pct < 100 && table.primaryKey.length
+        ? ` WHERE (CHECKSUM(NEWID(), t.${quoteMs(table.primaryKey[0])}) & 2147483647) % 1000000 < ${Math.ceil(pct * 10000)}`
+        : ""
+    const rows = await this.query(`SELECT TOP (${n}) ${sqlServerSelectList(table.columns)} FROM ${qualifiedMs(table.namespace, table.name)} AS t${where} ORDER BY NEWID()`)
+    return rows.map((r) => canonicalSqlServerRow(r, table))
+  }
+
   async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
     // t.[col]: ORDER BY resolves a bare name to the select list's alias first, and bigint/decimal/date columns are
     // selected as text under their own name (sqlServerSelectList), which would sort them as text

@@ -378,6 +378,16 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     return [...tables.values()]
   }
 
+  async sampleRandom(table: TableSchema, limit: number, total: number): Promise<Row[]> {
+    const pool = await this.getPool()
+    const n = Math.max(1, Math.min(limit, 1000))
+    // oversample 1.5× then shuffle, so the LIMIT does not cut the end of the table
+    const pct = total > n ? Math.min(100, (150 * n) / total) : 100
+    const sample = pct < 100 ? ` TABLESAMPLE BERNOULLI (${pct.toFixed(6)})` : ""
+    const { rows } = await pool.query(`SELECT * FROM ${tableRef(table)}${sample} ORDER BY random() LIMIT ${n}`)
+    return rows
+  }
+
   async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
     const pool = await this.getPool()
     const order = table.primaryKey.length ? ` ORDER BY ${table.primaryKey.map(quoteIdent).join(", ")}` : ""

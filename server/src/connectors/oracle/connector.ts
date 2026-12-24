@@ -413,6 +413,17 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     return [...tables.values()]
   }
 
+  async sampleRandom(table: TableSchema, limit: number, total: number): Promise<Row[]> {
+    const n = Math.max(1, Math.min(limit, 1000))
+    // oversample 1.5× then shuffle, so the LIMIT does not cut the end of the table
+    const pct = total > n ? Math.min(100, (150 * n) / total) : 100
+    const sample = pct < 100 ? ` SAMPLE (${Math.max(0.000001, pct).toFixed(6)})` : ""
+    const rows = await this.query(
+      `SELECT ${oracleSelectList(table.columns)} FROM ${qualifiedOra(table.namespace, table.name)}${sample} t ORDER BY DBMS_RANDOM.VALUE FETCH FIRST ${n} ROWS ONLY`
+    )
+    return rows.map((r) => canonicalOracleRow(r, table))
+  }
+
   async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
     // t.col: ORDER BY resolves a bare name to the select list's alias first (date/time columns are selected as text)
     const order = table.primaryKey.length ? ` ORDER BY ${table.primaryKey.map((k) => `t.${quoteOra(k)}`).join(", ")}` : ""

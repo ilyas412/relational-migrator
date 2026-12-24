@@ -188,6 +188,8 @@ Buka tab **Validasi** di halaman job, pilih jenisnya, lalu klik **Mulai validasi
 Hal yang perlu diketahui:
 
 - Tabel yang punya **filter** wajar lebih sedikit barisnya di target. Hasil validasi menuliskan "Tabel punya filter: jumlah baris target memang bisa lebih sedikit."
+- **Sampel** memilih baris secara acak dari seluruh tabel, jadi kerusakan di bagian mana pun bisa tertangkap. Karena hanya sebagian baris yang diperiksa, satu baris rusak di tabel besar bisa saja tidak terpilih. Untuk kepastian, pakai **Penuh**.
+- **Penuh** juga menghitung baris di target yang tidak punya pasangan di sumber, misalnya baris tambahan atau baris yang seharusnya tersaring filter.
 - **Jalankan validasi saat lag 0 (Idle · sinkron).** Dalam uji, validasi penuh yang dijalankan saat job dijeda, padahal ada 25 pesanan baru yang belum diterapkan, melaporkan "25 tidak ada di target". Setelah dilanjutkan dan sinkron, validasi yang sama lolos 3/3.
 
 ![Validasi penuh menemukan baris yang belum diterapkan karena job dijeda](gambar/19-validasi-penuh.png)

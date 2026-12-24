@@ -173,6 +173,8 @@ export interface SourceConnector {
    * full introspect is expensive (MongoDB samples documents); others omit it and `introspect` is used.
    */
   listTables?(): Promise<TableSchema[]>
+  /** QA Q14: up to `limit` rows picked at random across the whole table (`total`: its row count). */
+  sampleRandom?(table: TableSchema, limit: number, total: number): Promise<Row[]>
   sampleRows(table: TableSchema, limit: number): Promise<Row[]>
   countRows(table: TableSchema): Promise<number>
   checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]>

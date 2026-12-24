@@ -232,6 +232,11 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     return out.sort((a, b) => a.name.localeCompare(b.name))
   }
 
+  async sampleRandom(table: TableSchema, limit: number): Promise<Row[]> {
+    const db = await this.db()
+    return (await db.collection(table.name).aggregate([{ $sample: { size: Math.max(1, Math.min(limit, 1000)) } }]).toArray()) as Row[]
+  }
+
   async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
     const db = await this.db()
     return (await db.collection(table.name).find({}).sort({ _id: 1 }).limit(Math.max(1, Math.min(limit, 1000))).toArray()) as Row[]

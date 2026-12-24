@@ -379,6 +379,17 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return [...tables.values()]
   }
 
+  async sampleRandom(table: TableSchema, limit: number, total: number): Promise<Row[]> {
+    const n = Math.max(1, Math.min(limit, 1000))
+    // oversample 1.5× then shuffle, so the LIMIT does not cut the end of the table
+    const pct = total > n ? Math.min(100, (150 * n) / total) : 100
+    const where = pct < 100 ? ` WHERE RAND() < ${(pct / 100).toFixed(8)}` : ""
+    const [rows] = await this.getPool().query<RowDataPacket[]>(
+      `SELECT ${mysqlSelectList(table.columns)} FROM ${qualifiedMy(table.namespace, table.name)}${where} ORDER BY RAND() LIMIT ${n}`
+    )
+    return rows.map((r) => canonicalMysqlRow(r as Row, table))
+  }
+
   async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
     const order = table.primaryKey.length ? ` ORDER BY ${table.primaryKey.map(quoteId).join(", ")}` : ""
     const [rows] = await this.getPool().query<RowDataPacket[]>(
