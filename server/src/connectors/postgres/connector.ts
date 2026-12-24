@@ -316,6 +316,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
         sourceType: r.formatted,
         nullable: !r.attnotnull,
         autoIncrement: Boolean(r.attidentity) || /^nextval\(/.test(r.default_expr ?? ""),
+        ...(r.attgenerated === "s" ? { generated: true } : {}),
         ...mapped,
       }
       t.columns.push(col)

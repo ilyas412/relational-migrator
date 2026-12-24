@@ -47,6 +47,11 @@ export interface ColumnDef {
   precision?: number
   scale?: number
   autoIncrement?: boolean
+  /**
+   * Computed by the database (PostgreSQL GENERATED … STORED, MySQL GENERATED). Change streams may leave it out
+   * (pgoutput does before PostgreSQL 18): CDC then reads its value from the source (QA Q7).
+   */
+  generated?: boolean
   /** Arrays: element type. */
   elementType?: CanonicalType
   /** MongoDB documents: nested fields. */

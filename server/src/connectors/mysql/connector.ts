@@ -303,6 +303,7 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
         sourceType: String(r.columnType),
         nullable: r.nullable === "YES",
         autoIncrement: /auto_increment/i.test(String(r.extra ?? "")),
+        ...(/GENERATED/i.test(String(r.extra ?? "")) ? { generated: true } : {}),
         ...mapped,
       }
       t.columns.push(col)
