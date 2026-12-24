@@ -48,6 +48,8 @@ export function mysqlOptions(cfg: ConnectionConfig): mysql.PoolOptions {
     allowPublicKeyRetrieval: ssl === undefined,
     dateStrings: true,
     supportBigNumbers: true,
+    // JSON columns as text (mysql2 and the binlog decoder), parsed without losing digits (QA Q9)
+    jsonStrings: true,
     bigNumberStrings: true,
     decimalNumbers: false,
     timezone: "Z",

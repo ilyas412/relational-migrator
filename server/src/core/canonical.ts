@@ -1,3 +1,4 @@
+import { JsonNumber, isJsonNumber, normalizeNumeral, parseJsonLossless } from "./json.js"
 /**
  * Canonical (database-neutral) type system and value conversions.
  *
@@ -411,8 +412,10 @@ function describe(v: unknown): string {
 /** Converts any value (incl. BSON, Date, Buffer) into plain JSON-compatible data. */
 export function toPlainJson(v: unknown): unknown {
   if (v === null || v === undefined) return null
+  if (isJsonNumber(v)) return v
   if (typeof v === "bigint") {
-    return v >= BigInt(Number.MIN_SAFE_INTEGER) && v <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(v) : v.toString()
+    // a big integer stays a number (QA Q9), not text
+    return v >= BigInt(Number.MIN_SAFE_INTEGER) && v <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(v) : new JsonNumber(v.toString())
   }
   if (typeof v === "number") return Number.isFinite(v) ? v : String(v)
   if (typeof v !== "object") return v
@@ -423,6 +426,11 @@ export function toPlainJson(v: unknown): unknown {
     const u = unwrapBson(v)
     if (t === "Binary" && typeof u === "string") return u
     return bytes.toString("base64")
+  }
+  // Decimal128 is a number: a JSON number with all its digits, not text (QA Q9); NaN/Infinity stay text
+  if (bsonType(v) === "Decimal128") {
+    const d = String(unwrapBson(v))
+    return /^-?\d/.test(d) ? new JsonNumber(d) : d
   }
   if (bsonType(v)) return toPlainJson(unwrapBson(v))
   if (Array.isArray(v)) return v.map(toPlainJson)
@@ -583,7 +591,7 @@ export function coerce(value: unknown, type: CanonicalType, opts: CoerceOptions 
     case "json": {
       if (typeof value === "string") {
         try {
-          return JSON.parse(value)
+          return parseJsonLossless(value)
         } catch {
           throw new ConversionError("Teks bukan JSON yang valid")
         }
@@ -611,7 +619,7 @@ export function coerce(value: unknown, type: CanonicalType, opts: CoerceOptions 
       let arr: unknown[] | null = Array.isArray(value) ? value : null
       if (!arr && typeof value === "string") {
         try {
-          const parsed = JSON.parse(value)
+          const parsed = parseJsonLossless(value)
           if (Array.isArray(parsed)) arr = parsed
         } catch {
           // fall through
@@ -628,7 +636,7 @@ export function coerce(value: unknown, type: CanonicalType, opts: CoerceOptions 
       }
       if (typeof value === "string") {
         try {
-          const parsed = JSON.parse(value)
+          const parsed = parseJsonLossless(value)
           if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed
         } catch {
           // fall through
@@ -646,9 +654,12 @@ export function coerce(value: unknown, type: CanonicalType, opts: CoerceOptions 
 /** JSON.stringify with sorted object keys (stable across sources). */
 export function stableStringify(v: unknown): string {
   if (v === undefined) return "null"
+  // numbers by exact decimal value: 1.10 = 1.1, 12345678901234567890 ≠ 12345678901234567000 (QA Q9)
+  if (isJsonNumber(v)) return normalizeNumeral(v.text)
   if (v === null || typeof v !== "object") {
-    if (typeof v === "bigint") return JSON.stringify(v.toString())
+    if (typeof v === "bigint") return v.toString()
     if (typeof v === "number" && !Number.isFinite(v)) return JSON.stringify(String(v))
+    if (typeof v === "number") return normalizeNumeral(String(v))
     return JSON.stringify(v)
   }
   if (Array.isArray(v)) return `[${v.map(stableStringify).join(",")}]`
@@ -733,7 +744,7 @@ export function normalizeForCompare(value: unknown, type?: CanonicalType): strin
 
 function safeJsonParse(s: string): unknown {
   try {
-    return JSON.parse(s)
+    return parseJsonLossless(s)
   } catch {
     return s
   }

@@ -1,5 +1,6 @@
 import type { CanonicalType, ColumnDef, Row } from "../../core/canonical.js"
 import { ConversionError, normalizeDecimalString, toCanonicalTimestamp, toCanonicalTimestamptz, toPlainJson } from "../../core/canonical.js"
+import { parseJsonLossless } from "../../core/json.js"
 
 /** [name] with ] doubled: every name is quoted exactly as the catalog reports it. */
 export const quoteMs = (name: string) => `[${name.replace(/]/g, "]]")}]`
@@ -235,7 +236,7 @@ export function canonicalSqlServerValue(v: unknown, col: { type: CanonicalType; 
     case "document":
       if (typeof v === "string") {
         try {
-          return JSON.parse(v)
+          return parseJsonLossless(v)
         } catch {
           return v
         }

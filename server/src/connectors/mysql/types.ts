@@ -1,6 +1,7 @@
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
 import { toCanonicalTimestamp, toCanonicalTimestamptz, toPlainJson } from "../../core/canonical.js"
 import { SPATIAL_TYPES } from "./spatial.js"
+import { parseJsonLossless } from "../../core/json.js"
 
 export const quoteId = (name: string) => "`" + name.replace(/`/g, "``") + "`"
 export const qualifiedMy = (db: string | undefined, name: string) => (db ? `${quoteId(db)}.${quoteId(name)}` : quoteId(name))
@@ -266,7 +267,7 @@ export function canonicalMysqlValue(v: unknown, col: ColumnDef): unknown {
     case "document":
       if (typeof v === "string") {
         try {
-          return JSON.parse(v)
+          return parseJsonLossless(v)
         } catch {
           return v
         }

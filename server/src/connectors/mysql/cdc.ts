@@ -61,6 +61,8 @@ export async function startMysqlStream(opts: {
     dateStrings: true,
     supportBigNumbers: true,
     bigNumberStrings: true,
+    // JSON as text with exact 64-bit integers; parsed without losing digits (QA Q9)
+    jsonStrings: true,
     timezone: "Z",
     charset: "utf8mb4",
   } as never)

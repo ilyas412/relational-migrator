@@ -2,6 +2,7 @@ import pg from "pg"
 import { parse as parseArray } from "postgres-array"
 import type { CanonicalType, ColumnDef } from "../../core/canonical.js"
 import { toCanonicalTimestamp, toCanonicalTimestamptz } from "../../core/canonical.js"
+import { parseJsonLossless } from "../../core/json.js"
 
 export const quoteIdent = (name: string) => `"${name.replace(/"/g, '""')}"`
 export const qualified = (namespace: string | undefined, name: string) =>
@@ -31,8 +32,9 @@ const BUILTIN: Record<number, Parser> = {
   701: (v) => parseFloat(v),
   1700: (v) => v,
   17: (v) => byteaParser(v),
-  114: (v) => JSON.parse(v),
-  3802: (v) => JSON.parse(v),
+  // json/jsonb without losing digits of big or precise numbers (QA Q9)
+  114: (v) => parseJsonLossless(v),
+  3802: (v) => parseJsonLossless(v),
   1082: (v) => v,
   1083: (v) => v,
   1266: (v) => v,

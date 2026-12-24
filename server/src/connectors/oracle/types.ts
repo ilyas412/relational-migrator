@@ -1,5 +1,6 @@
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
 import { ConversionError, normalizeDecimalString, toCanonicalTimestamp, toCanonicalTimestamptz, toPlainJson } from "../../core/canonical.js"
+import { parseJsonLossless } from "../../core/json.js"
 
 /**
  * Oracle identifiers are stored in upper case unless created quoted. Every name is quoted exactly as the data
@@ -193,7 +194,7 @@ export function canonicalOracleValue(v: unknown, col: { type: CanonicalType; sou
     case "document":
       if (typeof v === "string") {
         try {
-          return JSON.parse(v)
+          return parseJsonLossless(v)
         } catch {
           return v
         }
