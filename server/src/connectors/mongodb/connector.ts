@@ -493,6 +493,17 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     return out
   }
 
+  /**
+   * TableIdentity (see connectors/types.ts): the collection UUID, the same on every member of a replica set and new
+   * for a collection dropped and created again. Views have none (null): they cannot be written to.
+   */
+  async tableIdentity(ref: { namespace?: string; name: string }): Promise<string | null> {
+    const db = await this.db()
+    const [c] = await db.listCollections({ name: ref.name }).toArray()
+    const uuid = (c as { info?: { uuid?: { toString(enc: string): string } } } | undefined)?.info?.uuid
+    return uuid ? `mg:${uuid.toString("hex")}` : null
+  }
+
   async ensureTables(plans: TargetTablePlan[]): Promise<void> {
     const db = await this.db()
     const existing = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name))

@@ -896,6 +896,21 @@ export class OracleConnector implements SourceConnector, TargetConnector {
 
   // ------------------------------------------------------------------ target
 
+  /**
+   * TableIdentity (see connectors/types.ts): the container database id (a cloned PDB gets a new one) and the unique
+   * database name, then the table's object_id.
+   */
+  async tableIdentity(ref: { namespace?: string; name: string }): Promise<string | null> {
+    const owner = ref.namespace || (await this.currentSchema())
+    const [r] = await this.query<{ DBID: string; UNQ: string; OID: number | null }>(
+      `SELECT SYS_CONTEXT('USERENV', 'CON_DBID') AS DBID, SYS_CONTEXT('USERENV', 'DB_UNIQUE_NAME') AS UNQ,
+              (SELECT MIN(object_id) FROM all_objects WHERE owner = :o AND object_name = :n AND object_type = 'TABLE') AS OID
+         FROM dual`,
+      { o: owner, n: ref.name }
+    )
+    return r?.OID ? `ora:${r.DBID}:${r.UNQ}:${r.OID}` : null
+  }
+
   nativeTypeFor(col: { type: CanonicalType; length?: number; precision?: number; scale?: number; isKey: boolean }) {
     return canonicalToOracle(col)
   }

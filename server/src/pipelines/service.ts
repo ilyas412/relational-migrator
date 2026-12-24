@@ -12,6 +12,7 @@ import { canonicalToSqlServer } from "../connectors/sqlserver/types.js"
 import { fitMysqlRow } from "../connectors/mysql/rowsize.js"
 import { canonicalToMongo } from "../connectors/mongodb/types.js"
 import { canonicalToOracle } from "../connectors/oracle/types.js"
+import { conflictsForConnections, sameTableMessage } from "../engine/same-table.js"
 
 export function typeMapperFor(type: DbType) {
   return {
@@ -77,6 +78,8 @@ export async function buildPlan(
   } finally {
     await target.close().catch(() => {})
   }
+  const same = await conflictsForConnections(sourceConnectionId, targetConnectionId, compiled).catch(() => [])
+  if (same.length) compiled.errors.push({ message: sameTableMessage(same) })
   let prerequisites: Prerequisite[] = []
   let prerequisitesError: string | undefined
   const tables = compiled.tables.map((t) => t.source)

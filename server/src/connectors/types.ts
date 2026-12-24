@@ -194,6 +194,8 @@ export interface SourceConnector {
   close(): Promise<void>
   /** Cancels the statements running right now on this connector's connections (job cancelled); they fail with an error. */
   cancelRunning?(): Promise<void>
+  /** See {@link TableIdentity}. */
+  tableIdentity?(ref: TableRef): Promise<string | null>
 }
 
 // ---------------------------------------------------------------------------
@@ -287,7 +289,22 @@ export interface TargetConnector {
   close(): Promise<void>
   /** Cancels the statements running right now on this connector's connections (job cancelled); they fail with an error. */
   cancelRunning?(): Promise<void>
+  /** See {@link TableIdentity}. */
+  tableIdentity?(ref: TableRef): Promise<string | null>
 }
+
+/** A table/collection as either side names it: a source table (namespace set) or a target plan (namespace optional). */
+export interface TableRef {
+  namespace?: string
+  name: string
+}
+
+/**
+ * TableIdentity: a string that is equal for two connections exactly when they reach the same physical table on the same
+ * server and database, whatever host name, IP, port or proxy each connection uses (server ids, database ids and
+ * object ids, never the configured host). null when the table does not exist. Used to refuse a job whose target is
+ * one of its own source tables: truncate/recreate would wipe the source.
+ */
 
 /**
  * The source table's structure changed (DDL) while its snapshot was being read, and the source cannot keep reading

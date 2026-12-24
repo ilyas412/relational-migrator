@@ -799,6 +799,21 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
 
   // ------------------------------------------------------------------ target
 
+  /**
+   * TableIdentity (see connectors/types.ts): @@server_uuid, then the schema and table name as the server itself
+   * resolves them (information_schema applies lower_case_table_names), so `Toko.T` and `toko.t` match when the server
+   * treats them as one table.
+   */
+  async tableIdentity(ref: { namespace?: string; name: string }): Promise<string | null> {
+    const pool = this.getPool()
+    const [rows] = (await pool.query(
+      `SELECT @@server_uuid AS u, TABLE_SCHEMA AS s, TABLE_NAME AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?`,
+      [ref.namespace ?? this.cfg.database, ref.name]
+    )) as unknown as [{ u: string; s: string; n: string }[]]
+    const r = rows[0]
+    return r ? `my:${r.u}:${r.s}.${r.n}` : null
+  }
+
   nativeTypeFor(col: { type: CanonicalType; length?: number; precision?: number; scale?: number; isKey: boolean }) {
     return canonicalToMysql(col)
   }

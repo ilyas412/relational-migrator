@@ -2,6 +2,7 @@ import { SourceProgress } from "./source-lag.js"
 import { pool } from "../db/pool.js"
 import type { TableSchema } from "../core/canonical.js"
 import { compilePipeline, type CompiledPipeline, type CompiledTable } from "../core/compile.js"
+import { conflictsForCompiled, sameTableMessage } from "./same-table.js"
 import type { JobSettings } from "../core/definition.js"
 import { transformEvents } from "../core/transform.js"
 import { decodeStorable, encodeStorable } from "../core/serde.js"
@@ -299,6 +300,10 @@ export class JobRunner {
         )
       }
     }
+    // Last check before anything is created, dropped, truncated or written: the target must not be a source table
+    // (the connections may have been edited, or a DNS name moved, since the job was created).
+    const same = await conflictsForCompiled(this.source, this.target, this.compiled)
+    if (same.length) throw new JobConfigError(sameTableMessage(same))
     await this.target.ensureTables(this.compiled.plans)
     for (const w of pendingWiden) await this.widenTarget(this.compiled.byKey.get(w.key), w.diff)
 

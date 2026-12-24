@@ -868,6 +868,20 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
 
   // ------------------------------------------------------------------ target
 
+  /**
+   * TableIdentity (see connectors/types.ts): the database's service_broker_guid and creation time (a restored copy
+   * keeps the guid but gets a new creation time), then OBJECT_ID of the table.
+   */
+  async tableIdentity(ref: { namespace?: string; name: string }): Promise<string | null> {
+    const schema = ref.namespace || (await this.schemaOf(ref))
+    const [r] = await this.query<{ G: string; C: string; O: number | null }>(
+      `SELECT CONVERT(varchar(36), d.service_broker_guid) AS G, CONVERT(varchar(30), d.create_date, 126) AS C, OBJECT_ID(@p0, 'U') AS O
+         FROM sys.databases d WHERE d.database_id = DB_ID()`,
+      [{ type: sql.NVarChar(400), value: qualifiedMs(schema, ref.name) }]
+    )
+    return r?.O ? `mssql:${r.G}:${r.C}:${r.O}` : null
+  }
+
   nativeTypeFor(col: { type: CanonicalType; length?: number; precision?: number; scale?: number; isKey: boolean }) {
     return canonicalToSqlServer(col)
   }

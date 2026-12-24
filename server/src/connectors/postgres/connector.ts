@@ -838,6 +838,24 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
 
   // ------------------------------------------------------------------ target
 
+  /**
+   * TableIdentity (see connectors/types.ts): the server by postmaster start time + listening port (readable by any
+   * user, unlike system_identifier), then the database and table OIDs. An unqualified target name resolves through
+   * search_path, exactly like the writes do.
+   */
+  async tableIdentity(ref: { namespace?: string; name: string }): Promise<string | null> {
+    const pool = await this.getPool()
+    const name = ref.namespace !== undefined ? qualified(ref.namespace, ref.name) : quoteIdent(ref.name)
+    const { rows } = await pool.query<{ rel: string | null; db: string; started: string; port: string | null }>(
+      `SELECT to_regclass($1)::oid::text AS rel, (SELECT oid::text FROM pg_database WHERE datname = current_database()) AS db,
+              to_char(pg_postmaster_start_time() AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS') AS started,
+              coalesce(inet_server_port()::text, current_setting('port')) AS port`,
+      [name]
+    )
+    const r = rows[0]
+    return r?.rel ? `pg:${r.started}:${r.port}:${r.db}:${r.rel}` : null
+  }
+
   nativeTypeFor(col: { type: import("../../core/canonical.js").CanonicalType; length?: number; precision?: number; scale?: number; isKey: boolean }) {
     return canonicalToPg(col)
   }

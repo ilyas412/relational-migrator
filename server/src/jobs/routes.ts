@@ -17,6 +17,7 @@ import { runValidation } from "../validation/validator.js"
 import { describeCdcPosition, withConnector } from "../connectors/registry.js"
 import { getConnectionConfig } from "../connections/repo.js"
 import { canSeeRowValues, maskRowValues, redactErrorRecord, redactLog, redactValidationResults } from "../security/row-values.js"
+import { conflictsForConnections, sameTableMessage } from "../engine/same-table.js"
 
 const createSchema = z.object({
   name: z.string().trim().min(1, "Nama job wajib diisi").max(120),
@@ -188,6 +189,9 @@ export async function jobRoutes(app: FastifyInstance) {
     if (compiled.errors.length) {
       throw badRequest(`Pipeline belum valid: ${compiled.errors.slice(0, 5).map((e) => `${e.table ?? ""} ${e.message}`).join("; ")}`, compiled.errors)
     }
+    // a target that is physically one of the source tables would be truncated/overwritten: refuse it now
+    const same = await conflictsForConnections(pipeline.source_connection_id, pipeline.target_connection_id, compiled)
+    if (same.length) throw badRequest(sameTableMessage(same))
     await checkDependencies(user, body.dependsOn)
     if (body.mode !== "snapshot") {
       // a source that can never stream changes (SQL Server Express) is refused now, not after the snapshot
