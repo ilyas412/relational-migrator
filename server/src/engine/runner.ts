@@ -1,3 +1,4 @@
+import { fillUnchangedColumns } from "./unchanged.js"
 import { CascadeExpander, describeCascadeIssue } from "./cascade.js"
 import { SourceProgress } from "./source-lag.js"
 import { pool } from "../db/pool.js"
@@ -974,6 +975,11 @@ export class JobRunner {
       applyingOldestMs = localTs(txs.find((t) => t.timestampMs)) ?? Date.now()
       cdc.writer.applying = true
       try {
+        // QA Q6: columns the source left out (unchanged TOAST) are filled in where the row is written anew
+        const applyCdc = async (list: { table: CompiledTable; event: ChangeEvent }[]) => {
+          await fillUnchangedColumns(list, this.source)
+          await this.applyEvents(list, "cdc")
+        }
         let items: { table: CompiledTable; event: ChangeEvent }[] = []
         const all: { table: CompiledTable; event: ChangeEvent }[] = []
         const take = (tx: CdcTransaction, ev: ChangeEvent) => {
@@ -993,7 +999,7 @@ export class JobRunner {
           for (const ev of tx.events) {
             if (cascade?.cascades(ev) && this.compiled.byKey.has(ev.tableKey)) {
               // the child rows are looked up in the target: everything before this change must be written first
-              if (items.length) await this.applyEvents(items, "cdc")
+              if (items.length) await applyCdc(items)
               items = []
               const extra = await cascade.expand(ev, cascadeWarn)
               for (const e of extra.before) take(tx, e)
@@ -1004,7 +1010,7 @@ export class JobRunner {
             take(tx, ev)
           }
         }
-        await this.applyEvents(items, "cdc")
+        await applyCdc(items)
         items = all
         const last = txs[txs.length - 1]
         await pool.query("UPDATE job_checkpoints SET cdc_position = $2, updated_at = now() WHERE job_id = $1", [
