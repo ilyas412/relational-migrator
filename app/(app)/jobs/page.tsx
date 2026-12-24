@@ -87,7 +87,7 @@ function JobRow({
           >
             {job.name}
           </Link>
-          <JobStatusBadge status={job.status} desiredState={job.desiredState} />
+          <JobStatusBadge status={job.status} desiredState={job.desiredState} openErrors={job.openErrors} />
         </div>
         <p className="mt-1 truncate text-xs text-muted-foreground">
           #{job.seq} · {job.pipelineName ?? "pipeline terhapus"} v

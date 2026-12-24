@@ -18,6 +18,7 @@ import {
   formatNumber,
   formatPercent,
   formatRelative,
+  snapshotDoneNote,
 } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import {
@@ -259,7 +260,7 @@ export function JobOverview({
         )}
         <p className="mt-2 text-xs text-muted-foreground">
           {job.snapshotCompletedAt && job.progress >= 1
-            ? "Semua tabel sudah disalin. Angka di sumber adalah perkiraan statistik database, jadi bisa berbeda sedikit dari jumlah yang ditulis."
+            ? snapshotDoneNote(job.openErrors)
             : "Jumlah baris di sumber adalah perkiraan statistik database, jadi persentase bisa sedikit meleset."}
           {dropped > 0 &&
             ` ${formatNumber(dropped)} baris sengaja tidak disalin karena dibuang filter di pipeline.`}

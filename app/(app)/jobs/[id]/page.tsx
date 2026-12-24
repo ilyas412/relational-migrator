@@ -135,6 +135,7 @@ function JobDetailInner() {
             <JobStatusBadge
               status={job.status}
               desiredState={job.desiredState}
+              openErrors={job.openErrors}
             />
             <span>
               #{job.seq} · {MODE_LABEL[job.mode]} ·{" "}
