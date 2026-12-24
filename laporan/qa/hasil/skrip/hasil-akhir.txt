@@ -1,0 +1,173 @@
+GAGAL A1-cutover-pg (7s): cascade=true; insert setelah cutover: null value in column "id" of relation "pelanggan" violates not-null constraint; index=pelanggan_pkey,pesanan_pkey; constraint=p:pelanggan_pkey,p:pesanan_pkey; default=[]; warnDraft=null; log menyebut sequence/index/fk=info: Yang disalin hanya baris dan kunci utama: indeks, unik, foreign key, default, check, dan sequence/identity/AUTO_INCREMENT tidak dibuat di target. Ambil skrip SQL-nya di tab "Siap pindah" dan jalankan sendiri sebelum aplikasi dialihkan.
+GAGAL A2-cutover-my (6s): insert baru: Field 'id' doesn't have a default value; ddl=CREATE TABLE `t` ( `id` int NOT NULL, `email` varchar(100) NOT NULL, `st` varchar(9) NOT NULL, `upd` datetime(6) DEFAULT NULL, PRIMARY KEY (`id`) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci
+GAGAL A3-mysql-fk-cascade-cdc (8s): EXC Error: Cannot delete or update a parent row: a foreign key constraint fails (`st_qa_a3`.`anak`, CONSTRAINT `anak_ibfk_1` FOREIGN KEY (`induk_id`) REFERENCES `induk` (`id`) ON DELETE CASCADE)
+    at <anonymous> (/home/dev/rm-qa/server/qa/lib.ts:6:80)
+    at Module.myAdmin (/home/dev/rm-qa/server/test/integration/helpers.ts:56:18)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async <anonymous> (/home/dev/rm-qa/server/qa/a.ts:42:3)
+    at async kasus (/home/dev/rm-qa/server/qa/lib.ts:46:13)
+    at async <anonymous> (/home/dev/rm-qa/server/qa/a.ts:35:1)
+LOLOS A4-pg-partisi-cdc (8s): keys=public.trx; src n=3002 dst n=3002 status=running err=null
+GAGAL A5-pg-tipe-khusus (11s): status=running  beda=12: j#2: null → null ; j#12: null → null ; js#1: {"b":1, "a":2, "a":3} → {"a": 3, "b": 1} ; js#11: {"b":1, "a":2, "a":3} → {"a": 3, "b": 1} ; ip#2: ::1/128 → ::1 ; ip#12: ::1/128 → ::1 ; f8#3: -0 → 0 ; f8#13: -0 → 0 ; ch#1: ab → ab    ; ch#2:  →       ; ch#11: ab → ab    ; ch#12:  →      ; errRec=[]
+LOLOS B1-partisi-detail (17s): target [{"n":100,"u":10}] (harap n=100,u=10); pub=[{"pubname":"rm_pub_1_e0cd23473570","pubviaroot":true}] tabel=[{"pubname":"rm_pub_1_e0cd23473570","schemaname":"public","tablename":"trx","attnames":"{id,tgl,v}","rowfilter":null}]; status=running lag=247 openErr=0; prasyarat={"checks":[{"key":"version","label":"Versi PostgreSQL","ok":true,"severity":"error","detail":"Versi 16.15"},{"key":"select","label":"Hak SELECT pada tabel","ok":true,"severity":"error","detail":"Semua tabel terpilih bisa dibaca"},{"key":"wal_level","label":"wal_level = logical","ok":true,"severity":"error","detail":"wal_level sekarang: logical"},{"key":"replication_role","label":"User punya hak REPLICATION","ok":true,"severity":"error","detail":"User postgres boleh membaca WAL"},{"key":"slots","label":"Slot replikasi tersedia","ok":true,"severity":"warning","detail":"7 dari 20 slot kosong (1 slot per job + 1 slot sementara per tabel yang sedang di-snapshot)"},{"key":"replica_identity","label; validasi={"validations":[{"id":"02116e17-6043-4031-9b6f-15aef26eab59","mode":"full","status":"passed","sample_size":null,"started_at":"2026-12-24T14:33:40.205Z","finished_at":"2026-12-24T14:33:40.293Z","summary":{"failed":0,"passed":1,"tables":1,"errored":0,"compared":100,"mismatched":0},"error":null,"create; log=["info: CDC dimulai dari LSN 26/8A38DE90","info: Yang disalin hanya baris dan kunci utama: indeks, unik, foreign key, default, check, dan sequence/identity/AUTO_INCREMENT tidak dibuat di target. Ambil skrip SQL-nya di tab \"Siap pindah\" dan jalankan sendiri sebelum aplikasi dialihkan.","info: Snapshot selesai untuk semua tabel","info: Snapshot public.trx selesai: 100 baris ditulis dalam 25 ms","info: Snapshot 1 tabel (paralel 2)","info: CDC disiapkan","info: Job dimulai di worker test-4312 (run ke-1)"]
+GAGAL B2-tipe-satu-satu (38s): 
+  jsonb[→jsonb] #2 "null" → null
+  jsonb[→jsonb] #12 "null" → null
+  json[→jsonb] #1 "{\"b\":1, \"a\":2, \"a\":3}" → "{\"a\": 3, \"b\": 1}"
+  json[→jsonb] #11 "{\"b\":1, \"a\":2, \"a\":3}" → "{\"a\": 3, \"b\": 1}"
+  inet[→text] #2 "::1/128" → "::1"
+  inet[→text] #12 "::1/128" → "::1"
+  numeric[→numeric] #4 "1.50" → "1.5"
+  numeric[→numeric] #14 "1.50" → "1.5"
+  float8[→double precision] #3 "-0" → "0"
+  float8[→double precision] #13 "-0" → "0"
+  char(5)[→character varying(5)] #1 "ab" → "ab   "
+  char(5)[→character varying(5)] #11 "ab" → "ab   "
+  generated: [[{"id":1,"a":7,"g":14},{"id":11,"a":5,"g":10}],[{"id":1,"a":7,"g":14},{"id":11,"a":5,"g":10}]]
+  errRec: 
+LOLOS B3-mysql-fk-cascade-cdc (18s): induk target=[{"id":2,"n":"b"},{"id":3,"n":"c"}]
+  sumber=[[{"id":20,"induk_id":2},{"id":30,"induk_id":3}],[{"id":10,"induk_id":null},{"id":20,"induk_id":2},{"id":30,"induk_id":3}]]
+  target=[[{"id":20,"induk_id":2},{"id":30,"induk_id":3}],[{"id":10,"induk_id":null},{"id":20,"induk_id":2},{"id":30,"induk_id":3}]]
+  status=running openErr=0; prasyarat={"checks":[{"key":"version","label":"Versi MySQL","ok":true,"severity":"error","detail":"Versi 8.0.46"},{"key":"log_bin","label":"Binary log aktif","ok":true,"severity":"error","detail":"log_bin = ON"},{"key":"binlog_format","label":"binlog_format = ROW","ok":true,"severity":"error","detail":"binlog_format = ROW"},{"key":"binlog_row_image","label":"binlog_row_image = FULL","ok":true,"severity":"error","detail":"binlog_row_image = FULL (dibutuhkan untuk tabel tanpa primary key dan validasi)"},{"key":"binlog_compression","label":"Kompresi transaksi binlog nonaktif","ok":true,"severity":"error","detail":"OK"},{"key":"partial_json","label":"binlog_row_value_options tanpa PARTIAL_JSON","ok":true,"severity":"error","detail":"OK"},{"key":"binlog_row_metadata","label":"binlog_row_metadata = FULL (disarankan)","ok":false,"severity":"warning","detail":"binlog_row_metadata = MINIMAL. Dengan FULL, p; log=["warn: Foreign key CASCADE/SET NULL tidak tercatat di binlog MySQL; job menerapkannya sendiri di target untuk: st_qa_a3.anak → st_qa_a3.induk, st_qa_a3.anak2 → st_qa_a3.induk."]
+LOLOS C1-validator-mutasi (11s): 
+  awal: passed; json sumber="{\"id\": 9007199254740994}" target="{\"id\": 9007199254740994}"
+  baris JSON rusak=0, validasi full=passed
+  numeric mikro: full=failed sample=passed count=passed
+  teks 1 huruf: full=failed sample=passed count=passed
+  float ulp: full=failed sample=passed count=passed
+  ts 1us: full=failed sample=passed count=passed
+  bytea: full=failed sample=passed count=passed
+  bool null: full=failed sample=failed count=passed
+  swap hapus+tambah: full=failed sample=passed count=passed
+LOLOS C2-filter-validasi-dan-cdc (14s): cdc filter sama=true hilang= lebih=; validasi: bersih=passed, kurang1+lebih1=failed, hanya lebih1 (yatim)=failed, baris yang harusnya tersaring ada=failed
+LOLOS C3-kunci-teks-postgresql-postgresql (8s): sumber=3674 target=3674 salah/hilang=0 contoh=[] status=completed openErr=0 err=null validasi=passed log=[]
+LOLOS C3-kunci-teks-mysql-mysql (6s): sumber=2027 target=2027 salah/hilang=0 contoh=[] status=completed openErr=0 err=null validasi=passed log=[]
+LOLOS C3-kunci-teks-mysql-postgresql (4s): sumber=2027 target=2027 salah/hilang=0 contoh=[] status=completed openErr=0 err=null validasi=passed log=["warn: Job \"j12\" (completed) juga menulis tabel target k. Dua job yang menulis tabel yang sama saling menimpa baris dan menghapus data milik job lain; pakai nama tabel target lain atau hentikan job itu."]
+LOLOS C3-kunci-teks-postgresql-mysql (8s): sumber=3674 target=3674 salah/hilang=0 contoh=[] status=completed openErr=0 err=null validasi=passed log=["warn: Job \"j16\" (completed) juga menulis tabel target k. Dua job yang menulis tabel yang sama saling menimpa baris dan menghapus data milik job lain; pakai nama tabel target lain atau hentikan job itu."]
+LOLOS C4-kunci-aneh-pg (4s): completed u: 3000/3000 sama, d: 3000/3000 sama, nk: 3000/3000 sama, neg: 3000/3000 sama, bk: 3000/3000 sama, fk: 3000/3000 sama err=null
+LOLOS C5-tanpa-pk-duplikat-cdc (12s): snapshot 100→100; sumber=[{"a":0,"b":"x","n":10},{"a":1,"b":"x","n":12},{"a":2,"b":"x","n":9},{"a":3,"b":"x","n":9},{"a":3,"b":"y","n":1},{"a":4,"b":"x","n":10},{"a":5,"b":"x","n":10},{"a":6,"b":"x","n":10},{"a":7,"b":"x","n":10},{"a":8,"b":"x","n":10},{"a":9,"b":"x","n":10}] target=[{"a":0,"b":"x","n":10},{"a":1,"b":"x","n":12},{"a":2,"b":"x","n":9},{"a":3,"b":"x","n":9},{"a":3,"b":"y","n":1},{"a":4,"b":"x","n":10},{"a":5,"b":"x","n":10},{"a":6,"b":"x","n":10},{"a":7,"b":"x","n":10},{"a":8,"b":"x","n":10},{"a":9,"b":"x","n":10}] status=running log=[]
+LOLOS C6-snapshot-ulang-baris-terhapus (5s): sumber=80 target=80 status=completed validasi=passed,passed log=[]
+LOLOS C7-sumber-sama-target (7s): 
+  create: ditolak: POST /api/jobs → 400: {"error":"Tabel target sama dengan tabel sumber: public.t. Sumber dan target menunjuk server, database, dan tabel yang sama (walau nama host atau port berbeda), sehingga menyalin akan mengosongkan atau menimpa data sumber. Pilih → sumber kini 100
+  truncate: ditolak: POST /api/jobs → 400: {"error":"Tabel target sama dengan tabel sumber: public.t. Sumber dan target menunjuk server, database, dan tabel yang sama (walau nama host atau port berbeda), sehingga menyalin akan mengosongkan atau menimpa data sumber. Pilih → sumber kini 100
+  recreate: ditolak: POST /api/jobs → 400: {"error":"Tabel target sama dengan tabel sumber: public.t. Sumber dan target menunjuk server, database, dan tabel yang sama (walau nama host atau port berbeda), sehingga menyalin akan mengosongkan atau menimpa data sumber. Pilih → sumber kini 100
+LOLOS D1-worker-beku-lalu-hidup-lagi (29s): putaran tulis=254; pengambil alih=test-4315; tabel kunci sama=true; tanpa PK {"n":508,"d":508} vs {"n":508,"d":508}; status=running worker=test-4315; slot sisa=0
+LOLOS D2-metadata-db-putus-saat-cdc (24s): health saat putus=500 {"error":"Terjadi kesalahan di server: database \"st_qa_meta_4314\" is not currently accepting connections"}; sama=true; status=failed err=database "st_qa_meta_4314" is not currently accepting connections
+LOLOS D3-izin-target-dicabut-lalu-kembali (32s): saat dicabut: status=failed openErr=0 err=Izin ditolak di database target: permission denied for table t. Job dihentikan agar tidak semua baris masuk daftar Baris gagal. Beri akun target hak tulis (INSERT, UPDATE, DELETE) pada tabel itu, lalu rec=[]; setelah pulih sama=true status=running openErr=0
+LOLOS D4-2pc-savepoint-rollback (4s): sama=true (2PC tidak diuji: max_prepared_transactions=0)
+LOLOS D5-toast-dan-baris-besar (30s): sama=true status=running err=null
+LOLOS D6-aksi-bersamaan (17s): respons={"start:409":9,"start:200":1,"resume:409":21,"pause:409":2,"pause:200":22,"resume:200":3} sama=true slot=1→setelah batal 0; hapus job berjalan=DELETE /api/jobs/f6663cd1-3a7f-4f78-874b-f94540f068e8 → 400: {"error":"Body cannot be empty when content-type is set to ; hapus koneksi terpakai=DELETE /api/connections/1afcb7e8-12bd-4c21-9a2d-0d569917ee21 → 400: {"error":"Body cannot be empty when content-type is ; hapus pipeline terpakai=DELETE /api/pipelines/08b0e1f7-a5b5-4f68-969b-ca502d178283 → 400: {"error":"Body cannot be empty when content-type is se
+LOLOS D7-target-punya-skema-FK-trigger (13s): sumber={"i":5000,"a":5000} target={"i":5000,"a":5000} status=running/running err=undefined openErr=0 contohErr=null; trigger target jalan 5001x; insert setelah cutover=OK
+LOLOS D8-sigterm-rapi-lalu-start (27s): stop 2029ms; status=running; sama=true runCount=2
+INFO  D9-dua-pipeline-satu-target (25s): job kedua=completed log=["warn: Job \"j40\" (completed) juga menulis tabel target t. Dua job yang menulis tabel yang sama saling menimpa baris dan menghapus data milik job lain; pakai nama tabel target lain atau hentikan job itu."]; target=[{"n":100,"tertimpa":50}]
+LOLOS E1-toast-60MB (21s): snapshot sama (0s); update kolom lain, 20 baris: sama (1s); update baris 60MB: sama (0s); ubah PK dgn TOAST: sama (1s); insert 40MB: sama (2s); beda=[] status=running openErr=0 lag=263 err=[] log=[]
+LOLOS E2-sumber-blackhole (90s): saat jaringan pulih status=running; data sama (36s); akhir=running ; log=["warn: Koneksi terputus / gangguan sementara: Connection terminated unexpectedly. Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir","error: Job gagal: Connection terminated unexpectedly"]
+LOLOS E3-target-blackhole (161s): saat jaringan pulih status=running; data sama (111s); akhir=running ; log=["warn: Koneksi terputus / gangguan sementara: Koneksi tulis ke target macet: transaksi tulis berjalan 2 menit dan server target menunggu data dari aplikasi (jaringan putus tanpa pemberitahuan). Koneksi diputus; job menyambung ulang dan melanjutkan dari checkpoint.. Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir","error: Job gagal: Koneksi tulis ke target macet: transaksi tulis berjalan 2 menit dan server target menunggu data dari aplikasi (jaringan putus tanpa pemberitahuan). Koneksi diputus; job menyambung ulang dan melanjutkan dari checkpoint."]
+LOLOS E4-metadata-blackhole (66s): saat jaringan pulih status=running; data sama (0s); akhir=running ; log=[]
+GAGAL E5-retry-error-lama-menimpa-data-baru (96s): EXC Error: timeout streaming: status=queued phase=null err=null
+    at until (/home/dev/rm-qa/server/qa/lib.ts:35:9)
+    at async run (/home/dev/rm-qa/server/qa/e.ts:14:145)
+    at async <anonymous> (/home/dev/rm-qa/server/qa/e.ts:22:109)
+    at async kasus (/home/dev/rm-qa/server/qa/lib.ts:46:13)
+    at async <anonymous> (/home/dev/rm-qa/server/qa/e.ts:22:1)
+GAGAL E6-izin-dicabut-lalu-retry (94s): EXC Error: timeout streaming: status=queued phase=null err=null
+    at until (/home/dev/rm-qa/server/qa/lib.ts:35:9)
+    at async run (/home/dev/rm-qa/server/qa/e.ts:14:145)
+    at async <anonymous> (/home/dev/rm-qa/server/qa/e.ts:23:404)
+    at async kasus (/home/dev/rm-qa/server/qa/lib.ts:46:13)
+    at async <anonymous> (/home/dev/rm-qa/server/qa/e.ts:23:1)
+GAGAL E7-sequence-target-dibuat-manual (91s): EXC Error: timeout streaming: status=queued phase=null err=null
+    at until (/home/dev/rm-qa/server/qa/lib.ts:35:9)
+    at async run (/home/dev/rm-qa/server/qa/e.ts:14:145)
+    at async <anonymous> (/home/dev/rm-qa/server/qa/e.ts:24:183)
+    at async kasus (/home/dev/rm-qa/server/qa/lib.ts:46:13)
+    at async <anonymous> (/home/dev/rm-qa/server/qa/e.ts:24:1)
+GAGAL E8-fk-anak-dulu (98s): EXC Error: timeout done: status=queued phase=null err=null
+    at until (/home/dev/rm-qa/server/qa/lib.ts:35:9)
+    at async <anonymous> (/home/dev/rm-qa/server/qa/e.ts:25:601)
+    at async kasus (/home/dev/rm-qa/server/qa/lib.ts:46:13)
+    at async <anonymous> (/home/dev/rm-qa/server/qa/e.ts:25:1)
+INFO  F1-tipe-mysql-ke-mysql (39s): running/running 
+  date#1 0000-00-00 → null
+  date#2 2026-00-00 → HILANG
+  date#11 0000-00-00 → null
+  date#12 2026-00-00 → HILANG
+  datetime(6)#1 0000-00-00 00:00:00.000000 → null
+  datetime(6)#11 0000-00-00 00:00:00.000000 → null
+  time(3)#1 -838:59:59.000 → -838:59:59.000000
+  time(3)#2 12:00:00.123 → 12:00:00.123000
+  time(3)#11 -838:59:59.000 → -838:59:59.000000
+  time(3)#12 12:00:00.123 → 12:00:00.123000
+  json#2 null → null
+  json#11 {"a": 12345678901234567890, "b": 1.0} → {"a": 12345678901234567890, "b": 1}
+  json#12 null → null
+  tinyint(1)#2 2 → HILANG
+  tinyint(1)#3 -5 → HILANG
+  tinyint(1)#12 2 → HILANG
+  tinyint(1)#13 -5 → HILANG
+  mediumint unsigned zerofill#1 00000042 → 42
+  mediumint unsigned zerofill#11 00000042 → 42
+  point#1 000000000101000000000000000000F03F0000000000000040 → 504F494E542831203229
+  point#11 000000000101000000000000000000F03F0000000000000040 → 504F494E542831203229
+  errRec: st_qa_f1.t_dz Kolom v → v: Tanggal/waktu tidak valid: "2026-00-00" | st_qa_f1.t_t1 Kolom v → v: Nilai 2 bukan boolean (hanya 0 atau 1) | st_qa_f1.t_t1 Kolom v → v: Nilai -5 bukan boolean (hanya 0 atau 1) | st_qa_f1.t_dz Kolom v → v: Tanggal/waktu tidak valid: "2026-00-00" | st_qa_f1.t_t1 Kolom v → v: Nilai 2 bukan boolean (hanya 0 atau 1) | st_qa_f1.t_t1 Kolom v → v: Nilai -5 bukan boolean (hanya 0 atau 1)
+INFO  F1-tipe-mysql-ke-postgresql (32s): running/running 
+  date#1 0000-00-00 → null
+  date#2 2026-00-00 → HILANG
+  date#11 0000-00-00 → null
+  date#12 2026-00-00 → HILANG
+  datetime(6)#1 0000-00-00 00:00:00.000000 → null
+  datetime(6)#11 0000-00-00 00:00:00.000000 → null
+  timestamp(6) null#1 2026-03-29 02:30:00.123456 → 2026-03-29 09:30:00.123456+07
+  timestamp(6) null#2 2038-01-19 03:14:07.000000 → 2038-01-19 10:14:07+07
+  timestamp(6) null#11 2026-03-29 02:30:00.123456 → 2026-03-29 09:30:00.123456+07
+  timestamp(6) null#12 2038-01-19 03:14:07.000000 → 2038-01-19 10:14:07+07
+  bit(8)#1 81 → \x81
+  bit(8)#11 81 → \x81
+  bit(1)#1 1 → true
+  bit(1)#11 1 → true
+  time(3)#1 -838:59:59.000 → HILANG
+  time(3)#11 -838:59:59.000 → HILANG
+  json#2 null → null
+  json#11 {"a": 12345678901234567890, "b": 1.0} → {"a": 12345678901234567890, "b": 1}
+  json#12 null → null
+  tinyint(1)#1 1 → true
+  tinyint(1)#2 2 → HILANG
+  tinyint(1)#3 -5 → HILANG
+  tinyint(1)#11 1 → true
+  tinyint(1)#12 2 → HILANG
+  tinyint(1)#13 -5 → HILANG
+  float#2 3.4e38 → 3.4e+38
+  float#12 3.4e38 → 3.4e+38
+  mediumint unsigned zerofill#1 00000042 → 42
+  mediumint unsigned zerofill#11 00000042 → 42
+  varchar(20)#2  x → HILANG
+  varchar(20)#12  x → HILANG
+  point#1 000000000101000000000000000000F03F0000000000000040 → POINT(1 2)
+  point#11 000000000101000000000000000000F03F0000000000000040 → POINT(1 2)
+  errRec: st_qa_f1.t_dz Kolom v → v: Tanggal/waktu tidak valid: "2026-00-00" | st_qa_f1.t_em invalid byte sequence for encoding "UTF8": 0x00 | st_qa_f1.t_t1 Kolom v → v: Nilai 2 bukan boolean (hanya 0 atau 1) | st_qa_f1.t_t1 Kolom v → v: Nilai -5 bukan boolean (hanya 0 atau 1) | st_qa_f1.t_tm time zone displacement out of range: "-838:59:59" | st_qa_f1.t_dz Kolom v → v: Tanggal/waktu tidak valid: "2026-00-00" | st_qa_f1.t_tm time zone displacement out of range: "-838:59:59" | st_qa_f1.t_t1 Kolom v → v: Nilai 2 bukan boolean (hanya 0 atau 1) | st_qa_f1.t_t1 Kolom v → v: Nilai -5 bukan boolean (hanya 0 atau 1) | st_qa_f1.t_em invalid byte sequence for encoding "UTF8": 0x00
+LOLOS F2-unik-target-postgresql (21s): 
+  hapus lalu sisip email sama: beda=[] lebih=[] openErr=0
+  tukar email lewat nilai sementara: beda=[] lebih=[] openErr=0
+  tukar langsung (deferrable): beda=[] lebih=[] openErr=0
+  lepas email lalu dipakai baris baru: beda=[] lebih=[] openErr=0
+LOLOS F2-unik-target-mysql (24s): 
+  hapus lalu sisip email sama: beda=[] lebih=[] openErr=0
+  tukar email lewat nilai sementara: beda=[] lebih=[] openErr=0
+  tukar langsung (deferrable): beda=[] lebih=[] openErr=0
+  lepas email lalu dipakai baris baru: beda=[] lebih=[] openErr=0
+LOLOS F3-api-fuzz (1s): 229 permintaan, 5xx=0, hidup=200
+  
+LOLOS F4-hapus-saat-dipakai (5s): aktif: 409 {"error":"Batalkan job dulu sebelum menghapus"} | 409 {"error":"Koneksi masih dipakai oleh: p19, j20. Hapus pipeline/job tersebut dulu."} | 409 {"error":"Pipeline masih dipakai job: j20. Hapus job tersebut dulu."}; setelah batal: 200 {"ok":true} | 200 {"ok":true} | 200 {"ok":true}; slot=0 publication sisa=0
+LOLOS F5-jadwal-dan-dependensi (38s): cron jalan run=1 target=51/51 next=2026-12-24T15:39:00.000Z; induk=failed (Pemetaan tidak valid: public.t: Tabel sumber tidak ditemukan. Muat ulang skema koneksi sumber.); anak=failed
+GAGAL H1-geometri-dan-json-validasi (3s): job=completed openErr=0 target=[{"id":1,"p":"POINT(106.8 -6.2)","j":{"id":"12345678901234567890"}}] ddl=CREATE TABLE `lok` ( `id` int NOT NULL, `p` longtext, `j` json DEFAULT NULL, PRIMARY KEY (`id`) ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci VALIDASI FULL=passed; peringatan=["binlog_row_metadata"]
+GAGAL H2-sumber-target-sama-mysql+peringatan (1s): EXC Error: POST /api/jobs → 400: {"error":"Tabel target sama dengan tabel sumber: st_qa_h2.t. Sumber dan target menunjuk server, database, dan tabel yang sama (walau nama host atau port berbeda), sehingga menyalin akan mengosongkan atau menimpa data sumber. Pilih database target lain, atau ganti nama tabel target di pipeline."}
+    at Api.call (/home/dev/rm-qa/server/test/integration/helpers.ts:157:13)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async Module.job (/home/dev/rm-qa/server/qa/lib.ts:29:11)
+    at async <anonymous> (/home/dev/rm-qa/server/qa/h.ts:6:957)
+    at async kasus (/home/dev/rm-qa/server/qa/lib.ts:46:13)
+    at async <anonymous> (
+LOLOS H3-toast-notnull-pk (11s): target=[{"id":2,"l":12800},{"id":3,"l":12800},{"id":100,"l":12800}] openErr=0 
+INFO  H4-filter-dgn-openerror-status (0s): 
+LOLOS K1-target-mysql-diputus-saat-tulis (20s): diputus 1x; 2065000,2065000 status=running log=["info: CDC idle, sudah sinkron dengan sumber","info: CDC dilanjutkan dari checkpoint LSN 26/D0644E10","info: Job dimulai di worker test-4324 (run ke-2)","info: Menyambung kembali setelah gangguan (percobaan ulang ke-1); melanjutkan dari checkpoint terakhir","warn: Koneksi terputus / gangguan sementara: Connection lost: The server closed the connection.. Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir","error: Job gagal: Connection lost: The server closed the connection."]
+LOLOS K2-jalankan-ulang-menjaga-index-dan-izin (36s): status=completed err=null; index tersisa=1 izin=true; jumlah baris minimum yang terlihat pembaca selama jalan ulang=300000 dari 300000 (85 pantauan)

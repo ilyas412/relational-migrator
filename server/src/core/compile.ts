@@ -166,6 +166,13 @@ export function compilePipeline(
     let type: CanonicalType | undefined
     if (targetIsMongo && sourceIsMongo) type = m.type
     else type = m.type ?? srcCol?.type ?? "text"
+    // QA Rendah: canonical "time" has no zone, so PostgreSQL timetz → PostgreSQL lost it ("10:00:00+07" → "10:00:00").
+    // PostgreSQL writes and reads timetz in the same text form: carried as text into a timetz column, it arrives whole.
+    let nativeType = m.nativeType
+    if (!m.type && !nativeType && sourceType === "postgresql" && target.type === "postgresql" && /^timetz\b|^time(\(\d\))? with time zone/i.test(srcCol?.sourceType ?? "")) {
+      type = "text"
+      nativeType = "timetz(6)"
+    }
     const sameType = srcCol && type === srcCol.type
     if (m.type && srcCol && m.type !== srcCol.type) {
       warnings.push({
@@ -195,7 +202,7 @@ export function compilePipeline(
       precision: sameType ? srcCol?.precision : undefined,
       scale: sameType ? srcCol?.scale : undefined,
       elementType: type === "array" && sameType ? srcCol?.elementType : undefined,
-      nativeType: m.nativeType,
+      nativeType,
       // A MongoDB column is inferred from a sample of documents: "present in every sampled document" does not mean
       // later documents (or CDC updates/replaces) have it, so only key columns are NOT NULL in the target.
       nullable: isKey ? false : sourceIsMongo ? true : (srcCol?.nullable ?? true),

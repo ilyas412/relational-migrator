@@ -1,8 +1,12 @@
 import sql from "mssql"
+import { ConnectorClosedError } from "../closed.js"
+import type { Socket } from "node:net"
+import { WriteWatchdog } from "../write-watchdog.js"
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
 import { normalizeForCompare } from "../../core/canonical.js"
 import { RowBudget } from "../batching.js"
 import type {
+  SourceObjects,
   CdcBacklog,
   CdcPosition,
   CdcResources,
@@ -141,7 +145,11 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     return pool.connect()
   }
 
+  /** Set by close(): pools are not opened again (see closed.ts). */
+  private closed = false
+
   async getPool(): Promise<Pool> {
+    if (this.closed) throw new ConnectorClosedError()
     this.poolPromise ??= this.connectPool(this.poolLimit)
     try {
       return await this.poolPromise
@@ -159,6 +167,11 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
   }
 
   async close(): Promise<void> {
+    this.closed = true
+    await this.closePools()
+  }
+
+  private async closePools(): Promise<void> {
     const main = this.poolPromise
     this.poolPromise = null
     const readers = [...this.readerPools]
@@ -167,8 +180,8 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
   }
 
   async cancelRunning(): Promise<void> {
-    // closing the pools ends their connections: running statements fail with an error
-    await this.close()
+    // closing the pools ends their connections: running statements fail with an error (the connector stays usable)
+    await this.closePools()
   }
 
   // ------------------------------------------------------------------ source
@@ -335,6 +348,19 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     return [...tables.values()]
   }
 
+  async sampleRandom(table: TableSchema, limit: number, total: number): Promise<Row[]> {
+    const n = Math.max(1, Math.min(limit, 1000))
+    // oversample 1.5× then shuffle, so the LIMIT does not cut the end of the table
+    const pct = total > n ? Math.min(100, (150 * n) / total) : 100
+    // CHECKSUM(NEWID()) alone can be evaluated once per query (every row in, or none); a column makes it per row
+    const where =
+      pct < 100 && table.primaryKey.length
+        ? ` WHERE (CHECKSUM(NEWID(), t.${quoteMs(table.primaryKey[0])}) & 2147483647) % 1000000 < ${Math.ceil(pct * 10000)}`
+        : ""
+    const rows = await this.query(`SELECT TOP (${n}) ${sqlServerSelectList(table.columns)} FROM ${qualifiedMs(table.namespace, table.name)} AS t${where} ORDER BY NEWID()`)
+    return rows.map((r) => canonicalSqlServerRow(r, table))
+  }
+
   async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
     // t.[col]: ORDER BY resolves a bare name to the select list's alias first, and bigint/decimal/date columns are
     // selected as text under their own name (sqlServerSelectList), which would sort them as text
@@ -380,6 +406,73 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
       `SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS EE, CAST(SERVERPROPERTY('Edition') AS nvarchar(100)) AS ED`
     )
     return r && (r.EE === 4 || /express/i.test(r.ED)) ? expressCdcMessage(r.ED) : null
+  }
+
+  async describeObjects(tables: TableSchema[]): Promise<SourceObjects[]> {
+    const out: SourceObjects[] = []
+    for (const t of tables) {
+      const p = [{ type: sql.NVarChar(400), value: qualifiedMs(t.namespace ?? "dbo", t.name) }]
+      const o: SourceObjects = { table: t.key, indexes: [], foreignKeys: [], defaults: [], checks: [], identity: null }
+      const idx = await this.query<{ N: string; U: boolean; C: string | null; F: string | null }>(
+        `SELECT i.name AS N, i.is_unique AS U, c.name AS C, i.filter_definition AS F
+           FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 0
+           JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+          WHERE i.object_id = OBJECT_ID(@p0, 'U') AND i.is_primary_key = 0 AND i.type > 0 ORDER BY i.name, ic.key_ordinal`,
+        p
+      )
+      const byName = new Map<string, SourceObjects["indexes"][number]>()
+      for (const r of idx) {
+        let ix = byName.get(r.N)
+        if (!ix) {
+          ix = { name: r.N, unique: !!r.U, columns: [], ...(r.F ? { expression: `filter ${r.F}` } : {}) }
+          byName.set(r.N, ix)
+          o.indexes.push(ix)
+        }
+        if (r.C) ix.columns.push(r.C)
+      }
+      const fks = await this.query<{ N: string; D: string; U: string; RS: string; RT: string; C: string; RC: string }>(
+        `SELECT fk.name AS N, fk.delete_referential_action_desc AS D, fk.update_referential_action_desc AS U,
+                SCHEMA_NAME(rt.schema_id) AS RS, rt.name AS RT, pc.name AS C, rc.name AS RC
+           FROM sys.foreign_keys fk JOIN sys.foreign_key_columns k ON k.constraint_object_id = fk.object_id
+           JOIN sys.tables rt ON rt.object_id = fk.referenced_object_id
+           JOIN sys.columns pc ON pc.object_id = k.parent_object_id AND pc.column_id = k.parent_column_id
+           JOIN sys.columns rc ON rc.object_id = k.referenced_object_id AND rc.column_id = k.referenced_column_id
+          WHERE fk.parent_object_id = OBJECT_ID(@p0, 'U') ORDER BY fk.name, k.constraint_column_id`,
+        p
+      )
+      const fkBy = new Map<string, SourceObjects["foreignKeys"][number]>()
+      const act = (a: string) => a.replace(/_/g, " ")
+      for (const r of fks) {
+        let fk = fkBy.get(r.N)
+        if (!fk) {
+          fk = { name: r.N, columns: [], refTable: `${r.RS}.${r.RT}`, refColumns: [], onDelete: act(r.D), onUpdate: act(r.U) }
+          fkBy.set(r.N, fk)
+          o.foreignKeys.push(fk)
+        }
+        fk.columns.push(r.C)
+        fk.refColumns.push(r.RC)
+      }
+      for (const r of await this.query<{ N: string; D: string }>(
+        "SELECT name AS N, definition AS D FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(@p0, 'U') ORDER BY name",
+        p
+      ))
+        o.checks.push({ name: r.N, expression: r.D.replace(/^\((.*)\)$/s, "$1") })
+      for (const r of await this.query<{ C: string; I: boolean; D: string | null }>(
+        `SELECT c.name AS C, c.is_identity AS I, d.definition AS D FROM sys.columns c
+           LEFT JOIN sys.default_constraints d ON d.object_id = c.default_object_id
+          WHERE c.object_id = OBJECT_ID(@p0, 'U') ORDER BY c.column_id`,
+        p
+      )) {
+        if (r.I) {
+          o.identity ??= r.C
+          continue
+        }
+        if (!r.D) continue
+        o.defaults.push({ column: r.C, expression: r.D, ...classifyMsDefault(r.D) })
+      }
+      out.push(o)
+    }
+    return out
   }
 
   async checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]> {
@@ -868,6 +961,20 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
 
   // ------------------------------------------------------------------ target
 
+  /**
+   * TableIdentity (see connectors/types.ts): the database's service_broker_guid and creation time (a restored copy
+   * keeps the guid but gets a new creation time), then OBJECT_ID of the table.
+   */
+  async tableIdentity(ref: { namespace?: string; name: string }): Promise<string | null> {
+    const schema = ref.namespace || (await this.schemaOf(ref))
+    const [r] = await this.query<{ G: string; C: string; O: number | null }>(
+      `SELECT CONVERT(varchar(36), d.service_broker_guid) AS G, CONVERT(varchar(30), d.create_date, 126) AS C, OBJECT_ID(@p0, 'U') AS O
+         FROM sys.databases d WHERE d.database_id = DB_ID()`,
+      [{ type: sql.NVarChar(400), value: qualifiedMs(schema, ref.name) }]
+    )
+    return r?.O ? `mssql:${r.G}:${r.C}:${r.O}` : null
+  }
+
   nativeTypeFor(col: { type: CanonicalType; length?: number; precision?: number; scale?: number; isKey: boolean }) {
     return canonicalToSqlServer(col)
   }
@@ -897,6 +1004,27 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
       const nullable = cols.filter((c) => c!.nullable)
       const filter = idx.unique && nullable.length ? ` WHERE ${nullable.map((c) => `${quoteMs(c!.name)} IS NOT NULL`).join(" AND ")}` : ""
       out.push(`CREATE ${idx.unique ? "UNIQUE " : ""}INDEX ${quoteMs(idx.name.slice(0, 128))} ON ${ref} (${idx.fields.map(quoteMs).join(", ")})${filter}`)
+    }
+    return out
+  }
+
+  async keyCollationIssues(plans: TargetTablePlan[]): Promise<string[]> {
+    const out: string[] = []
+    for (const plan of plans) {
+      const keyed = [...new Set([...plan.primaryKey, ...plan.indexes.filter((i) => i.unique).flatMap((i) => i.fields)])]
+      if (!keyed.length) continue
+      const schema = await this.schemaOf(plan)
+      const rows = await this.query<{ C: string; K: string; CI: number; AI: number }>(
+        `SELECT c.name AS C, c.collation_name AS K,
+                CASE WHEN c.collation_name LIKE '%[_]CI[_]%' OR c.collation_name LIKE '%[_]CI' THEN 1 ELSE 0 END AS CI,
+                CASE WHEN c.collation_name LIKE '%[_]AI[_]%' OR c.collation_name LIKE '%[_]AI' THEN 1 ELSE 0 END AS AI
+           FROM sys.columns c WHERE c.object_id = OBJECT_ID(@p0, 'U') AND c.collation_name IS NOT NULL`,
+        [{ type: sql.NVarChar(400), value: qualifiedMs(schema, plan.name) }]
+      )
+      for (const r of rows.filter((x) => keyed.includes(x.C) && (x.CI || x.AI)))
+        out.push(
+          `Tabel target ${plan.name} sudah ada dan kolom kunci ${r.C} memakai kolasi ${r.K} (huruf besar/kecil atau aksen dianggap sama): kunci sumber yang hanya berbeda di situ akan saling menimpa. Ubah kolasinya ke Latin1_General_100_BIN2, atau biarkan aplikasi membuat tabelnya.`
+        )
     }
     return out
   }
@@ -968,6 +1096,22 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
 
   registerPlans(plans: TargetTablePlan[]) {
     for (const p of plans) this.targetPlans.set(p.id, p)
+  }
+
+  async targetForeignKeys(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]> {
+    const DEFAULT = "dbo"
+    const rows = await this.query<{ cs: string; ct: string; ps: string; pt: string }>(
+      `SELECT SCHEMA_NAME(c.schema_id) AS cs, c.name AS ct, SCHEMA_NAME(p.schema_id) AS ps, p.name AS pt
+         FROM sys.foreign_keys f JOIN sys.tables c ON c.object_id = f.parent_object_id JOIN sys.tables p ON p.object_id = f.referenced_object_id`
+    )
+    const byName = new Map(plans.map((p) => [`${(p.namespace ?? DEFAULT).toLowerCase()}.${p.name.toLowerCase()}`, p.id]))
+    const out: { child: string; parent: string }[] = []
+    for (const r of rows) {
+      const child = byName.get(`${String(r.cs).toLowerCase()}.${String(r.ct).toLowerCase()}`)
+      const parent = byName.get(`${String(r.ps).toLowerCase()}.${String(r.pt).toLowerCase()}`)
+      if (child && parent && child !== parent) out.push({ child, parent })
+    }
+    return out
   }
 
   async clearTable(plan: TargetTablePlan): Promise<void> {
@@ -1042,6 +1186,25 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     return m
   }
 
+  /** QA Q12: writes on a connection that died silently are cut off (see write-watchdog.ts). */
+  private watchdog = new WriteWatchdog(async (spids) => {
+    // its own connection: the pool may be held by the very writes being checked
+    const probe = new sql.ConnectionPool(sqlServerConfig(this.cfg, 1))
+    probe.on("error", () => {})
+    try {
+      await probe.connect()
+      const r = await probe
+        .request()
+        .query<{ S: number; R: number }>(
+          `SELECT s.session_id AS S, CASE WHEN r.session_id IS NULL THEN 0 ELSE 1 END AS R FROM sys.dm_exec_sessions s
+            LEFT JOIN sys.dm_exec_requests r ON r.session_id = s.session_id WHERE s.session_id IN (${spids.map((n) => Number(n)).join(",")})`
+        )
+      return new Map(r.recordset.map((x) => [x.S, x.R ? "busy" : "waiting"] as const))
+    } finally {
+      await probe.close().catch(() => {})
+    }
+  })
+
   async write(ops: WriteOp[]): Promise<void> {
     if (!ops.length) return
     // Column metadata (identity, computed) is read through the pool, so it has to be read before this write holds a
@@ -1053,9 +1216,13 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     const pool = await this.getPool()
     const tx = new sql.Transaction(pool)
     await tx.begin()
+    let done = () => {}
     try {
-      // XACT_ABORT: any error rolls the whole transaction back (no half-applied batch)
-      await new sql.Request(tx).query("SET XACT_ABORT ON")
+      // XACT_ABORT: any error rolls the whole transaction back (no half-applied batch); the session id is for the
+      // write watchdog (same round trip)
+      const spid = (await new sql.Request(tx).query<{ spid: number }>("SET XACT_ABORT ON; SELECT @@SPID AS spid")).recordset?.[0]?.spid
+      const socket = (tx as unknown as { _acquiredConnection?: { socket?: Socket } })._acquiredConnection?.socket
+      done = this.watchdog.begin(spid, socket)
       let i = 0
       while (i < ops.length) {
         const op = ops[i]
@@ -1101,6 +1268,8 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     } catch (err) {
       await tx.rollback().catch(() => {})
       throw err
+    } finally {
+      done()
     }
   }
 
@@ -1325,4 +1494,25 @@ function explainSnapshotError(err: unknown, database: string): unknown {
   // 3961: the table was altered (DDL) after the snapshot transaction started
   if (nums.includes(3961)) return new SnapshotSchemaChangedError((err as Error).message)
   return err
+}
+
+/** A SQL Server default definition ("('aktif')", "((0))", "(getdate())") as a portable literal, now, uuid, or other. */
+export function classifyMsDefault(def: string): { kind: "literal" | "now" | "uuid" | "other"; literal?: string | number | boolean } {
+  let e = def.trim()
+  while (/^\(.*\)$/s.test(e) && balanced(e.slice(1, -1))) e = e.slice(1, -1).trim()
+  if (/^(getdate|getutcdate|sysdatetime|sysutcdatetime|sysdatetimeoffset|current_timestamp)(\(\))?$/i.test(e)) return { kind: "now" }
+  if (/^(newid|newsequentialid)\(\)$/i.test(e)) return { kind: "uuid" }
+  const str = /^N?'((?:[^']|'')*)'$/s.exec(e)
+  if (str) return { kind: "literal", literal: str[1].replace(/''/g, "'") }
+  if (/^-?\d+(\.\d+)?$/.test(e)) return { kind: "literal", literal: Number(e) }
+  return { kind: "other" }
+}
+
+function balanced(s: string): boolean {
+  let depth = 0
+  for (const ch of s) {
+    if (ch === "(") depth++
+    else if (ch === ")" && --depth < 0) return false
+  }
+  return depth === 0
 }

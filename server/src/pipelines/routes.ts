@@ -2,7 +2,7 @@ import { assertCanSeeRowValues } from "../security/row-values.js"
 import { allowedConnectionIds, assertConnectionAccess, scopeCondition, visibleJobIds } from "../auth/access.js"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
-import { pool, withTransaction } from "../db/pool.js"
+import { longQuery, pool, withTransaction } from "../db/pool.js"
 import { parseBody, requireUser, uuidParam } from "../http/context.js"
 import { badRequest, conflict, notFound } from "../http/errors.js"
 import { audit } from "../audit.js"
@@ -147,7 +147,7 @@ export async function pipelineRoutes(app: FastifyInstance) {
       const list = [...shown.slice(0, 5), ...(hidden ? [`${hidden} job lain di luar akses Anda`] : [])]
       throw conflict(`Pipeline masih dipakai job: ${list.join(", ")}. Hapus job tersebut dulu.`)
     }
-    const res = await pool.query("DELETE FROM pipelines WHERE id = $1 RETURNING name", [id])
+    const res = await pool.query(longQuery("DELETE FROM pipelines WHERE id = $1 RETURNING name", [id]))
     if (!res.rowCount) throw notFound("Pipeline tidak ditemukan")
     await audit(user, "delete_pipeline", "pipeline", id, { name: res.rows[0].name })
     return { ok: true }

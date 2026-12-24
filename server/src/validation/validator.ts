@@ -221,8 +221,12 @@ async function validateTable(
       if (mode === "full") await compareMultiset(t, source, target, 1000, res)
       else res.notes.push("Tabel tanpa kunci hanya bisa dibandingkan penuh (mode full).")
     } else if (mode === "sample") {
-      // sample = the first N rows in key order (cheap on large tables; use "full" for everything)
-      const rows = await source.sampleRows(t.source, Math.min(sampleSize, 1000))
+      // QA Q14: rows picked at random across the whole key range (the first N in key order missed every change
+      // past them); a source without random sampling falls back to the first N
+      const rows = source.sampleRandom
+        ? await source.sampleRandom(t.source, Math.min(sampleSize, 1000), res.sourceCount ?? t.source.estimatedRows)
+        : await source.sampleRows(t.source, Math.min(sampleSize, 1000))
+      if (!source.sampleRandom) res.notes.push("Sampel diambil dari baris pertama menurut kunci (sumber ini belum mendukung sampel acak).")
       await compareBatch(t, target, rows, res)
     } else {
       const reader = await source.openTableReader(t.source, t.identityColumns, { consistent: false, readers: 1 })
@@ -235,6 +239,16 @@ async function validateTable(
         )
       } finally {
         await reader.close()
+      }
+      // QA Q13: target rows with no source counterpart (extra rows, rows the filter should have left out) were not
+      // counted. Every source row that passes the pipeline was looked up: whatever the target holds beyond those
+      // found is an orphan.
+      const found = res.compared - res.missing
+      const orphans = (res.targetCount ?? 0) - found
+      if (orphans > 0) {
+        res.extra += orphans
+        if (res.examples.length < MAX_EXAMPLES)
+          res.examples.push({ key: null, problem: `${orphans} baris di target tidak punya pasangan di sumber${hasFilter ? " (baris tambahan, atau baris yang seharusnya tersaring filter)" : ""}` })
       }
     }
     const bad = res.mismatched + res.missing + res.extra

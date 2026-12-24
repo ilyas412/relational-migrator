@@ -36,7 +36,17 @@ export async function startPgStream(opts: {
   tables: Set<string>
   onTransaction: (tx: CdcTransaction) => Promise<void>
   onIdle?: (info: { position?: CdcPosition }) => void
-}): Promise<CdcStream> {
+  /**
+   * Table key of the partitioned root a relation belongs to, null when it is not one of ours. A publication without
+   * publish_via_partition_root (manual, or made by an older version) sends partition changes under the partition's
+   * own name; they used to be dropped silently (QA Q2).
+   */
+  resolveRoot?: (relationOid: number, key: string) => Promise<string | null>
+  /** Extra fields stored in every position handed to the engine (the partition layout the job has applied). */
+  positionExtra?: () => Record<string, unknown>
+  /** TRUNCATE of one partition of a table of ours: the rest of the table must not be emptied in the target. */
+  onPartitionTruncate?: (leafKey: string, rootKey: string) => void
+}): Promise<CdcStream & { inject(events: ChangeEvent[]): Promise<void>; deliveredLsn(): string }> {
   const service = new LogicalReplicationService(opts.clientConfig, {
     // We acknowledge only what is durably written to the target.
     acknowledge: { auto: false, timeoutSeconds: 0 },
@@ -70,10 +80,29 @@ export async function startPgStream(opts: {
   // keep that from surfacing as an unhandled rejection. The engine still sees the rejection when it awaits `done`.
   done.catch(() => {})
 
-  const keyOf = (rel: Relation) => `${rel.schema}.${rel.name}`
+  const alias = new Map<string, string>()
+  const keyOf = (rel: Relation) => {
+    const k = `${rel.schema}.${rel.name}`
+    return alias.get(k) ?? k
+  }
+  // Transactions reach the engine one at a time and in order, whether decoded or injected (partition attach/detach).
+  let queue: Promise<void> = Promise.resolve()
+  const deliver = (tx: CdcTransaction) => {
+    const run = queue.then(() => opts.onTransaction(tx))
+    queue = run.catch(() => {})
+    return run
+  }
 
   service.on("data", async (_lsn: string, msg: Record<string, unknown> & { tag: string }) => {
     switch (msg.tag) {
+      case "relation": {
+        const k = `${msg.schema}.${msg.name}`
+        if (opts.resolveRoot && !opts.tables.has(k) && !alias.has(k)) {
+          const root = await opts.resolveRoot(Number(msg.relationOid), k).catch(() => null)
+          if (root && opts.tables.has(root)) alias.set(k, root)
+        }
+        return
+      }
       case "begin":
         current = { commitLsn: String(msg.commitLsn), events: [] }
         return
@@ -106,8 +135,14 @@ export async function startPgStream(opts: {
         return
       }
       case "truncate": {
-        const names = ((msg.relations as unknown as Relation[]) ?? []).map(keyOf).filter((k) => opts.tables.has(k))
-        if (current) for (const tableKey of names) current.events.push({ op: "truncate", tableKey })
+        for (const rel of (msg.relations as unknown as Relation[]) ?? []) {
+          const own = `${rel.schema}.${rel.name}`
+          const tableKey = keyOf(rel)
+          if (!opts.tables.has(tableKey)) continue
+          // a partition truncated alone: emptying the whole partitioned table in the target would lose the other partitions
+          if (own !== tableKey) opts.onPartitionTruncate?.(own, tableKey)
+          else if (current) current.events.push({ op: "truncate", tableKey })
+        }
         return
       }
       case "commit": {
@@ -116,8 +151,8 @@ export async function startPgStream(opts: {
         if (!tx) return
         const endLsn = String(msg.commitEndLsn)
         delivered = maxLsn(delivered, endLsn)
-        await opts.onTransaction({
-          position: { lsn: endLsn },
+        await deliver({
+          position: { lsn: endLsn, ...opts.positionExtra?.() },
           commit: { lsn: tx.commitLsn },
           events: tx.events,
           timestampMs: Number(msg.commitTime as bigint) / 1000,
@@ -139,7 +174,7 @@ export async function startPgStream(opts: {
       delivered = maxLsn(delivered, lsn)
     }
     if (caughtUp || shouldRespond) await service.acknowledge(acked).catch(() => {})
-    if (caughtUp) opts.onIdle?.({ position: { lsn: acked } })
+    if (caughtUp) opts.onIdle?.({ position: { lsn: acked, ...opts.positionExtra?.() } })
   })
 
   service.on("error", (err: Error) => {
@@ -174,6 +209,15 @@ export async function startPgStream(opts: {
 
   return {
     done,
+    /**
+     * Hands the engine a synthetic transaction (rows of an attached partition, deletes for a detached one) at the
+     * current point of the stream; it is acknowledged with the last delivered position, so nothing is skipped.
+     */
+    async inject(events: ChangeEvent[]) {
+      if (stopped) return
+      await deliver({ position: { lsn: delivered, ...opts.positionExtra?.() }, commit: { lsn: delivered }, events, timestampMs: Date.now() })
+    },
+    deliveredLsn: () => delivered,
     async ack(position: CdcPosition) {
       const lsn = String(position.lsn)
       acked = maxLsn(acked, lsn)

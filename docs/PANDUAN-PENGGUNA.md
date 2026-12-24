@@ -124,6 +124,8 @@ Buka **Job**, klik **Job baru**.
 3. **Pengaturan lanjutan** berisi ukuran batch, jumlah tabel paralel, dan batas percobaan ulang. Nilai bawaannya cukup untuk mulai.
 4. Klik **Buat & jalankan**.
 
+Bila sumbernya MySQL dan tabel yang dipilih punya foreign key `ON DELETE CASCADE`/`SET NULL`, muncul peringatan saat job dibuat (juga di log job). MySQL tidak mencatat perubahan berantai itu; aplikasi menerapkannya sendiri hanya bila tabel induk dan anak sama-sama dipilih. Bila peringatan menyebut "TIDAK ikut berubah", tambahkan tabel induknya ke pipeline.
+
 ![Form job baru](gambar/15-job-baru.png)
 
 Halaman job menampilkan:
@@ -186,6 +188,8 @@ Buka tab **Validasi** di halaman job, pilih jenisnya, lalu klik **Mulai validasi
 Hal yang perlu diketahui:
 
 - Tabel yang punya **filter** wajar lebih sedikit barisnya di target. Hasil validasi menuliskan "Tabel punya filter: jumlah baris target memang bisa lebih sedikit."
+- **Sampel** memilih baris secara acak dari seluruh tabel, jadi kerusakan di bagian mana pun bisa tertangkap. Karena hanya sebagian baris yang diperiksa, satu baris rusak di tabel besar bisa saja tidak terpilih. Untuk kepastian, pakai **Penuh**.
+- **Penuh** juga menghitung baris di target yang tidak punya pasangan di sumber, misalnya baris tambahan atau baris yang seharusnya tersaring filter.
 - **Jalankan validasi saat lag 0 (Idle · sinkron).** Dalam uji, validasi penuh yang dijalankan saat job dijeda, padahal ada 25 pesanan baru yang belum diterapkan, melaporkan "25 tidak ada di target". Setelah dilanjutkan dan sinkron, validasi yang sama lolos 3/3.
 
 ![Validasi penuh menemukan baris yang belum diterapkan karena job dijeda](gambar/19-validasi-penuh.png)
@@ -193,6 +197,20 @@ Hal yang perlu diketahui:
 ![Validasi penuh lolos setelah sinkron](gambar/19b-validasi-lolos.png)
 
 Job **Snapshot sekali** bisa memvalidasi otomatis setelah selesai (pilihan **Validasi otomatis** di Pengaturan lanjutan). Untuk mode dengan CDC, data terus berubah, jadi validasi dijalankan manual dari tab ini.
+
+### Sebelum aplikasi dialihkan: tab Siap pindah
+
+Portage menyalin **baris dan kunci utama saja**. Indeks, unik, foreign key, default, check, dan sequence/identity/AUTO_INCREMENT **tidak** dibuat di target. Tanpa itu, aplikasi yang menyimpan data baru tanpa mengisi `id` akan gagal ("null value in column id" atau "Field 'id' doesn't have a default value").
+
+Buka tab **Siap pindah** di halaman job. Isinya skrip SQL untuk database target yang dibuat dari struktur sumber:
+
+1. sequence/identity/AUTO_INCREMENT dimulai setelah `id` terbesar di target;
+2. default kolom (teks, angka, waktu sekarang, UUID diterjemahkan ke dialek target);
+3. indeks dan unik;
+4. check (bila sumber dan target sama jenisnya);
+5. foreign key, paling akhir.
+
+Yang tidak bisa diterjemahkan otomatis (ekspresi khusus, check antar-dialek) ditulis sebagai baris `CATATAN`. Portage **tidak menjalankan** skrip ini. Salin dengan tombol di pojok, periksa, lalu jalankan sendiri di target setelah snapshot selesai dan sebelum aplikasi dialihkan. Bila CDC masih berjalan, jalankan bagian sequence lagi tepat sebelum pengalihan, karena `id` terbesar bisa bertambah.
 
 ## 9. Job terjadwal
 
@@ -244,7 +262,7 @@ Dalam uji, tabel `produk` di target sengaja dihapus saat CDC berjalan. Datanya h
 
 ![Log job](gambar/26-log-job.png)
 
-**4. Lihat tab Baris gagal.** Baris yang gagal ditulis disimpan lengkap dengan pesan errornya. Setelah penyebabnya diperbaiki (misalnya tipe kolom target), klik **Coba ulang semua**. Bila baris itu memang tidak diperlukan, klik **Abaikan semua**.
+**4. Lihat tab Baris gagal.** Baris yang gagal ditulis disimpan lengkap dengan pesan errornya. Setelah penyebabnya diperbaiki (misalnya tipe kolom target), klik **Coba ulang semua**. Coba ulang membaca keadaan **terbaru** baris itu dari sumber (bukan data lama saat gagal): bila baris sudah dihapus di sumber, baris itu dihapus juga di target. Bila baris itu memang tidak diperlukan, klik **Abaikan semua**.
 
 ![Baris gagal](gambar/27-baris-gagal.png)
 

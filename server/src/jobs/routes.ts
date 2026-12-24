@@ -1,8 +1,11 @@
+import { cutoverForJob } from "../engine/cutover-job.js"
+import { jobLog } from "../engine/support.js"
+import { cascadeWarnings } from "../engine/cascade.js"
 import { allowedConnectionIds, assertJobAccess, assertPipelineAccess, scopeCondition, visibleJobIds } from "../auth/access.js"
 import type { SessionUser } from "../auth/sessions.js"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
-import { pool, withTransaction } from "../db/pool.js"
+import { longQuery, pool, withTransaction } from "../db/pool.js"
 import { parseBody, requireUser, uuidParam } from "../http/context.js"
 import { badRequest, conflict, notFound } from "../http/errors.js"
 import { audit } from "../audit.js"
@@ -17,6 +20,7 @@ import { runValidation } from "../validation/validator.js"
 import { describeCdcPosition, withConnector } from "../connectors/registry.js"
 import { getConnectionConfig } from "../connections/repo.js"
 import { canSeeRowValues, maskRowValues, redactErrorRecord, redactLog, redactValidationResults } from "../security/row-values.js"
+import { conflictsForConnections, sameTableMessage } from "../engine/same-table.js"
 
 const createSchema = z.object({
   name: z.string().trim().min(1, "Nama job wajib diisi").max(120),
@@ -188,12 +192,30 @@ export async function jobRoutes(app: FastifyInstance) {
     if (compiled.errors.length) {
       throw badRequest(`Pipeline belum valid: ${compiled.errors.slice(0, 5).map((e) => `${e.table ?? ""} ${e.message}`).join("; ")}`, compiled.errors)
     }
+    // a target that is physically one of the source tables would be truncated/overwritten: refuse it now
+    const same = await conflictsForConnections(pipeline.source_connection_id, pipeline.target_connection_id, compiled)
+    if (same.length) throw badRequest(sameTableMessage(same))
     await checkDependencies(user, body.dependsOn)
     if (body.mode !== "snapshot") {
       // a source that can never stream changes (SQL Server Express) is refused now, not after the snapshot
       const reason = await withConnector(await getConnectionConfig(pipeline.source_connection_id), async (c) => (c.cdcUnavailable ? c.cdcUnavailable() : null)).catch(() => null)
       if (reason) throw badRequest(reason)
     }
+    // QA Q3: foreign-key cascades MySQL does not log
+    const warnings =
+      body.mode === "snapshot"
+        ? []
+        : await withConnector(await getConnectionConfig(pipeline.source_connection_id), async (c) =>
+            c.cascadeRules ? cascadeWarnings(await c.cascadeRules(compiled.tables.map((t) => t.source)), compiled.byKey) : []
+          ).catch(() => [] as string[])
+    // QA Q10: existing target tables whose key collation merges different source keys
+    warnings.push(
+      ...(await withConnector(await getConnectionConfig(pipeline.target_connection_id), async (c) =>
+        c.keyCollationIssues ? c.keyCollationIssues(compiled.plans) : []
+      ).catch(() => [] as string[]))
+    )
+    // QA Q15: another job writing the same target table (the two overwrite each other)
+    warnings.push(...(await sharedTargetWarnings(pipeline.target_connection_id, pipeline.definition as PipelineDefinition)))
     const settings = jobSettingsSchema.parse(body.settings)
     const { rows } = await pool.query<JobRow>(
       `INSERT INTO jobs(name, pipeline_id, pipeline_version, source_connection_id, target_connection_id, definition, mode,
@@ -218,7 +240,8 @@ export async function jobRoutes(app: FastifyInstance) {
       ]
     )
     await audit(user, "create_job", "job", rows[0].id, { name: body.name, mode: body.mode, start: body.start })
-    return { job: (await summarize(rows, user))[0] }
+    for (const w of warnings) await jobLog(rows[0].id, "warn", w)
+    return { job: (await summarize(rows, user))[0], warnings }
   })
 
   app.get("/api/jobs/:id", async (req) => {
@@ -442,7 +465,7 @@ export async function jobRoutes(app: FastifyInstance) {
     await cleanupJobResources(id)
     // jobs that waited for this one earlier (now finished) must not wait for a job that no longer exists when run again
     await pool.query("UPDATE jobs SET depends_on = array_remove(depends_on, $1::uuid), updated_at = now() WHERE $1::uuid = ANY(depends_on)", [id])
-    await pool.query("DELETE FROM jobs WHERE id = $1", [id])
+    await pool.query(longQuery("DELETE FROM jobs WHERE id = $1", [id]))
     await audit(user, "delete_job", "job", id, { name: job.name })
     return { ok: true }
   })
@@ -516,6 +539,14 @@ export async function jobRoutes(app: FastifyInstance) {
         return canSeeRowValues(user) ? rec : redactErrorRecord(rec)
       }),
     }
+  })
+
+  // QA Q11: target SQL for cutover (indexes, constraints, defaults, sequences), generated, never run by the app
+  app.get("/api/jobs/:id/cutover", async (req) => {
+    const user = requireUser(req)
+    const { id } = parseBody(uuidParam, req.params)
+    await assertJobAccess(user, id)
+    return cutoverForJob(id)
   })
 
   app.post("/api/jobs/:id/errors/retry", async (req) => {
@@ -643,4 +674,36 @@ async function slotWaitingReason(job: JobRow): Promise<string> {
     (r.running_cdc ? `; ${r.running_cdc} job CDC berjalan di slot CDC terpisah` : "") +
     ")"
   )
+}
+
+/**
+ * QA Q15: jobs on the same target database (same connection, or another connection to the same host, port and
+ * database) that write a table of the same name. Two jobs writing one table overwrite each other's rows.
+ */
+export async function sharedTargetWarnings(targetConnectionId: string, def: PipelineDefinition, excludeJobId?: string): Promise<string[]> {
+  const names = (d: PipelineDefinition) =>
+    new Map(
+      d.tables
+        .filter((t) => t.enabled !== false && t.mode !== "embed")
+        .map((t) => [`${(t.target.namespace ?? "").toLowerCase()}.${t.target.name.toLowerCase()}`, t.target.namespace ? `${t.target.namespace}.${t.target.name}` : t.target.name])
+    )
+  const mine = names(def)
+  const { rows } = await pool.query<{ id: string; name: string; status: string; definition: PipelineDefinition }>(
+    `SELECT j.id, j.name, j.status, j.definition FROM jobs j
+       JOIN connections c ON c.id = j.target_connection_id
+       JOIN connections me ON me.id = $1
+      WHERE (c.id = me.id OR (lower(c.host) = lower(me.host) AND c.port = me.port AND c.database = me.database AND c.type = me.type))
+        AND j.status <> 'cancelled' AND ($2::uuid IS NULL OR j.id <> $2::uuid)`,
+    [targetConnectionId, excludeJobId ?? null]
+  )
+  const out: string[] = []
+  for (const j of rows) {
+    const theirs = names(j.definition)
+    const shared = [...mine.keys()].filter((k) => theirs.has(k)).map((k) => mine.get(k)!)
+    if (shared.length)
+      out.push(
+        `Job "${j.name}" (${j.status}) juga menulis tabel target ${shared.join(", ")}. Dua job yang menulis tabel yang sama saling menimpa baris dan menghapus data milik job lain; pakai nama tabel target lain atau hentikan job itu.`
+      )
+  }
+  return out
 }

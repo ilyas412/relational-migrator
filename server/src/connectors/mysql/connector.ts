@@ -1,11 +1,18 @@
+import { KEEPALIVE_MS } from "../keepalive.js"
+import { ConnectorClosedError } from "../closed.js"
+import type { Socket } from "node:net"
+import { WriteWatchdog } from "../write-watchdog.js"
 import mysql from "mysql2/promise"
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise"
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
 import { PROBE_ROWS, RowAccumulator, RowBudget } from "../batching.js"
 import { PacketTooLargeError, inlinedParamBytes, splitByPacket, statementBudget } from "./packet.js"
 import { fitMysqlRow } from "./rowsize.js"
+import { SPATIAL_TYPES, mysqlGeometryToText } from "./spatial.js"
 import { normalizeForCompare } from "../../core/canonical.js"
 import type {
+  CascadeRule,
+  SourceObjects,
   CdcBacklog,
   CdcPosition,
   CdcResources,
@@ -22,7 +29,7 @@ import type {
   TargetTablePlan,
   WriteOp,
 } from "../types.js"
-import { canonicalMysqlRow, canonicalToMysql, mysqlSelectList, mysqlToCanonical, qualifiedMy, quoteId, toMysqlParam } from "./types.js"
+import { canonicalMysqlRow, canonicalToMysql, takeZeroDates, mysqlSelectList, mysqlToCanonical, qualifiedMy, quoteId, toMysqlParam } from "./types.js"
 import { startMysqlStream } from "./cdc.js"
 
 export function mysqlOptions(cfg: ConnectionConfig): mysql.PoolOptions {
@@ -46,12 +53,16 @@ export function mysqlOptions(cfg: ConnectionConfig): mysql.PoolOptions {
     allowPublicKeyRetrieval: ssl === undefined,
     dateStrings: true,
     supportBigNumbers: true,
+    // JSON columns as text (mysql2 and the binlog decoder), parsed without losing digits (QA Q9)
+    jsonStrings: true,
     bigNumberStrings: true,
     decimalNumbers: false,
     timezone: "Z",
     charset: "utf8mb4",
     connectTimeout: 15_000,
+    // QA Q12: mysql2 otherwise uses the OS default (often 2 hours) before the first probe
     enableKeepAlive: true,
+    keepAliveInitialDelay: KEEPALIVE_MS,
     multipleStatements: false,
     // mysql2's own float parser can be off in the last digit; parse the exact text instead
     typeCast: (field, next) => {
@@ -59,9 +70,24 @@ export function mysqlOptions(cfg: ConnectionConfig): mysql.PoolOptions {
         const s = field.string()
         return s === null ? null : Number(s)
       }
+      // spatial values as EWKT text, not mysql2's JS objects (QA Q8)
+      if (field.type === "GEOMETRY") return mysqlGeometryToText(field.buffer())
       return next()
     },
   }
+}
+
+/**
+ * A MySQL column default (information_schema.COLUMNS.COLUMN_DEFAULT: the bare value for literals, the expression
+ * when EXTRA says DEFAULT_GENERATED) as a portable literal, the current time, a random UUID, or other.
+ */
+export function classifyMysqlDefault(def: string, expression: boolean, dataType: string): { kind: "literal" | "now" | "uuid" | "other"; literal?: string | number | boolean } {
+  const e = def.trim()
+  if (/^(CURRENT_TIMESTAMP|now|LOCALTIMESTAMP)(\(\d?\))?$/i.test(e) || /^curdate\(\)$/i.test(e)) return { kind: "now" }
+  if (/^uuid\(\)$/i.test(e)) return { kind: "uuid" }
+  if (expression) return { kind: "other" }
+  if (/^(tinyint|smallint|mediumint|int|integer|bigint|decimal|numeric|float|double|bit|year)$/i.test(dataType) && /^-?\d+(\.\d+)?$/.test(e)) return { kind: "literal", literal: Number(e) }
+  return { kind: "literal", literal: def }
 }
 
 /** Binlog position {file, pos}; files compare by their numeric suffix. */
@@ -136,9 +162,12 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
       waitForConnections: true,
     })
     // Every session works in UTC so TIMESTAMP values are unambiguous.
-    ;(pool as unknown as { pool: { on(ev: string, fn: (c: { query(sql: string): void; threadId: number | null; once(ev: string, fn: () => void): void }) => void): void } }).pool.on(
+    ;(pool as unknown as { pool: { on(ev: string, fn: (c: { query(sql: string): void; threadId: number | null; once(ev: string, fn: () => void): void; on(ev: string, fn: (e: Error) => void): void }) => void): void } }).pool.on(
       "connection",
       (conn) => {
+        // a fatal error on a checked-out connection without a listener would be an unhandled 'error' event and
+        // kill the process (QA Q4; the PostgreSQL target did): the query in progress still fails and is retried
+        conn.on("error", () => {})
         conn.query("SET time_zone = '+00:00'")
         const id = conn.threadId
         if (id) {
@@ -150,17 +179,23 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return pool
   }
 
+  /** Set by close(): pools are not opened again (see closed.ts). */
+  private closed = false
+
   getPool(): Pool {
+    if (this.closed) throw new ConnectorClosedError()
     this.pool ??= this.createPool()
     return this.pool
   }
 
   private getReaderPool(): Pool {
+    if (this.closed) throw new ConnectorClosedError()
     this.readerPool ??= this.createPool()
     return this.readerPool
   }
 
   async close(): Promise<void> {
+    this.closed = true
     const pools = [this.pool, this.readerPool]
     this.pool = null
     this.readerPool = null
@@ -172,6 +207,7 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     if (!this.threads.size) return
     // a separate connection: the pool may be full of the very statements being cancelled
     const conn = await mysql.createConnection({ ...mysqlOptions(this.cfg), connectTimeout: 10_000 })
+    conn.on("error", () => {})
     try {
       const [rows] = await conn.query<RowDataPacket[]>(
         `SELECT ID AS id FROM information_schema.PROCESSLIST WHERE ID IN (?) AND COMMAND = 'Query'`,
@@ -192,6 +228,7 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
   async test() {
     const started = Date.now()
     const conn = await mysql.createConnection(mysqlOptions(this.cfg))
+    conn.on("error", () => {})
     try {
       const [rows] = await conn.query<RowDataPacket[]>("SELECT VERSION() AS v")
       return { version: `MySQL ${rows[0].v}`, latencyMs: Date.now() - started }
@@ -297,6 +334,8 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
         sourceType: String(r.columnType),
         nullable: r.nullable === "YES",
         autoIncrement: /auto_increment/i.test(String(r.extra ?? "")),
+        ...(/GENERATED/i.test(String(r.extra ?? "")) ? { generated: true } : {}),
+        ...(SPATIAL_TYPES.has(String(r.dataType).toLowerCase()) ? { spatial: true } : {}),
         ...mapped,
       }
       t.columns.push(col)
@@ -347,6 +386,28 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return [...tables.values()]
   }
 
+  takeNotices(tables: TableSchema[]): string[] {
+    const out: string[] = []
+    for (const t of tables) {
+      const seen = takeZeroDates(t)
+      if (!seen) continue
+      const cols = [...seen].map(([c, n]) => `${c} (${n.toLocaleString("id-ID")})`).join(", ")
+      out.push(`Tabel ${t.key}: tanggal nol MySQL ("0000-00-00") dibaca sebagai NULL di kolom ${cols}. MySQL memakainya sebagai pengganti "tidak ada tanggal"; target tidak punya nilai seperti itu.`)
+    }
+    return out
+  }
+
+  async sampleRandom(table: TableSchema, limit: number, total: number): Promise<Row[]> {
+    const n = Math.max(1, Math.min(limit, 1000))
+    // oversample 1.5× then shuffle, so the LIMIT does not cut the end of the table
+    const pct = total > n ? Math.min(100, (150 * n) / total) : 100
+    const where = pct < 100 ? ` WHERE RAND() < ${(pct / 100).toFixed(8)}` : ""
+    const [rows] = await this.getPool().query<RowDataPacket[]>(
+      `SELECT ${mysqlSelectList(table.columns)} FROM ${qualifiedMy(table.namespace, table.name)}${where} ORDER BY RAND() LIMIT ${n}`
+    )
+    return rows.map((r) => canonicalMysqlRow(r as Row, table))
+  }
+
   async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
     const order = table.primaryKey.length ? ` ORDER BY ${table.primaryKey.map(quoteId).join(", ")}` : ""
     const [rows] = await this.getPool().query<RowDataPacket[]>(
@@ -370,6 +431,115 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
       values
     )
     return Number(rows[0].n)
+  }
+
+  async describeObjects(tables: TableSchema[]): Promise<SourceObjects[]> {
+    const pool = this.getPool()
+    const out: SourceObjects[] = []
+    for (const t of tables) {
+      const db = t.namespace ?? this.cfg.database
+      const o: SourceObjects = { table: t.key, indexes: [], foreignKeys: [], defaults: [], checks: [], identity: null }
+      const [idx] = await pool.query<RowDataPacket[]>(
+        `SELECT INDEX_NAME AS name, NON_UNIQUE AS nu, COLUMN_NAME AS col, SEQ_IN_INDEX AS seq, SUB_PART AS sub
+           FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME <> 'PRIMARY'
+          ORDER BY INDEX_NAME, SEQ_IN_INDEX`,
+        [db, t.name]
+      )
+      const byName = new Map<string, SourceObjects["indexes"][number]>()
+      for (const r of idx) {
+        let ix = byName.get(String(r.name))
+        if (!ix) {
+          ix = { name: String(r.name), unique: Number(r.nu) === 0, columns: [] }
+          byName.set(ix.name, ix)
+          o.indexes.push(ix)
+        }
+        // functional index (no column) or prefix index: not a plain column list
+        if (r.col === null) ix.expression = "indeks fungsional"
+        else ix.columns.push(String(r.col))
+        if (r.sub !== null) ix.expression = `prefiks ${r.col}(${r.sub})`
+      }
+      const [fks] = await pool.query<RowDataPacket[]>(
+        `SELECT rc.CONSTRAINT_NAME AS name, rc.DELETE_RULE AS del, rc.UPDATE_RULE AS upd, k.REFERENCED_TABLE_SCHEMA AS rs, k.REFERENCED_TABLE_NAME AS rt,
+                k.COLUMN_NAME AS col, k.REFERENCED_COLUMN_NAME AS rcol
+           FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+           JOIN information_schema.KEY_COLUMN_USAGE k ON k.CONSTRAINT_SCHEMA = rc.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = rc.CONSTRAINT_NAME AND k.TABLE_NAME = rc.TABLE_NAME
+          WHERE rc.CONSTRAINT_SCHEMA = ? AND rc.TABLE_NAME = ? ORDER BY rc.CONSTRAINT_NAME, k.ORDINAL_POSITION`,
+        [db, t.name]
+      )
+      const fkBy = new Map<string, SourceObjects["foreignKeys"][number]>()
+      for (const r of fks) {
+        let fk = fkBy.get(String(r.name))
+        if (!fk) {
+          fk = { name: String(r.name), columns: [], refTable: `${r.rs}.${r.rt}`, refColumns: [], onDelete: String(r.del), onUpdate: String(r.upd) }
+          fkBy.set(fk.name, fk)
+          o.foreignKeys.push(fk)
+        }
+        fk.columns.push(String(r.col))
+        fk.refColumns.push(String(r.rcol))
+      }
+      const [cks] = await pool
+        .query<RowDataPacket[]>(
+          `SELECT cc.CONSTRAINT_NAME AS name, cc.CHECK_CLAUSE AS expr FROM information_schema.CHECK_CONSTRAINTS cc
+             JOIN information_schema.TABLE_CONSTRAINTS tc ON tc.CONSTRAINT_SCHEMA = cc.CONSTRAINT_SCHEMA AND tc.CONSTRAINT_NAME = cc.CONSTRAINT_NAME
+            WHERE tc.TABLE_SCHEMA = ? AND tc.TABLE_NAME = ? AND tc.CONSTRAINT_TYPE = 'CHECK' ORDER BY cc.CONSTRAINT_NAME`,
+          [db, t.name]
+        )
+        .catch(() => [[] as RowDataPacket[]]) // MySQL 5.7: no CHECK_CONSTRAINTS
+      for (const r of cks) o.checks.push({ name: String(r.name), expression: String(r.expr) })
+      const [cols] = await pool.query<RowDataPacket[]>(
+        `SELECT COLUMN_NAME AS col, COLUMN_DEFAULT AS def, EXTRA AS extra, DATA_TYPE AS dt FROM information_schema.COLUMNS
+          WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION`,
+        [db, t.name]
+      )
+      for (const r of cols) {
+        const extra = String(r.extra ?? "")
+        if (/auto_increment/i.test(extra)) {
+          o.identity ??= String(r.col)
+          continue
+        }
+        if (r.def === null || /GENERATED/i.test(extra.replace(/DEFAULT_GENERATED/i, ""))) continue
+        o.defaults.push({ column: String(r.col), expression: String(r.def), ...classifyMysqlDefault(String(r.def), /DEFAULT_GENERATED/i.test(extra), String(r.dt)) })
+      }
+      out.push(o)
+    }
+    return out
+  }
+
+  async cascadeRules(tables: TableSchema[]): Promise<CascadeRule[]> {
+    if (!tables.length) return []
+    const names = tables.map((t) => [t.namespace ?? this.cfg.database, t.name])
+    const [rows] = await this.getPool().query<RowDataPacket[]>(
+      `SELECT rc.CONSTRAINT_SCHEMA AS cs, rc.CONSTRAINT_NAME AS name, rc.TABLE_NAME AS child, rc.REFERENCED_TABLE_NAME AS parent,
+              k.REFERENCED_TABLE_SCHEMA AS ps, rc.DELETE_RULE AS del, rc.UPDATE_RULE AS upd,
+              k.COLUMN_NAME AS col, k.REFERENCED_COLUMN_NAME AS pcol, k.ORDINAL_POSITION AS pos
+         FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+         JOIN information_schema.KEY_COLUMN_USAGE k
+           ON k.CONSTRAINT_SCHEMA = rc.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = rc.CONSTRAINT_NAME AND k.TABLE_NAME = rc.TABLE_NAME
+        WHERE (rc.DELETE_RULE IN ('CASCADE', 'SET NULL', 'SET DEFAULT') OR rc.UPDATE_RULE IN ('CASCADE', 'SET NULL', 'SET DEFAULT'))
+          AND ((rc.CONSTRAINT_SCHEMA, rc.TABLE_NAME) IN (?) OR (k.REFERENCED_TABLE_SCHEMA, rc.REFERENCED_TABLE_NAME) IN (?))
+        ORDER BY rc.CONSTRAINT_SCHEMA, rc.TABLE_NAME, rc.CONSTRAINT_NAME, k.ORDINAL_POSITION`,
+      [names, names]
+    )
+    const out = new Map<string, CascadeRule>()
+    for (const r of rows) {
+      const id = `${r.cs}.${r.child}.${r.name}`
+      let rule = out.get(id)
+      if (!rule) {
+        rule = {
+          name: String(r.name),
+          child: `${r.cs}.${r.child}`,
+          parent: `${r.ps}.${r.parent}`,
+          childColumns: [],
+          parentColumns: [],
+          onDelete: String(r.del) as CascadeRule["onDelete"],
+          onUpdate: String(r.upd) as CascadeRule["onUpdate"],
+        }
+        out.set(id, rule)
+      }
+      rule.childColumns.push(String(r.col))
+      rule.parentColumns.push(String(r.pcol))
+    }
+    return [...out.values()]
   }
 
   async checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]> {
@@ -478,6 +648,24 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
       detail: expire ? `Binlog dihapus setelah ${Math.round(expire / 3600)} jam. Job yang berhenti lebih lama dari itu harus snapshot ulang.` : "Binlog tidak dihapus otomatis",
     })
     if (tables.length) {
+      // InnoDB applies ON DELETE/UPDATE CASCADE and SET NULL inside the engine: the binlog has the parent change only
+      const rules = await this.cascadeRules(tables)
+      if (rules.length) {
+        const selected = new Set(tables.map((t) => t.key))
+        const lines = rules.map((r) => {
+          const acts = [r.onDelete !== "RESTRICT" && r.onDelete !== "NO ACTION" ? `ON DELETE ${r.onDelete}` : "", r.onUpdate !== "RESTRICT" && r.onUpdate !== "NO ACTION" ? `ON UPDATE ${r.onUpdate}` : ""].filter(Boolean).join(" ")
+          const both = selected.has(r.child) && selected.has(r.parent)
+          return `${r.child}(${r.childColumns.join(", ")}) → ${r.parent} ${acts}${both ? "" : ` — ${selected.has(r.child) ? "tabel induk" : "tabel anak"} TIDAK ikut dipilih: perubahan berantai ini tidak bisa diterapkan di target`}`
+        })
+        out.push({
+          key: "fk_cascade",
+          label: "Foreign key CASCADE / SET NULL",
+          ok: false,
+          severity: "warning",
+          detail: `MySQL tidak mencatat perubahan akibat foreign key CASCADE/SET NULL di binlog. Job menerapkannya sendiri di target bila tabel induk dan anak sama-sama ikut dan kolom kunci/FK dipetakan apa adanya; selain itu baris anak di target tidak ikut berubah. ${lines.join("; ")}`,
+          fix: "Pilih tabel induk dan anak bersama-sama, jangan ubah/filter kolom kunci dan kolom FK tabel anak.",
+        })
+      }
       out.push({
         key: "server_id",
         label: "server_id unik",
@@ -799,6 +987,21 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
 
   // ------------------------------------------------------------------ target
 
+  /**
+   * TableIdentity (see connectors/types.ts): @@server_uuid, then the schema and table name as the server itself
+   * resolves them (information_schema applies lower_case_table_names), so `Toko.T` and `toko.t` match when the server
+   * treats them as one table.
+   */
+  async tableIdentity(ref: { namespace?: string; name: string }): Promise<string | null> {
+    const pool = this.getPool()
+    const [rows] = (await pool.query(
+      `SELECT @@server_uuid AS u, TABLE_SCHEMA AS s, TABLE_NAME AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?`,
+      [ref.namespace ?? this.cfg.database, ref.name]
+    )) as unknown as [{ u: string; s: string; n: string }[]]
+    const r = rows[0]
+    return r ? `my:${r.u}:${r.s}.${r.n}` : null
+  }
+
   nativeTypeFor(col: { type: CanonicalType; length?: number; precision?: number; scale?: number; isKey: boolean }) {
     return canonicalToMysql(col)
   }
@@ -807,13 +1010,29 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return fitMysqlRow(plan, keep)
   }
 
-  private columnDdl(c: TargetColumn): string {
-    return `${quoteId(c.name)} ${c.nativeType}${c.nullable ? " NULL" : " NOT NULL"}`
+  /**
+   * Text key columns compare byte for byte (QA Q10): the default utf8mb4_0900_ai_ci made 'abc', 'ABC' and 'ábc' one
+   * key, so rows overwrote each other. utf8mb4_0900_bin (MySQL 8) also keeps 'x' and 'x ' apart; MySQL 5.7 only has
+   * the PAD SPACE utf8mb4_bin.
+   */
+  private keyCollation = "utf8mb4_0900_bin"
+  private keyCollationChecked = false
+  private async detectKeyCollation(): Promise<void> {
+    if (this.keyCollationChecked) return
+    const [[r]] = await this.getPool().query<RowDataPacket[]>("SELECT VERSION() AS v")
+    if (/^5\./.test(String(r.v))) this.keyCollation = "utf8mb4_bin"
+    this.keyCollationChecked = true
+  }
+
+  private columnDdl(c: TargetColumn, key = false): string {
+    const textual = /^(var)?char\(\d+\)$/i.test(c.nativeType)
+    return `${quoteId(c.name)} ${c.nativeType}${textual && key ? ` CHARACTER SET utf8mb4 COLLATE ${this.keyCollation}` : ""}${c.nullable ? " NULL" : " NOT NULL"}`
   }
 
   private createSql(plan: TargetTablePlan): string[] {
     const ref = qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)
-    const defs = plan.columns.map((c) => this.columnDdl(c))
+    const keyed = new Set([...plan.primaryKey, ...plan.indexes.filter((i) => i.unique).flatMap((i) => i.fields)])
+    const defs = plan.columns.map((c) => this.columnDdl(c, keyed.has(c.name)))
     if (plan.primaryKey.length) defs.push(`PRIMARY KEY (${plan.primaryKey.map(quoteId).join(", ")})`)
     for (const idx of plan.indexes) {
       defs.push(`${idx.unique ? "UNIQUE " : ""}KEY ${quoteId(idx.name)} (${idx.fields.map(quoteId).join(", ")})`)
@@ -821,7 +1040,38 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return [`CREATE TABLE IF NOT EXISTS ${ref} (\n  ${defs.join(",\n  ")}\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
   }
 
+  async keyCollationIssues(plans: TargetTablePlan[]): Promise<string[]> {
+    const out: string[] = []
+    for (const plan of plans) {
+      const keyed = [...new Set([...plan.primaryKey, ...plan.indexes.filter((i) => i.unique).flatMap((i) => i.fields)])]
+      if (!keyed.length) continue
+      const [rows] = await this.getPool().query<RowDataPacket[]>(
+        `SELECT c.COLUMN_NAME AS col, c.COLLATION_NAME AS coll, co.PAD_ATTRIBUTE AS pad
+           FROM information_schema.COLUMNS c LEFT JOIN information_schema.COLLATIONS co ON co.COLLATION_NAME = c.COLLATION_NAME
+          WHERE c.TABLE_SCHEMA = ? AND c.TABLE_NAME = ? AND c.COLUMN_NAME IN (?) AND c.COLLATION_NAME IS NOT NULL`,
+        [plan.namespace ?? this.cfg.database, plan.name, keyed]
+      ).catch(async () =>
+        // MySQL 5.7 has no PAD_ATTRIBUTE: every collation there pads
+        this.getPool().query<RowDataPacket[]>(
+          `SELECT COLUMN_NAME AS col, COLLATION_NAME AS coll, 'PAD SPACE' AS pad FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME IN (?) AND COLLATION_NAME IS NOT NULL`,
+          [plan.namespace ?? this.cfg.database, plan.name, keyed]
+        )
+      )
+      for (const r of rows) {
+        const coll = String(r.coll)
+        const problems = [/_ci$|_ai_|_ai$/.test(coll) ? "huruf besar/kecil atau aksen dianggap sama" : "", String(r.pad) === "PAD SPACE" ? "spasi di akhir diabaikan" : ""].filter(Boolean)
+        if (problems.length)
+          out.push(
+            `Tabel target ${plan.name} sudah ada dan kolom kunci ${r.col} memakai kolasi ${coll} (${problems.join(", ")}): kunci sumber yang hanya berbeda di situ akan saling menimpa. Ubah dengan ALTER TABLE ${qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)} MODIFY ${quoteId(String(r.col))} … COLLATE ${this.keyCollation}, atau biarkan aplikasi membuat tabelnya.`
+          )
+      }
+    }
+    return out
+  }
+
   async describeEnsure(plans: TargetTablePlan[]): Promise<string[]> {
+    await this.detectKeyCollation()
     const out: string[] = []
     for (const plan of plans) {
       const ref = qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)
@@ -834,6 +1084,7 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
 
   async ensureTables(plans: TargetTablePlan[]): Promise<void> {
     const pool = this.getPool()
+    await this.detectKeyCollation()
     for (const plan of plans) {
       this.targetPlans.set(plan.id, plan)
       for (const sql of this.createSql(plan)) await pool.query(sql)
@@ -876,10 +1127,28 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     for (const p of plans) this.targetPlans.set(p.id, p)
   }
 
+  async targetForeignKeys(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]> {
+    const DEFAULT = this.cfg.database
+    const [rows] = await this.getPool().query<RowDataPacket[]>(
+      `SELECT CONSTRAINT_SCHEMA AS cs, TABLE_NAME AS ct, UNIQUE_CONSTRAINT_SCHEMA AS ps, REFERENCED_TABLE_NAME AS pt
+         FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE TABLE_NAME IN (?)`,
+      [plans.map((p) => p.name)]
+    )
+    const byName = new Map(plans.map((p) => [`${(p.namespace ?? DEFAULT).toLowerCase()}.${p.name.toLowerCase()}`, p.id]))
+    const out: { child: string; parent: string }[] = []
+    for (const r of rows) {
+      const child = byName.get(`${String(r.cs).toLowerCase()}.${String(r.ct).toLowerCase()}`)
+      const parent = byName.get(`${String(r.ps).toLowerCase()}.${String(r.pt).toLowerCase()}`)
+      if (child && parent && child !== parent) out.push({ child, parent })
+    }
+    return out
+  }
+
   async clearTable(plan: TargetTablePlan): Promise<void> {
     const pool = this.getPool()
     const ref = qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)
     if (plan.action === "recreate") {
+      await this.detectKeyCollation()
       await pool.query(`DROP TABLE IF EXISTS ${ref}`)
       for (const sql of this.createSql(plan)) await pool.query(sql)
       return
@@ -909,9 +1178,24 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return plan.columns.find((c) => c.name === name)?.type
   }
 
+  /** QA Q12: writes on a connection that died silently are cut off (see write-watchdog.ts). */
+  private watchdog = new WriteWatchdog(async (ids) => {
+    const conn = await mysql.createConnection({ ...mysqlOptions(this.cfg), connectTimeout: 10_000 })
+    conn.on("error", () => {})
+    try {
+      const [rows] = await conn.query<RowDataPacket[]>("SELECT ID AS id, COMMAND AS cmd FROM information_schema.PROCESSLIST WHERE ID IN (?)", [ids])
+      return new Map(rows.map((r) => [Number(r.id), r.cmd === "Sleep" ? "waiting" : "busy"] as const))
+    } finally {
+      await conn.end().catch(() => {})
+    }
+  })
+
   async write(ops: WriteOp[]): Promise<void> {
     if (!ops.length) return
     const conn = await this.getPool().getConnection()
+    const inner = (conn as unknown as { connection?: { threadId?: number; stream?: Socket } }).connection
+    const done = this.watchdog.begin(inner?.threadId, inner?.stream)
+    let dead = false
     try {
       await conn.beginTransaction()
       let i = 0
@@ -957,10 +1241,13 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
       }
       await conn.commit()
     } catch (err) {
-      await conn.rollback().catch(() => {})
+      dead = !(await conn.rollback().then(() => true, () => false))
       throw err
     } finally {
-      conn.release()
+      done()
+      // a connection whose rollback failed is broken: never hand it back to the pool
+      if (dead) conn.destroy()
+      else conn.release()
     }
   }
 

@@ -297,7 +297,7 @@ function JobCreateBody({
     setBusy(true)
     setError(null)
     try {
-      const res = await api<{ job: JobSummary }>("/api/jobs", {
+      const res = await api<{ job: JobSummary; warnings?: string[] }>("/api/jobs", {
         body: {
           name: finalName,
           pipelineId,
@@ -309,6 +309,8 @@ function JobCreateBody({
           start,
         },
       })
+      // e.g. MySQL foreign-key cascades the job cannot apply: also kept in the job log
+      if (res.warnings?.length) window.alert(`Job dibuat dengan peringatan:\n\n${res.warnings.join("\n\n")}`)
       // close first: closing may reset the URL, and onCreated usually navigates away
       onClose()
       onCreated(res.job)

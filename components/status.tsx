@@ -10,15 +10,18 @@ import {
   XCircleIcon,
 } from "lucide-react"
 import { Badge, StatusDot } from "@/components/ui/badge"
-import { STATUS_LABEL } from "@/lib/format"
+import { STATUS_LABEL, jobStatusText } from "@/lib/format"
 import type { JobStatus } from "@/lib/types"
 
 export function JobStatusBadge({
   status,
   desiredState,
+  openErrors = 0,
 }: {
   status: JobStatus
   desiredState?: "pause" | "cancel" | "stop" | null
+  /** QA Q20: a completed job with open error rows says so instead of a plain "Selesai" */
+  openErrors?: number
 }) {
   if (status === "running" && desiredState) {
     const text = {
@@ -56,6 +59,14 @@ export function JobStatusBadge({
         </Badge>
       )
     case "completed":
+      if (openErrors > 0) {
+        return (
+          <Badge variant="warning">
+            <AlertOctagonIcon />
+            {jobStatusText(status, openErrors)}
+          </Badge>
+        )
+      }
       return (
         <Badge variant="sage">
           <CheckCircle2Icon />

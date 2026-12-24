@@ -1,5 +1,5 @@
 import type { TableSchema } from "../core/canonical.js"
-import { compilePipeline, type CompiledPipeline } from "../core/compile.js"
+import { compilePipeline, type CompiledPipeline, type PlanIssue } from "../core/compile.js"
 import type { PipelineDefinition } from "../core/definition.js"
 import { createConnector } from "../connectors/registry.js"
 import type { DbType, Prerequisite } from "../connectors/types.js"
@@ -12,6 +12,7 @@ import { canonicalToSqlServer } from "../connectors/sqlserver/types.js"
 import { fitMysqlRow } from "../connectors/mysql/rowsize.js"
 import { canonicalToMongo } from "../connectors/mongodb/types.js"
 import { canonicalToOracle } from "../connectors/oracle/types.js"
+import { conflictsForConnections, sameTableMessage } from "../engine/same-table.js"
 
 export function typeMapperFor(type: DbType) {
   return {
@@ -72,11 +73,15 @@ export async function buildPlan(
   const targetRow = await getConnection(targetConnectionId)
   const target = createConnector(toConfig(targetRow))
   let statements: string[] = []
+  let collation: string[] = []
   try {
     statements = await target.describeEnsure(compiled.plans)
+    if (target.keyCollationIssues) collation = await target.keyCollationIssues(compiled.plans).catch(() => [])
   } finally {
     await target.close().catch(() => {})
   }
+  const same = await conflictsForConnections(sourceConnectionId, targetConnectionId, compiled).catch(() => [])
+  if (same.length) compiled.errors.push({ message: sameTableMessage(same) })
   let prerequisites: Prerequisite[] = []
   let prerequisitesError: string | undefined
   const tables = compiled.tables.map((t) => t.source)
@@ -88,7 +93,7 @@ export async function buildPlan(
   } finally {
     await source.close().catch(() => {})
   }
-  const warnings = [...compiled.warnings]
+  const warnings: PlanIssue[] = [...compiled.warnings, ...collation.map((message) => ({ message }))]
   for (const t of compiled.tables) {
     if (!t.hasKey) {
       warnings.push({

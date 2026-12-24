@@ -66,6 +66,13 @@ export async function buildServer(): Promise<FastifyInstance> {
     }
   })
 
+  // QA Rendah (F3): PostgreSQL text and jsonb cannot hold the NUL character; a name like "a\u0000b" reached the
+  // metadata database and came back as a 500. Rejected up front, before any route acts on the request.
+  app.addHook("preValidation", async (req, reply) => {
+    const path = nulPath(req.body)
+    if (path !== null) return reply.code(400).send({ error: `Data tidak valid: karakter NUL (\\u0000) tidak diizinkan${path ? ` di ${path}` : ""}` })
+  })
+
   app.setErrorHandler((error, req, reply) => {
     const err = error as Error & { statusCode?: number }
     if (err instanceof HttpError) {
@@ -76,6 +83,9 @@ export async function buildServer(): Promise<FastifyInstance> {
     }
     const status = err.statusCode
     if (status && status < 500) return reply.code(status).send({ error: err.message })
+    // text the metadata database cannot store (invalid byte sequence, NUL in jsonb): bad input, not a server fault
+    const code = (err as { code?: string }).code
+    if (code === "22021" || code === "22P05") return reply.code(400).send({ error: `Data tidak valid: ${err.message}` })
     log.error("kesalahan server", { url: req.url, method: req.method, error: err.message, stack: err.stack })
     return reply.code(500).send({ error: `Terjadi kesalahan di server: ${err.message}` })
   })
@@ -95,4 +105,17 @@ export async function buildServer(): Promise<FastifyInstance> {
   await app.register(notificationRoutes)
   await app.register(settingsRoutes)
   return app
+}
+
+/** Path of the first string or key holding a NUL character ("" for the body itself), or null when there is none. */
+export function nulPath(v: unknown, path = "", depth = 0): string | null {
+  if (typeof v === "string") return v.includes("\u0000") ? path : null
+  if (!v || typeof v !== "object" || depth > 64) return null
+  for (const [k, x] of Object.entries(v)) {
+    const p = path ? `${path}.${k}` : k
+    if (k.includes("\u0000")) return p
+    const found = nulPath(x, p, depth + 1)
+    if (found !== null) return found
+  }
+  return null
 }

@@ -1,8 +1,10 @@
 import oracledb from "oracledb"
+import { ConnectorClosedError } from "../closed.js"
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
 import { normalizeForCompare } from "../../core/canonical.js"
 import { RowAccumulator, RowBudget } from "../batching.js"
 import type {
+  SourceObjects,
   CdcBacklog,
   CdcPosition,
   CdcResources,
@@ -63,6 +65,8 @@ export function oracleConnectOptions(cfg: ConnectionConfig, service = cfg.databa
     // "require": TLS without checking that the certificate name matches the host
     ...(cfg.options.ssl === "require" ? { sslServerDNMatch: false } : {}),
     connectTimeout: 15,
+    // QA Q12: TCP keepalive after 1 minute idle (the smallest unit node-oracledb accepts)
+    expireTime: 1,
   } as oracledb.ConnectionAttributes
 }
 
@@ -152,7 +156,11 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     } as oracledb.PoolAttributes)
   }
 
+  /** Set by close(): pools are not opened again (see closed.ts). */
+  private closed = false
+
   async getPool(): Promise<Pool> {
+    if (this.closed) throw new ConnectorClosedError()
     if (this.pool) return this.pool
     this.poolPromise ??= this.createPool().then((p) => (this.pool = p))
     try {
@@ -164,6 +172,7 @@ export class OracleConnector implements SourceConnector, TargetConnector {
   }
 
   private async getReaderPool(): Promise<Pool> {
+    if (this.closed) throw new ConnectorClosedError()
     this.readerPool ??= this.createPool()
     try {
       return await this.readerPool
@@ -193,6 +202,7 @@ export class OracleConnector implements SourceConnector, TargetConnector {
   }
 
   async close(): Promise<void> {
+    this.closed = true
     const pools = [this.poolPromise, this.readerPool]
     this.pool = null
     this.poolPromise = null
@@ -410,6 +420,17 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     return [...tables.values()]
   }
 
+  async sampleRandom(table: TableSchema, limit: number, total: number): Promise<Row[]> {
+    const n = Math.max(1, Math.min(limit, 1000))
+    // oversample 1.5× then shuffle, so the LIMIT does not cut the end of the table
+    const pct = total > n ? Math.min(100, (150 * n) / total) : 100
+    const sample = pct < 100 ? ` SAMPLE (${Math.max(0.000001, pct).toFixed(6)})` : ""
+    const rows = await this.query(
+      `SELECT ${oracleSelectList(table.columns)} FROM ${qualifiedOra(table.namespace, table.name)}${sample} t ORDER BY DBMS_RANDOM.VALUE FETCH FIRST ${n} ROWS ONLY`
+    )
+    return rows.map((r) => canonicalOracleRow(r, table))
+  }
+
   async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
     // t.col: ORDER BY resolves a bare name to the select list's alias first (date/time columns are selected as text)
     const order = table.primaryKey.length ? ` ORDER BY ${table.primaryKey.map((k) => `t.${quoteOra(k)}`).join(", ")}` : ""
@@ -438,6 +459,76 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     const ns = table.namespace ?? (await this.currentSchema())
     const [r] = await this.query<{ N: string }>(`SELECT COUNT(*) AS N FROM ${qualifiedOra(ns, table.name)}${where}`, binds as oracledb.BindParameters)
     return Number(r.N)
+  }
+
+  async describeObjects(tables: TableSchema[]): Promise<SourceObjects[]> {
+    const out: SourceObjects[] = []
+    for (const t of tables) {
+      const owner = t.namespace ?? (await this.currentSchema())
+      const o: SourceObjects = { table: t.key, indexes: [], foreignKeys: [], defaults: [], checks: [], identity: null }
+      const idx = await this.query<{ N: string; U: string; C: string; E: string | null }>(
+        `SELECT i.index_name AS N, i.uniqueness AS U, c.column_name AS C, e.column_expression AS E
+           FROM all_indexes i JOIN all_ind_columns c ON c.index_owner = i.owner AND c.index_name = i.index_name
+           LEFT JOIN all_ind_expressions e ON e.index_owner = c.index_owner AND e.index_name = c.index_name AND e.column_position = c.column_position
+          WHERE i.table_owner = :o AND i.table_name = :t AND i.index_type NOT IN ('LOB')
+            AND NOT EXISTS (SELECT 1 FROM all_constraints k WHERE k.owner = i.table_owner AND k.table_name = i.table_name AND k.constraint_type = 'P' AND k.index_name = i.index_name)
+          ORDER BY i.index_name, c.column_position`,
+        { o: owner, t: t.name }
+      )
+      const byName = new Map<string, SourceObjects["indexes"][number]>()
+      for (const r of idx) {
+        let ix = byName.get(r.N)
+        if (!ix) {
+          ix = { name: r.N, unique: r.U === "UNIQUE", columns: [] }
+          byName.set(r.N, ix)
+          o.indexes.push(ix)
+        }
+        if (r.E) ix.expression = r.E
+        else ix.columns.push(r.C)
+      }
+      const fks = await this.query<{ N: string; D: string; RO: string; RT: string; C: string; RC: string }>(
+        `SELECT c.constraint_name AS N, c.delete_rule AS D, r.owner AS RO, r.table_name AS RT, cc.column_name AS C, rc.column_name AS RC
+           FROM all_constraints c JOIN all_constraints r ON r.owner = c.r_owner AND r.constraint_name = c.r_constraint_name
+           JOIN all_cons_columns cc ON cc.owner = c.owner AND cc.constraint_name = c.constraint_name
+           JOIN all_cons_columns rc ON rc.owner = r.owner AND rc.constraint_name = r.constraint_name AND rc.position = cc.position
+          WHERE c.owner = :o AND c.table_name = :t AND c.constraint_type = 'R' ORDER BY c.constraint_name, cc.position`,
+        { o: owner, t: t.name }
+      )
+      const fkBy = new Map<string, SourceObjects["foreignKeys"][number]>()
+      for (const r of fks) {
+        let fk = fkBy.get(r.N)
+        if (!fk) {
+          fk = { name: r.N, columns: [], refTable: `${r.RO}.${r.RT}`, refColumns: [], onDelete: r.D, onUpdate: "NO ACTION" }
+          fkBy.set(r.N, fk)
+          o.foreignKeys.push(fk)
+        }
+        fk.columns.push(r.C)
+        fk.refColumns.push(r.RC)
+      }
+      // search_condition_vc (12.2+): the LONG column cannot be read in SQL; NOT NULL checks are left out
+      for (const r of await this.query<{ N: string; E: string | null; G: string }>(
+        `SELECT constraint_name AS N, search_condition_vc AS E, generated AS G FROM all_constraints
+          WHERE owner = :o AND table_name = :t AND constraint_type = 'C' ORDER BY constraint_name`,
+        { o: owner, t: t.name }
+      ).catch(() => [])) {
+        if (!r.E || (r.G === "GENERATED NAME" && /^\s*"?[^"]+"? IS NOT NULL\s*$/i.test(r.E))) continue
+        o.checks.push({ name: r.N, expression: r.E })
+      }
+      for (const r of await this.query<{ C: string; I: string; D: string | null }>(
+        `SELECT column_name AS C, identity_column AS I, data_default_vc AS D FROM all_tab_cols
+          WHERE owner = :o AND table_name = :t AND hidden_column = 'NO' AND virtual_column = 'NO' ORDER BY column_id`,
+        { o: owner, t: t.name }
+      ).catch(() => [])) {
+        if (r.I === "YES" || /\.nextval\b/i.test(r.D ?? "")) {
+          o.identity ??= r.C
+          continue
+        }
+        if (!r.D || /^\s*NULL\s*$/i.test(r.D)) continue
+        o.defaults.push({ column: r.C, expression: r.D.trim(), ...classifyOraDefault(r.D) })
+      }
+      out.push(o)
+    }
+    return out
   }
 
   async checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]> {
@@ -896,6 +987,21 @@ export class OracleConnector implements SourceConnector, TargetConnector {
 
   // ------------------------------------------------------------------ target
 
+  /**
+   * TableIdentity (see connectors/types.ts): the container database id (a cloned PDB gets a new one) and the unique
+   * database name, then the table's object_id.
+   */
+  async tableIdentity(ref: { namespace?: string; name: string }): Promise<string | null> {
+    const owner = ref.namespace || (await this.currentSchema())
+    const [r] = await this.query<{ DBID: string; UNQ: string; OID: number | null }>(
+      `SELECT SYS_CONTEXT('USERENV', 'CON_DBID') AS DBID, SYS_CONTEXT('USERENV', 'DB_UNIQUE_NAME') AS UNQ,
+              (SELECT MIN(object_id) FROM all_objects WHERE owner = :o AND object_name = :n AND object_type = 'TABLE') AS OID
+         FROM dual`,
+      { o: owner, n: ref.name }
+    )
+    return r?.OID ? `ora:${r.DBID}:${r.UNQ}:${r.OID}` : null
+  }
+
   nativeTypeFor(col: { type: CanonicalType; length?: number; precision?: number; scale?: number; isKey: boolean }) {
     return canonicalToOracle(col)
   }
@@ -988,6 +1094,47 @@ export class OracleConnector implements SourceConnector, TargetConnector {
 
   registerPlans(plans: TargetTablePlan[]) {
     for (const p of plans) this.targetPlans.set(p.id, p)
+  }
+
+  async advanceSequences(plan: TargetTablePlan): Promise<string[]> {
+    const schema = await this.schemaOf(plan)
+    const ref = qualifiedOra(schema, plan.name)
+    const cols = await this.query<{ C: string; S: string; N: string; ON_NULL: string }>(
+      `SELECT i.column_name AS C, i.sequence_name AS S, TO_CHAR(q.last_number) AS N, c.default_on_null AS ON_NULL
+         FROM all_tab_identity_cols i
+         JOIN all_sequences q ON q.sequence_owner = i.owner AND q.sequence_name = i.sequence_name
+         JOIN all_tab_columns c ON c.owner = i.owner AND c.table_name = i.table_name AND c.column_name = i.column_name
+        WHERE i.owner = :1 AND i.table_name = :2 AND i.generation_type = 'BY DEFAULT'`,
+      [schema, plan.name]
+    ).catch(() => [])
+    const out: string[] = []
+    for (const c of cols) {
+      const [m] = await this.query<{ M: string | null }>(`SELECT TO_CHAR(MAX(${quoteOra(c.C)})) AS M FROM ${ref}`)
+      // last_number is the next value the sequence hands out (or beyond it, with its cache): only behind is moved
+      if (m?.M == null || BigInt(m.M) < BigInt(c.N)) continue
+      await this.query(`ALTER TABLE ${ref} MODIFY (${quoteOra(c.C)} GENERATED BY DEFAULT${c.ON_NULL === "YES" ? " ON NULL" : ""} AS IDENTITY (START WITH LIMIT VALUE))`)
+      out.push(`Identity ${plan.name}.${c.C} dimajukan melewati ${m.M}`)
+    }
+    return out
+  }
+
+  async targetForeignKeys(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]> {
+    const DEFAULT = await this.currentSchema()
+    const rows = await this.query<{ cs: string; ct: string; ps: string; pt: string }>(
+      `SELECT c.owner AS "cs", c.table_name AS "ct", r.owner AS "ps", r.table_name AS "pt"
+         FROM all_constraints c JOIN all_constraints r ON r.owner = c.r_owner AND r.constraint_name = c.r_constraint_name
+        WHERE c.constraint_type = 'R' AND c.table_name IN (${plans.map((_, i) => `:${i + 1}`).join(", ")})`,
+      plans.map((p) => p.name)
+    )
+    .catch(() => [] as { cs: string; ct: string; ps: string; pt: string }[])
+    const byName = new Map(plans.map((p) => [`${(p.namespace ?? DEFAULT).toLowerCase()}.${p.name.toLowerCase()}`, p.id]))
+    const out: { child: string; parent: string }[] = []
+    for (const r of rows) {
+      const child = byName.get(`${String(r.cs).toLowerCase()}.${String(r.ct).toLowerCase()}`)
+      const parent = byName.get(`${String(r.ps).toLowerCase()}.${String(r.pt).toLowerCase()}`)
+      if (child && parent && child !== parent) out.push({ child, parent })
+    }
+    return out
   }
 
   async clearTable(plan: TargetTablePlan): Promise<void> {
@@ -1310,4 +1457,15 @@ function explainSnapshotError(err: unknown): unknown {
     )
   }
   return err
+}
+
+/** An Oracle column default as a portable literal, the current time, a random UUID, or other. */
+export function classifyOraDefault(def: string): { kind: "literal" | "now" | "uuid" | "other"; literal?: string | number | boolean } {
+  const e = def.trim()
+  if (/^(SYSDATE|SYSTIMESTAMP|CURRENT_DATE|CURRENT_TIMESTAMP|LOCALTIMESTAMP)(\(\d\))?$/i.test(e)) return { kind: "now" }
+  if (/^SYS_GUID\(\)$/i.test(e)) return { kind: "uuid" }
+  const str = /^'((?:[^']|'')*)'$/s.exec(e)
+  if (str) return { kind: "literal", literal: str[1].replace(/''/g, "'") }
+  if (/^-?\d+(\.\d+)?$/.test(e)) return { kind: "literal", literal: Number(e) }
+  return { kind: "other" }
 }

@@ -114,6 +114,19 @@ export const STATUS_LABEL: Record<JobStatus, string> = {
   cancelled: "Dibatalkan",
 }
 
+/** QA Q20: status text of a job; a completed job with open error rows is not plainly "Selesai". */
+export function jobStatusText(status: JobStatus, openErrors = 0): string {
+  if (status === "completed" && openErrors > 0) return `${STATUS_LABEL.completed} dengan ${openErrors.toLocaleString("id-ID")} baris gagal`
+  return STATUS_LABEL[status]
+}
+
+/** QA Q20: the note under a finished snapshot's progress; error rows are not a statistics estimate. */
+export function snapshotDoneNote(openErrors: number): string {
+  return openErrors > 0
+    ? `Semua tabel sudah dibaca, tetapi ${openErrors.toLocaleString("id-ID")} baris gagal ditulis ke target dan menunggu di tab Baris gagal. Selisih itu bukan karena perkiraan statistik.`
+    : "Semua tabel sudah disalin. Angka di sumber adalah perkiraan statistik database, jadi bisa berbeda sedikit dari jumlah yang ditulis."
+}
+
 export const PHASE_LABEL: Record<string, string> = {
   starting: "Memulai",
   introspecting: "Membaca skema",

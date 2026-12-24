@@ -1,17 +1,21 @@
+import { fillUnchangedColumns } from "./unchanged.js"
+import { foreignKeyLevels } from "./fk-order.js"
+import { CascadeExpander, describeCascadeIssue } from "./cascade.js"
 import { SourceProgress } from "./source-lag.js"
 import { pool } from "../db/pool.js"
-import type { TableSchema } from "../core/canonical.js"
+import { normalizeForCompare, type TableSchema } from "../core/canonical.js"
 import { compilePipeline, type CompiledPipeline, type CompiledTable } from "../core/compile.js"
+import { conflictsForCompiled, sameTableMessage } from "./same-table.js"
 import type { JobSettings } from "../core/definition.js"
 import { transformEvents } from "../core/transform.js"
 import { decodeStorable, encodeStorable } from "../core/serde.js"
-import { createConnector, isTransientError, type Connector } from "../connectors/registry.js"
+import { createConnector, isPermissionError, isTransientError, type Connector } from "../connectors/registry.js"
 import type { CdcPosition, CdcStream, CdcTransaction, ChangeEvent, ChunkState, SnapshotPoint } from "../connectors/types.js"
 import { SnapshotSchemaChangedError } from "../connectors/types.js"
 import { getConnection, getSchemaFor, mergeSchemaCache, toConfig } from "../connections/repo.js"
 import { getCheckpoint, getJobTables, jobSettings, type JobRow, type JobTableRow } from "../jobs/repo.js"
 import { whenAborted, JobMetrics, PgKeyMap, SourceClock, jobLog, saveErrorRecords, throttle, type PendingError } from "./support.js"
-import { writeWithIsolation } from "./writer.js"
+import { TargetPermissionError, writeWithIsolation } from "./writer.js"
 import { approxRowBytes, batchMaxBytes } from "../connectors/batching.js"
 import { diffColumns, evolveMapping, isEmptyDiff, observedDrift, widenFromDocuments, type SchemaDiff } from "./schema-evolution.js"
 import { targetName } from "../core/draft.js"
@@ -34,6 +38,14 @@ const KEYED = new Set(["primaryKey", "uniqueKey", "customKey"])
 
 /** Configuration problems that retrying will not fix. */
 export class JobConfigError extends Error {}
+
+/** Waits for a cleanup step at most `ms`; its errors are ignored. */
+async function bounded(p: Promise<unknown> | undefined, ms = 15_000): Promise<void> {
+  if (!p) return
+  let timer: NodeJS.Timeout | undefined
+  await Promise.race([p.catch(() => {}), new Promise<void>((r) => (timer = setTimeout(r, ms)))])
+  clearTimeout(timer)
+}
 
 const MAX_ERROR_RECORDS = 10_000
 
@@ -198,17 +210,22 @@ export class JobRunner {
       return await this.outcomeForStop()
     } catch (err) {
       if (err instanceof StopRequested || this.stop.signal.aborted) return await this.outcomeForStop()
-      const message = (err as Error).message
+      let message = (err as Error).message
+      // QA Q17: a privilege missing elsewhere (creating tables, reading the source) says what to do as well
+      if (isPermissionError(err) && !(err instanceof TargetPermissionError))
+        message = `Izin ditolak: ${message}. Beri akun koneksi hak yang dibutuhkan, lalu klik "Lanjutkan dari checkpoint".`
       await this.log("error", `Job gagal: ${message}`)
       return { status: "failed", error: message, transient: !(err instanceof JobConfigError) && isTransientError(err) }
     } finally {
       this.finished = true
       for (const t of this.timers) clearInterval(t)
-      if (this.stream) await this.stream.stop().catch(() => {})
+      // QA Q12: closing a connection that died silently never returns (pg Pool.end waits for the client stuck on
+      // it); bounded, so the job ends and its retry starts from the checkpoint
+      if (this.stream) await bounded(this.stream.stop())
       await this.keyMap.flush().catch(() => {})
       await this.metrics.persist(this.job.id).catch(() => {})
-      await this.source?.close().catch(() => {})
-      await this.target?.close().catch(() => {})
+      await bounded(this.source?.close())
+      await bounded(this.target?.close())
     }
   }
 
@@ -227,6 +244,8 @@ export class JobRunner {
         return { status: "cancelled" }
       case "stop":
         this.metrics.phase = "completed"
+        // rows inserted through CDC carry their key as well
+        for (const t of this.compiled.tables) await this.advanceSequences(t)
         await this.cleanupResources()
         await this.log("info", "CDC dihentikan dan job diselesaikan")
         return { status: "completed" }
@@ -299,7 +318,13 @@ export class JobRunner {
         )
       }
     }
+    // Last check before anything is created, dropped, truncated or written: the target must not be a source table
+    // (the connections may have been edited, or a DNS name moved, since the job was created).
+    const same = await conflictsForCompiled(this.source, this.target, this.compiled)
+    if (same.length) throw new JobConfigError(sameTableMessage(same))
     await this.target.ensureTables(this.compiled.plans)
+      // QA Q10: an existing target table whose key collation merges different source keys
+      if (this.target.keyCollationIssues) for (const w of await this.target.keyCollationIssues(this.compiled.plans).catch(() => [])) await this.log("warn", w)
     for (const w of pendingWiden) await this.widenTarget(this.compiled.byKey.get(w.key), w.diff)
 
     // job_tables rows for every table
@@ -387,19 +412,22 @@ export class JobRunner {
       })
       .sort((a, b) => Number(Boolean(a.embed)) - Number(Boolean(b.embed)))
     await this.log("info", `Snapshot ${todo.length} tabel (paralel ${this.settings.tableParallelism})`)
+    const stages = await this.snapshotStages(todo)
     const progressTimer = this.startSnapshotProgress()
 
     const failures: string[] = []
-    let next = 0
-    const workers = Array.from({ length: Math.min(this.settings.tableParallelism, todo.length) }, async () => {
-      while (next < todo.length) {
+    const results: PromiseSettledResult<void>[] = []
+    for (const stage of stages) {
+      let next = 0
+      const workers = Array.from({ length: Math.min(this.settings.tableParallelism, stage.length) }, async () => {
+      while (next < stage.length) {
         this.checkStop()
-        const t = todo[next++]
+        const t = stage[next++]
         try {
           await this.snapshotTableFollowingDdl(t)
         } catch (err) {
           if (err instanceof StopRequested || this.stop.signal.aborted) throw new StopRequested()
-          if (isTransientError(err)) throw err
+          if (isTransientError(err) || err instanceof TargetPermissionError) throw err
           failures.push(`${t.key}: ${(err as Error).message}`)
           await pool.query("UPDATE job_tables SET phase = 'failed', error = $3, updated_at = now() WHERE job_id = $1 AND table_key = $2", [
             this.job.id,
@@ -409,8 +437,11 @@ export class JobRunner {
           await this.log("error", `Snapshot tabel ${t.key} gagal: ${(err as Error).message}`)
         }
       }
-    })
-    const results = await Promise.allSettled(workers)
+      })
+      results.push(...(await Promise.allSettled(workers)))
+      // a failed stage stops here: its children would only fail on the missing parents
+      if (results.some((r) => r.status === "rejected") || failures.length) break
+    }
     clearInterval(progressTimer)
     const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined
     if (rejected) throw rejected.reason
@@ -418,6 +449,54 @@ export class JobRunner {
 
     await pool.query("UPDATE jobs SET snapshot_completed_at = now(), updated_at = now() WHERE id = $1", [this.job.id])
     await this.log("info", "Snapshot selesai untuk semua tabel")
+    // QA Q11: the copy carries rows and the primary key only
+    await this.log(
+      "info",
+      "Yang disalin hanya baris dan kunci utama: indeks, unik, foreign key, default, check, dan sequence/identity/AUTO_INCREMENT tidak dibuat di target. Ambil skrip SQL-nya di tab \"Siap pindah\" dan jalankan sendiri sebelum aplikasi dialihkan."
+    )
+  }
+
+  /** QA Q11/E7: target sequences of a table created beforehand follow the copied keys (a failure is only logged). */
+  private async advanceSequences(t: CompiledTable) {
+    if (!t.plan || !this.target.advanceSequences) return
+    try {
+      for (const m of await this.target.advanceSequences(t.plan)) await this.log("info", m)
+    } catch (err) {
+      await this.log("warn", `Sequence target ${t.key} tidak bisa dimajukan: ${(err as Error).message}. Jalankan skrip di tab "Siap pindah" sebelum aplikasi menulis ke target.`)
+    }
+  }
+
+  /** Notes from the source about values it had to change (e.g. MySQL zero dates read as NULL). */
+  private async logSourceNotices() {
+    for (const n of this.source.takeNotices?.(this.compiled.tables.map((t) => t.source)) ?? []) await this.log("warn", n)
+  }
+
+  /**
+   * QA Q16: groups of tables to copy one after the other, parents before children when the target has foreign keys
+   * between them. Embedded tables (MongoDB documents) still follow their parent collections.
+   */
+  private async snapshotStages(todo: CompiledTable[]): Promise<CompiledTable[][]> {
+    const plain = todo.filter((t) => t.plan && !t.embed)
+    const rest = todo.filter((t) => !(t.plan && !t.embed))
+    const edges =
+      this.target.targetForeignKeys && plain.length > 1
+        ? await this.target.targetForeignKeys(this.compiled.tables.filter((t) => t.plan && !t.embed).map((t) => t.plan!)).catch(() => [])
+        : []
+    if (!edges.length) return [todo]
+    const byPlan = new Map(plain.map((t) => [t.plan!.id, t]))
+    const { levels, cycle } = foreignKeyLevels([...byPlan.keys()], edges)
+    const stages = levels.map((l) => l.map((id) => byPlan.get(id)!))
+    if (cycle.length) {
+      await this.log(
+        "warn",
+        `Foreign key di target membentuk siklus antara ${cycle.map((id) => byPlan.get(id)!.plan!.name).join(", ")}: urutan induk-anak tidak bisa dipenuhi, baris yang menunjuk baris yang belum tersalin akan masuk daftar Baris gagal. Nonaktifkan foreign key itu selama snapshot (atau buat setelahnya lewat tab "Siap pindah"), lalu coba ulang Baris gagal.`
+      )
+      stages.push(cycle.map((id) => byPlan.get(id)!))
+    }
+    if (stages.length > 1)
+      await this.log("info", `Target punya foreign key: tabel disalin bertahap, induk lebih dulu (${stages.map((g) => g.map((t) => t.plan!.name).join(", ")).join(" → ")})`)
+    if (rest.length) stages.push(rest)
+    return stages
   }
 
   /**
@@ -470,7 +549,9 @@ export class JobRunner {
   private async snapshotTableFollowingDdl(t: CompiledTable) {
     for (let restart = 0; ; restart++) {
       try {
-        return await this.snapshotTable(t, false)
+        const done = await this.snapshotTable(t, false)
+        await this.logSourceNotices()
+        return done
       } catch (err) {
         if (!(err instanceof SnapshotSchemaChangedError) || restart >= 3) throw err
         this.checkStop()
@@ -487,6 +568,43 @@ export class JobRunner {
         await pool.query("UPDATE job_tables SET chunks = '[]', needs_clear = true, updated_at = now() WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key])
       }
     }
+  }
+
+  /**
+   * QA Q19: whether a rerun can overwrite the target table in place (upsert, then delete rows gone from the source)
+   * instead of emptying it first. Needs a key that maps one-to-one onto the target, between relational databases, with
+   * no processor that drops rows or changes the key; otherwise the table is emptied as before.
+   */
+  private canRerunInPlace(t: CompiledTable): boolean {
+    if (!t.hasKey || !KEYED.has(t.strategy) || !t.plan || t.embed || t.arrays.length) return false
+    if (t.sourceType === "mongodb" || t.targetType === "mongodb") return false
+    if (t.keyTargets.length !== t.identityColumns.length) return false
+    const keys = new Set([...t.identityColumns, ...t.keyTargets.map((k) => k.source)])
+    if (t.processors.some((p) => p.kind === "filter" || p.kind === "flatten" || p.kind === "lookup" || p.writes.some((w) => keys.has(w)))) return false
+    return t.keyTargets.every((k, i) => k.source === t.identityColumns[i] && k.type === t.source.columns.find((c) => c.name === k.source)?.type)
+  }
+
+  /** Deletes target rows whose key no longer exists at the source (after an in-place rerun). */
+  private async pruneOrphans(t: CompiledTable) {
+    const plan = t.plan!
+    const keys = t.keyTargets
+    const norm = (vals: unknown[]) => vals.map((v, i) => normalizeForCompare(v, keys[i].type)).join("\u0001")
+    // collected first and deleted after the scan: deleting while the scan holds its read open could block on it
+    const gone: Record<string, unknown>[] = []
+    await this.target.scanAll(plan, 2000, async (rows) => {
+      this.checkStop()
+      const wanted = rows.map((r) => keys.map((k) => r[k.target]))
+      const found = await this.source.readByKeys(t.source, t.identityColumns, wanted)
+      const present = new Set(found.map((r) => norm(t.identityColumns.map((c) => r[c]))))
+      for (let i = 0; i < rows.length; i++) {
+        if (!present.has(norm(wanted[i]))) gone.push(Object.fromEntries(keys.map((k) => [k.target, rows[i][k.target]])))
+      }
+    })
+    for (let i = 0; i < gone.length; i += 500) {
+      this.checkStop()
+      await this.target.write(gone.slice(i, i + 500).map((key) => ({ kind: "delete" as const, table: plan.id, key })))
+    }
+    if (gone.length) await this.log("info", `${gone.length.toLocaleString("id-ID")} baris di target ${t.key} tidak ada lagi di sumber dan dihapus`)
   }
 
   private async snapshotTable(t: CompiledTable, refresh: boolean) {
@@ -511,6 +629,9 @@ export class JobRunner {
     }
     let chunks: ChunkState[]
     let attempt = row.snapshot_attempt
+    // QA Q19: a rerun keeps a keyed table in place instead of emptying it (readers saw 0 rows; see canRerunInPlace).
+    // needs_clear stays set until the orphan pass is done, so a resumed run still removes them.
+    let inPlace = resumable && row.needs_clear && this.canRerunInPlace(t)
 
     if (resumable) {
       chunks = (decodeStorable(row.chunks) as ChunkState[]).map((c) => ({ ...c }))
@@ -525,6 +646,9 @@ export class JobRunner {
       if (useShadow) {
         await this.target.clearTable(t.shadowPlan!)
         await this.target.ensureTables([t.shadowPlan!])
+      } else if (row.needs_clear && this.canRerunInPlace(t)) {
+        inPlace = true
+        await this.log("info", `Target ${t.key} tidak dikosongkan: baris ditimpa dengan data sumber terbaru, lalu baris yang sudah tidak ada di sumber dihapus`)
       } else if (row.needs_clear || !t.hasKey) {
         // tables without a key can't be upserted: start from an empty target, otherwise rows double
         await this.clearTargetFor(t)
@@ -561,7 +685,7 @@ export class JobRunner {
 
       await pool.query(
         `UPDATE job_tables SET phase = 'snapshotting', snapshot_attempt = $3, snapshot_point = $4, chunks = $5,
-                needs_clear = false, error = NULL, estimated_rows = $6, updated_at = now()
+                needs_clear = $7, error = NULL, estimated_rows = $6, updated_at = now()
           WHERE job_id = $1 AND table_key = $2`,
         [
           this.job.id,
@@ -570,6 +694,7 @@ export class JobRunner {
           point ? JSON.stringify(point) : null,
           JSON.stringify(encodeStorable(chunks)),
           counters.estimated,
+          inPlace,
         ]
       )
       row.phase = "snapshotting"
@@ -612,10 +737,16 @@ export class JobRunner {
         })
       )
       this.checkStop()
+      if (inPlace) {
+        await this.pruneOrphans(t)
+        await pool.query("UPDATE job_tables SET needs_clear = false WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key])
+        row.needs_clear = false
+      }
       if (useShadow) {
         await this.target.swapShadow(t.plan!, t.shadowPlan!)
         await pool.query("UPDATE job_tables SET last_refresh_at = now() WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key])
       }
+      await this.advanceSequences(t)
       const phase = "snapshotted"
       await pool.query("UPDATE job_tables SET phase = $3, updated_at = now() WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key, phase])
       row.phase = phase
@@ -866,6 +997,21 @@ export class JobRunner {
     )
     const from = (checkpoint.cdc_position ?? checkpoint.cdc_start) as CdcPosition
     if (!from) throw new JobConfigError("Posisi awal CDC tidak ada; ulangi snapshot")
+    // QA Q3: foreign-key cascades the source does not log (MySQL) are applied by the job itself where provable
+    let cascade: CascadeExpander | null = null
+    if (this.source.cascadeRules) {
+      const rules = await this.source.cascadeRules(this.compiled.tables.map((t) => t.source))
+      cascade = new CascadeExpander(rules, this.compiled.byKey, this.source, this.target)
+      for (const issue of cascade.issues) await this.log("warn", describeCascadeIssue(issue))
+      if (cascade.active) await this.log("info", "Perubahan berantai foreign key (CASCADE/SET NULL) diterapkan job di target", { rules: rules.map((r) => r.name) })
+      if (!cascade.active) cascade = null
+    }
+    const cascadeWarned = new Set<string>()
+    const cascadeWarn = (msg: string) => {
+      if (cascadeWarned.has(msg)) return
+      cascadeWarned.add(msg)
+      void this.log("warn", msg)
+    }
     const cdc = this.metrics.cdc
     const describe = (p: unknown) => {
       try {
@@ -953,22 +1099,43 @@ export class JobRunner {
       applyingOldestMs = localTs(txs.find((t) => t.timestampMs)) ?? Date.now()
       cdc.writer.applying = true
       try {
-        const items: { table: CompiledTable; event: ChangeEvent }[] = []
+        // QA Q6: columns the source left out (unchanged TOAST) are filled in where the row is written anew
+        const applyCdc = async (list: { table: CompiledTable; event: ChangeEvent }[]) => {
+          await fillUnchangedColumns(list, this.source)
+          await this.applyEvents(list, "cdc")
+        }
+        let items: { table: CompiledTable; event: ChangeEvent }[] = []
+        const all: { table: CompiledTable; event: ChangeEvent }[] = []
+        const take = (tx: CdcTransaction, ev: ChangeEvent) => {
+          const t = this.compiled.byKey.get(ev.tableKey)
+          if (!t) return
+          const counters = this.metrics.table(t.key)
+          counters.cdcEvents++
+          const point = skipPoints.get(t.key)
+          if (point && this.source.comparePoints(tx.commit, point) < 0) {
+            counters.skipped++
+            return
+          }
+          items.push({ table: t, event: ev })
+          all.push({ table: t, event: ev })
+        }
         for (const tx of txs) {
           for (const ev of tx.events) {
-            const t = this.compiled.byKey.get(ev.tableKey)
-            if (!t) continue
-            const counters = this.metrics.table(t.key)
-            counters.cdcEvents++
-            const point = skipPoints.get(t.key)
-            if (point && this.source.comparePoints(tx.commit, point) < 0) {
-              counters.skipped++
+            if (cascade?.cascades(ev) && this.compiled.byKey.has(ev.tableKey)) {
+              // the child rows are looked up in the target: everything before this change must be written first
+              if (items.length) await applyCdc(items)
+              items = []
+              const extra = await cascade.expand(ev, cascadeWarn)
+              for (const e of extra.before) take(tx, e)
+              take(tx, ev)
+              for (const e of extra.after) take(tx, e)
               continue
             }
-            items.push({ table: t, event: ev })
+            take(tx, ev)
           }
         }
-        await this.applyEvents(items, "cdc")
+        await applyCdc(items)
+        items = all
         const last = txs[txs.length - 1]
         await pool.query("UPDATE job_checkpoints SET cdc_position = $2, updated_at = now() WHERE job_id = $1", [
           this.job.id,
@@ -1064,6 +1231,11 @@ export class JobRunner {
 
     // live lag + process state, once a second (GoldenGate "lag" and "time since checkpoint")
     let lastState: string = cdc.state
+    // QA Q12: a stream that stays stalled reconnects from the checkpoint by itself instead of waiting forever
+    let stalledSince: number | null = null
+    /** Start of the running source backlog probe: one that never returns sits on a dead pooled connection. */
+    let backlogProbeSince: number | null = null
+    const STUCK_MS = Number(process.env.RM_CDC_STUCK_MS) > 0 ? Number(process.env.RM_CDC_STUCK_MS) : 120_000
     let lastStatsLog = Date.now()
     let appliedAtLastLog = 0
     const IDLE_FRESH_MS = 90_000
@@ -1092,6 +1264,25 @@ export class JobRunner {
       }
       cdc.writer.pendingEvents = bufferedEvents
       this.metrics.sampleCdc()
+      if (backlogProbeSince !== null && now - backlogProbeSince >= STUCK_MS && !fatal) {
+        fatal = Object.assign(
+          new Error(`Pemeriksaan log sumber tidak menjawab ${formatMs(now - backlogProbeSince)} (koneksi kemungkinan putus tanpa pemberitahuan). Menyambung ulang dari checkpoint.`),
+          { code: "ETIMEDOUT" }
+        )
+        rejectFatal(fatal)
+      }
+      if (cdc.state === "stalled") {
+        stalledSince ??= now
+        if (now - stalledSince >= STUCK_MS && !fatal) {
+          fatal = Object.assign(
+            new Error(
+              `CDC macet ${formatMs(now - stalledSince)}: sumber punya perubahan baru tetapi tidak ada yang terbaca (koneksi kemungkinan putus tanpa pemberitahuan). Menyambung ulang dari checkpoint ${cdc.writer.positionLabel ?? ""}.`.trim()
+            ),
+            { code: "ETIMEDOUT" }
+          )
+          rejectFatal(fatal)
+        }
+      } else stalledSince = null
       if (clock.supported) {
         void clock.refresh().then(() => {
           if (clock.measured) cdc.sourceClockOffsetMs = clock.offsetMs
@@ -1134,6 +1325,7 @@ export class JobRunner {
       }
       // a periodic statistics line, like a GoldenGate report file
       const every = cdc.state === "idle" ? 15 * 60_000 : 60_000
+      if (now - lastStatsLog >= 60_000) await this.logSourceNotices()
       if (now - lastStatsLog >= every) {
         const applied = cdc.writer.events - appliedAtLastLog
         appliedAtLastLog = cdc.writer.events
@@ -1191,6 +1383,7 @@ export class JobRunner {
       let lastWarning: string | null = null
       let probing = false
       const probe = async () => {
+        backlogProbeSince = Date.now()
         try {
           const b = await this.source.cdcBacklog!({
             resources: checkpoint.resources ?? {},
@@ -1211,6 +1404,8 @@ export class JobRunner {
             checkedAt: new Date().toISOString(),
             error: (err as Error).message,
           }
+        } finally {
+          backlogProbeSince = null
         }
       }
       void probe()
@@ -1243,7 +1438,7 @@ export class JobRunner {
     } finally {
       const s = this.stream
       this.stream = null
-      await s.stop().catch(() => {})
+      await bounded(s.stop())
       // write what is already buffered (complete transactions only); a cancelled job drops it (B4)
       if (this.stopReason !== "cancel") await flush()
       await chain.catch(() => {})

@@ -1,5 +1,6 @@
 import { Binary, Decimal128, Double, Int32, Long, ObjectId, UUID } from "bson"
 import type { CanonicalType, ColumnDef } from "../../core/canonical.js"
+import { isJsonNumber, normalizeNumeral } from "../../core/json.js"
 import { ConversionError, bsonType, coerce, decimalDigits, normalizeDecimalString, timestampToDate, type CoerceOptions } from "../../core/canonical.js"
 
 /** BSON type name of a value as the driver returns it (promoteValues: false). */
@@ -228,13 +229,34 @@ export function toBson(value: unknown, type: CanonicalType | undefined, opts: Co
       return new ObjectId(coerce(value, "objectid") as string)
     case "json":
       // keep BSON from MongoDB sources; plain JSON from relational sources
-      if (typeof value === "string") return coerce(value, "json")
-      return value
+      return jsonNumbersToBson(typeof value === "string" ? coerce(value, "json") : value)
     case "array":
-      return Array.isArray(value) ? value : coerce(value, "array")
+      return jsonNumbersToBson(Array.isArray(value) ? value : coerce(value, "array"))
     case "document":
-      return value && typeof value === "object" && !Array.isArray(value) ? value : coerce(value, "document")
+      return jsonNumbersToBson(value && typeof value === "object" && !Array.isArray(value) ? value : coerce(value, "document"))
   }
+}
+
+/**
+ * JSON numbers a double cannot hold exactly (JsonNumber, QA Q9) as Long (integers within int64) or Decimal128.
+ * Other values (BSON from MongoDB sources included) are kept.
+ */
+export function jsonNumbersToBson(v: unknown): unknown {
+  if (isJsonNumber(v)) {
+    if (/^-?\d+$/.test(v.text)) {
+      const n = BigInt(v.text)
+      if (n >= -(2n ** 63n) && n < 2n ** 63n) return Long.fromBigInt(n)
+    }
+    const d = normalizeNumeral(v.text)
+    return d.replace(/[-.]/g, "").replace(/^0+/, "").length > 34 ? Decimal128.fromStringWithRounding(d) : Decimal128.fromString(d)
+  }
+  if (Array.isArray(v)) return v.map(jsonNumbersToBson)
+  if (v && typeof v === "object" && !bsonType(v) && !Buffer.isBuffer(v) && !(v instanceof Date) && Object.getPrototypeOf(v) === Object.prototype) {
+    const out: Record<string, unknown> = {}
+    for (const [k, x] of Object.entries(v)) out[k] = jsonNumbersToBson(x)
+    return out
+  }
+  return v
 }
 
 /** MongoDB field type (display) for a canonical type, with warnings. */

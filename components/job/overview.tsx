@@ -18,6 +18,7 @@ import {
   formatNumber,
   formatPercent,
   formatRelative,
+  snapshotDoneNote,
 } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import {
@@ -71,7 +72,7 @@ export function JobOverview({
   onGoTo,
 }: {
   detail: JobDetail
-  onGoTo: (tab: "errors" | "tables") => void
+  onGoTo: (tab: "errors" | "tables" | "cutover") => void
 }) {
   const { job, tables, metrics } = detail
   const [hours, setHours] = React.useState<"1" | "6" | "24" | "168">("1")
@@ -169,6 +170,16 @@ export function JobOverview({
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-12">
+      {job.snapshotCompletedAt && (
+        <p className="text-xs text-muted-foreground lg:col-span-12">
+          Yang disalin hanya baris dan kunci utama. Indeks, unik, foreign key, default, check, dan
+          sequence/identity tidak dibuat di target; ambil skripnya di tab{" "}
+          <button type="button" className="underline" onClick={() => onGoTo("cutover")}>
+            Siap pindah
+          </button>{" "}
+          sebelum aplikasi dialihkan.
+        </p>
+      )}
       {/* progress */}
       <Card
         tone={job.status === "failed" && !job.snapshotCompletedAt ? "default" : "cream"}
@@ -249,7 +260,7 @@ export function JobOverview({
         )}
         <p className="mt-2 text-xs text-muted-foreground">
           {job.snapshotCompletedAt && job.progress >= 1
-            ? "Semua tabel sudah disalin. Angka di sumber adalah perkiraan statistik database, jadi bisa berbeda sedikit dari jumlah yang ditulis."
+            ? snapshotDoneNote(job.openErrors)
             : "Jumlah baris di sumber adalah perkiraan statistik database, jadi persentase bisa sedikit meleset."}
           {dropped > 0 &&
             ` ${formatNumber(dropped)} baris sengaja tidak disalin karena dibuang filter di pipeline.`}

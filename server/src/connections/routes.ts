@@ -1,7 +1,7 @@
 import { allowedConnectionIds, assertConnectionAccess, isLimited, scopeCondition } from "../auth/access.js"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
-import { pool } from "../db/pool.js"
+import { longQuery, pool } from "../db/pool.js"
 import { parseBody, requireUser, uuidParam } from "../http/context.js"
 import { badRequest, conflict, HttpError } from "../http/errors.js"
 import { audit } from "../audit.js"
@@ -211,7 +211,7 @@ export async function connectionRoutes(app: FastifyInstance) {
       const list = [...shown.slice(0, 5), ...(hidden ? [`${hidden} pipeline/job lain di luar akses Anda`] : [])]
       throw conflict(`Koneksi masih dipakai oleh: ${list.join(", ")}. Hapus pipeline/job tersebut dulu.`)
     }
-    const res = await pool.query("DELETE FROM connections WHERE id = $1 RETURNING name", [id])
+    const res = await pool.query(longQuery("DELETE FROM connections WHERE id = $1 RETURNING name", [id]))
     if (!res.rowCount) throw new HttpError(404, "Koneksi tidak ditemukan")
     await audit(user, "delete_connection", "connection", id, { name: res.rows[0].name })
     return { ok: true }

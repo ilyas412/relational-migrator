@@ -1,7 +1,8 @@
 import pg from "pg"
 import { parse as parseArray } from "postgres-array"
 import type { CanonicalType, ColumnDef } from "../../core/canonical.js"
-import { toCanonicalTimestamp, toCanonicalTimestamptz } from "../../core/canonical.js"
+import { pgDateToIso, toCanonicalTimestamp, toCanonicalTimestamptz } from "../../core/canonical.js"
+import { parseJsonColumn } from "../../core/json.js"
 
 export const quoteIdent = (name: string) => `"${name.replace(/"/g, '""')}"`
 export const qualified = (namespace: string | undefined, name: string) =>
@@ -31,17 +32,28 @@ const BUILTIN: Record<number, Parser> = {
   701: (v) => parseFloat(v),
   1700: (v) => v,
   17: (v) => byteaParser(v),
-  114: (v) => JSON.parse(v),
-  3802: (v) => JSON.parse(v),
-  1082: (v) => v,
+  // json/jsonb without losing digits of big or precise numbers (QA Q9)
+  114: (v) => parseJsonColumn(v),
+  3802: (v) => parseJsonColumn(v),
+  1082: (v) => pgDateToIso(v),
   1083: (v) => v,
   1266: (v) => v,
-  1114: (v) => toCanonicalTimestamp(v),
-  1184: (v) => toCanonicalTimestamptz(v),
+  // QA Q18: a parser that throws fails the whole query (the table's snapshot); a value that cannot be read stays text
+  // and fails on its own row instead
+  1114: (v) => safely(toCanonicalTimestamp, v),
+  1184: (v) => safely(toCanonicalTimestamptz, v),
   2950: (v) => v.toLowerCase(),
 }
 
 const identity: Parser = (v) => v
+
+function safely(parse: (v: string) => unknown, v: string): unknown {
+  try {
+    return parse(v)
+  } catch {
+    return v
+  }
+}
 
 /** Type registry of one PostgreSQL server: resolves domains/arrays to precise parsers. */
 export class PgTypeRegistry {

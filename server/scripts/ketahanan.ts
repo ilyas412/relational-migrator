@@ -887,7 +887,18 @@ async function restartService(name: "postgresql" | "mysqld") {
   else await waitFor("MySQL hidup", 600_000, async () => myDo(undefined, async () => true))
   return (Date.now() - s) / 1000
 }
+/** PID utama unit API (0 bila tidak jalan). Dipakai untuk mendeteksi proses yang mati tanpa disengaja. */
+function apiPid(): number {
+  try {
+    return Number(execFileSync("systemctl", ["show", "-p", "MainPID", "--value", API_UNIT], { encoding: "utf8" }).trim()) || 0
+  } catch {
+    return 0
+  }
+}
+/** Diset bila skenario sendiri membunuh API (kill -9): hanya saat itu PID boleh berubah. */
+let apiKilledOnPurpose = false
 async function killApi() {
+  apiKilledOnPurpose = true
   sudo("systemctl", "kill", "-s", "SIGKILL", API_UNIT)
   await sleep(1500)
   await waitHealth()
@@ -2407,6 +2418,10 @@ async function main() {
     }
     say(`mulai: ${s.title}`)
     const started = Date.now()
+    // QA Q4: restart otomatis systemd (Restart=always) menyamarkan proses API yang MATI karena galat tak tertangani.
+    // PID dicatat sebelum dan sesudah; berubah tanpa killApi() berarti proses mati → skenario GAGAL.
+    apiKilledOnPurpose = false
+    const pidBefore = apiPid()
     let out: Outcome
     try {
       out = await s.run()
@@ -2421,6 +2436,9 @@ async function main() {
       cleanupUser = null
     }
     if (notes.length && out.verdict === "LOLOS") out = { ...out, verdict: "GAGAL", note: `${out.note}; pembersihan bermasalah: ${notes.join("; ")}` }
+    const pidAfter = apiPid()
+    if (!apiKilledOnPurpose && pidBefore && pidAfter !== pidBefore)
+      out = { ...out, verdict: "GAGAL", note: `PROSES API MATI tanpa disengaja (PID ${pidBefore} → ${pidAfter || "tidak jalan"}); ${out.note}` }
     results[s.id] = { title: s.title, verdict: out.verdict, note: out.note, seconds: Math.round((Date.now() - started) / 1000), teardown: notes, details: out.details }
     save()
     say(`${out.verdict}: ${redact(out.note).slice(0, 400)}`)

@@ -1,8 +1,9 @@
+import { KEEPALIVE_MS } from "../keepalive.js"
 import ZongJi from "@vlasky/zongji"
 import type mysql from "mysql2/promise"
 import type { Row, TableSchema } from "../../core/canonical.js"
 import type { CdcPosition, CdcStream, CdcTransaction, ChangeEvent } from "../types.js"
-import { canonicalMysqlRow, mysqlColumnFromType } from "./types.js"
+import { canonicalBinlogRow, mysqlColumnFromType } from "./types.js"
 import { log } from "../../logger.js"
 
 interface RowsEvent {
@@ -61,8 +62,13 @@ export async function startMysqlStream(opts: {
     dateStrings: true,
     supportBigNumbers: true,
     bigNumberStrings: true,
+    // JSON as text with exact 64-bit integers; parsed without losing digits (QA Q9)
+    jsonStrings: true,
     timezone: "Z",
     charset: "utf8mb4",
+    // QA Q12: probe an idle binlog connection after 30 s
+    enableKeepAlive: true,
+    keepAliveInitialDelay: KEEPALIVE_MS,
   } as never)
 
   let stopped = false
@@ -155,15 +161,15 @@ export async function startMysqlStream(opts: {
           const table = schemaFor(evt, key, base)
           if (!current.commit) current.commit = { file: currentFile(), pos: evt.nextPosition - evt.size }
           if (name === "writerows") {
-            for (const r of evt.rows as Row[]) current.events.push({ op: "insert", tableKey: key, after: canonicalMysqlRow(r, table) })
+            for (const r of evt.rows as Row[]) current.events.push({ op: "insert", tableKey: key, after: canonicalBinlogRow(r, table) })
           } else if (name === "updaterows") {
             for (const r of evt.rows as { before: Row; after: Row }[]) {
-              const before = canonicalMysqlRow(r.before, table)
-              current.events.push({ op: "update", tableKey: key, before, after: canonicalMysqlRow(r.after, table) })
+              const before = canonicalBinlogRow(r.before, table)
+              current.events.push({ op: "update", tableKey: key, before, after: canonicalBinlogRow(r.after, table) })
             }
           } else {
             for (const r of evt.rows as Row[]) {
-              current.events.push({ op: "delete", tableKey: key, before: canonicalMysqlRow(r, table) })
+              current.events.push({ op: "delete", tableKey: key, before: canonicalBinlogRow(r, table) })
             }
           }
           return

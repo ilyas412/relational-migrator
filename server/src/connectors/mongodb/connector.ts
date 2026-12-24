@@ -1,8 +1,11 @@
+import { KEEPALIVE_MS } from "../keepalive.js"
+import { ConnectorClosedError } from "../closed.js"
 import { MongoClient, type AnyBulkWriteOperation, type ChangeStream, type Db, type Document } from "mongodb"
 import { EJSON, Timestamp } from "bson"
 import type { CanonicalType, Row, TableSchema } from "../../core/canonical.js"
 import { RowAccumulator } from "../batching.js"
 import type {
+  SourceObjects,
   CdcBacklog,
   CdcPosition,
   CdcResources,
@@ -109,12 +112,18 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     return this.targetPlans.get(table)?.name ?? table
   }
 
+  /** Set by close(): the client is not opened again (see closed.ts). */
+  private closed = false
+
   async getClient(): Promise<MongoClient> {
+    if (this.closed) throw new ConnectorClosedError()
     if (!this.client) {
       const client = new MongoClient(mongoUri(this.cfg), {
         promoteValues: false,
         promoteLongs: false,
         serverSelectionTimeoutMS: 15_000,
+        // QA Q12: the driver default is 120 s
+        keepAliveInitialDelay: KEEPALIVE_MS,
         appName: "universal-db-migrator",
         maxPoolSize: Math.max(5, (this.cfg.maxParallelReaders ?? 4) + 3),
       })
@@ -129,6 +138,7 @@ export class MongoConnector implements SourceConnector, TargetConnector {
   }
 
   async close(): Promise<void> {
+    this.closed = true
     const c = this.client
     this.client = null
     if (c) await c.close()
@@ -228,6 +238,11 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     return out.sort((a, b) => a.name.localeCompare(b.name))
   }
 
+  async sampleRandom(table: TableSchema, limit: number): Promise<Row[]> {
+    const db = await this.db()
+    return (await db.collection(table.name).aggregate([{ $sample: { size: Math.max(1, Math.min(limit, 1000)) } }]).toArray()) as Row[]
+  }
+
   async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
     const db = await this.db()
     return (await db.collection(table.name).find({}).sort({ _id: 1 }).limit(Math.max(1, Math.min(limit, 1000))).toArray()) as Row[]
@@ -237,6 +252,28 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     const db = await this.db()
     // promoteValues: false makes the driver return an Int32/Long wrapper, not a number
     return Number(await db.collection(table.name).countDocuments(filter ?? {}))
+  }
+
+  async describeObjects(tables: TableSchema[]): Promise<SourceObjects[]> {
+    const db = await this.db()
+    const out: SourceObjects[] = []
+    for (const t of tables) {
+      const indexes = await db.collection(t.name).indexes().catch(() => [])
+      out.push({
+        table: t.key,
+        indexes: indexes
+          .filter((i) => i.name !== "_id_")
+          .map((i) => {
+            const plain = Object.values(i.key).every((v) => v === 1 || v === -1) && !i.partialFilterExpression
+            return { name: String(i.name), unique: !!i.unique, columns: Object.keys(i.key), ...(plain ? {} : { expression: JSON.stringify(i.key) }) }
+          }),
+        foreignKeys: [],
+        defaults: [],
+        checks: [],
+        identity: null,
+      })
+    }
+    return out
   }
 
   async checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]> {
@@ -491,6 +528,17 @@ export class MongoConnector implements SourceConnector, TargetConnector {
       if (p.action === "truncate") out.push(`db.${p.name}.deleteMany({})`)
     }
     return out
+  }
+
+  /**
+   * TableIdentity (see connectors/types.ts): the collection UUID, the same on every member of a replica set and new
+   * for a collection dropped and created again. Views have none (null): they cannot be written to.
+   */
+  async tableIdentity(ref: { namespace?: string; name: string }): Promise<string | null> {
+    const db = await this.db()
+    const [c] = await db.listCollections({ name: ref.name }).toArray()
+    const uuid = (c as { info?: { uuid?: { toString(enc: string): string } } } | undefined)?.info?.uuid
+    return uuid ? `mg:${uuid.toString("hex")}` : null
   }
 
   async ensureTables(plans: TargetTablePlan[]): Promise<void> {

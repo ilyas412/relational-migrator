@@ -1,0 +1,7 @@
+import * as L from "./lib.js"
+const { pg, sleep } = L
+const { s, api } = await L.boot(4322); await L.recreatePgDb("st_qa_i"); await L.recreatePgDb("st_qa_it"); await pg("st_qa_i", "create table t(id serial primary key, v int); insert into t(v) select g from generate_series(1,2000) g")
+const a = await L.conn(api, "postgresql", "st_qa_i"), b = await L.conn(api, "postgresql", "st_qa_it"); const j = await L.job(api, await L.pipe(api, a, b, ["public.t"]), "snapshot_cdc", { maxRetries: 50 }); await L.streaming(api, j); const alive = async () => fetch(s.base + "/api/health").then((r) => r.ok).catch(() => false)
+let stop = false; const w = (async () => { while (!stop) { await pg("st_qa_i", "update t set v=v+1"); await sleep(30) } })(); let n = 0, mati = false
+for (let i = 0; i < 60 && !mati; i++) { await sleep(700); const r = await pg("postgres", "select count(pg_terminate_backend(pid))::int n from pg_stat_activity where datname='st_qa_it' and application_name not like 'psql'"); n += r[0].n; mati = !(await alive()) }
+stop = true; await w; console.log("koneksi target diputus", n, "kali; proses mati:", mati, mati ? s.logs().slice(-900) : ""); if (!mati) { const z = await L.eventually(async () => JSON.stringify(await pg("st_qa_i", "select sum(v) from t")) === JSON.stringify(await pg("st_qa_it", "select sum(v) from t")), 90000); console.log("data sama:", z, (await L.get(api, j)).status) } process.exit(0)

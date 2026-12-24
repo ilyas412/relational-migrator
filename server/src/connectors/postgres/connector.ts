@@ -1,9 +1,14 @@
 import pg from "pg"
+import { ConnectorClosedError } from "../closed.js"
+import type { Socket } from "node:net"
+import { WriteWatchdog } from "../write-watchdog.js"
+import { KEEPALIVE_MS } from "../keepalive.js"
 import crypto from "node:crypto"
 import type { ColumnDef, Row, TableSchema, UniqueKey } from "../../core/canonical.js"
 import { RowBudget } from "../batching.js"
-import { normalizeForCompare, toPlainJson } from "../../core/canonical.js"
+import { isoToPgEra, normalizeForCompare, toPlainJson } from "../../core/canonical.js"
 import type {
+  SourceObjects,
   CdcBacklog,
   CdcPosition,
   CdcResources,
@@ -23,6 +28,7 @@ import type {
 import { PgTypeRegistry, builtinPgTypes, canonicalToPg, pgToCanonical, qualified, quoteIdent } from "./types.js"
 import { startPgStream } from "./cdc.js"
 import { compareLsn } from "./lsn.js"
+import { log } from "../../logger.js"
 
 export function pgClientConfig(cfg: ConnectionConfig): pg.ClientConfig {
   const ssl =
@@ -40,14 +46,44 @@ export function pgClientConfig(cfg: ConnectionConfig): pg.ClientConfig {
     ssl,
     application_name: "universal-db-migrator",
     connectionTimeoutMillis: 15_000,
+    // QA Q12: the OS default (often 2 hours) left a dead connection unnoticed; first probe after 30 s idle
     keepAlive: true,
+    keepAliveInitialDelayMillis: KEEPALIVE_MS,
   }
 }
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema"]
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function tableRef(t: TableSchema) {
   return qualified(t.namespace, t.name)
+}
+
+/** Table key ("schema.name") as a regclass expression for a text parameter. */
+const REGCLASS_OF = (p: string) => `to_regclass(quote_ident(split_part(${p}, '.', 1)) || '.' || quote_ident(substr(${p}, length(split_part(${p}, '.', 1)) + 2)))`
+
+/** Partitioned table → its leaf partitions ("schema.name", sorted). Only partitioned tables appear. */
+export type PartitionLayout = Record<string, string[]>
+
+/** How often a CDC stream looks for partitions attached to or detached from the tables it replicates. */
+const PARTITION_POLL_MS = Number(process.env.RM_PG_PARTITION_POLL_MS ?? 5000)
+
+/** A PostgreSQL column default as a portable literal, the current time, a random UUID, or other. */
+export function classifyPgDefault(expr: string): { kind: "literal" | "now" | "uuid" | "other"; literal?: string | number | boolean } {
+  const e = expr.trim()
+  if (/^(now\(\)|CURRENT_TIMESTAMP(\(\d\))?|transaction_timestamp\(\)|statement_timestamp\(\)|clock_timestamp\(\)|LOCALTIMESTAMP(\(\d\))?|CURRENT_DATE)(::[\w\s]+)?$/i.test(e)) return { kind: "now" }
+  if (/^(gen_random_uuid|uuid_generate_v4)\(\)$/i.test(e)) return { kind: "uuid" }
+  if (/^(true|false)$/i.test(e)) return { kind: "literal", literal: /^true$/i.test(e) }
+  const str = /^'((?:[^']|'')*)'(::[\w\s."]+(\[\])?)?$/.exec(e)
+  if (str) {
+    const v = str[1].replace(/''/g, "'")
+    // a numeric literal written as text ('0'::numeric)
+    if (str[2] && /::(numeric|integer|bigint|smallint|real|double precision|decimal)/i.test(str[2]) && /^-?\d+(\.\d+)?$/.test(v)) return { kind: "literal", literal: Number(v) }
+    return { kind: "literal", literal: v }
+  }
+  const num = /^\(?(-?\d+(\.\d+)?)\)?(::[\w\s]+)?$/.exec(e)
+  if (num) return { kind: "literal", literal: Number(num[1]) }
+  return { kind: "other" }
 }
 
 /** Converts a canonical value into a pg query parameter. */
@@ -65,6 +101,8 @@ export function toPgParam(value: unknown, type?: string, nativeType?: string): u
     return value
   }
   if (Buffer.isBuffer(value)) return value
+  // QA Q18: years before Christ in PostgreSQL's own notation (an ISO "-0043-03-15" is rejected)
+  if (typeof value === "string" && (type === "date" || type === "timestamp" || type === "timestamptz")) return isoToPgEra(value) ?? value
   if (type === "json" || type === "array" || type === "document") return JSON.stringify(toPlainJson(value))
   if (typeof value === "object") return JSON.stringify(toPlainJson(value))
   return value
@@ -104,6 +142,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
   private async getRegistry(): Promise<PgTypeRegistry> {
     if (!this.registry) {
       const client = new pg.Client({ ...this.clientConfig, types: builtinPgTypes })
+      client.on("error", () => {}) // see getPool: errors surface on the query instead of killing the process
       await client.connect()
       try {
         this.registry = await PgTypeRegistry.load(client)
@@ -114,7 +153,11 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     return this.registry
   }
 
+  /** Set by close(): pools are not opened again (see closed.ts). */
+  private closed = false
+
   async getPool(): Promise<pg.Pool> {
+    if (this.closed) throw new ConnectorClosedError()
     if (!this.pool) {
       const registry = await this.getRegistry()
       this.pool = new pg.Pool({
@@ -126,7 +169,14 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       this.pool.on("error", () => {
         // idle client errors are surfaced on the next query
       })
-      this.pool.on("connect", (c) => this.track(c))
+      // A client checked out of the pool has no 'error' listener of pg's own: a connection terminated while a write
+      // runs (target restart, failover, pg_terminate_backend) emitted an unhandled 'error' and killed the whole
+      // process with every job in it (QA Q4). The listener goes on every client when it is created; the query in
+      // progress still fails and the job retries.
+      this.pool.on("connect", (c) => {
+        c.on("error", () => {})
+        this.track(c)
+      })
     }
     return this.pool
   }
@@ -134,8 +184,8 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
   async newClient(): Promise<pg.Client> {
     const registry = await this.getRegistry()
     const client = new pg.Client({ ...this.clientConfig, types: registry.pgTypes })
-    await client.connect()
     client.on("error", () => {})
+    await client.connect()
     this.track(client)
     return client
   }
@@ -163,9 +213,18 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
   }
 
   async close(): Promise<void> {
+    this.closed = true
     const p = this.pool
     this.pool = null
-    if (p) await p.end()
+    if (!p) return
+    // QA Q12: Pool.end waits for every checked-out client; one stuck on a dead connection never comes back
+    let timer: NodeJS.Timeout | undefined
+    const ended = await Promise.race([p.end().then(() => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), 10_000)))])
+    clearTimeout(timer)
+    if (!ended) {
+      const clients = (p as unknown as { _clients?: { connection?: { stream?: Socket } }[] })._clients ?? []
+      for (const c of clients) c.connection?.stream?.destroy()
+    }
   }
 
   // ------------------------------------------------------------------ source
@@ -173,6 +232,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
   async test() {
     const started = Date.now()
     const client = new pg.Client({ ...this.clientConfig, types: builtinPgTypes })
+    client.on("error", () => {})
     await client.connect()
     try {
       const { rows } = await client.query("SELECT version() AS v")
@@ -296,6 +356,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
         sourceType: r.formatted,
         nullable: !r.attnotnull,
         autoIncrement: Boolean(r.attidentity) || /^nextval\(/.test(r.default_expr ?? ""),
+        ...(r.attgenerated === "s" ? { generated: true } : {}),
         ...mapped,
       }
       t.columns.push(col)
@@ -325,6 +386,16 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     return [...tables.values()]
   }
 
+  async sampleRandom(table: TableSchema, limit: number, total: number): Promise<Row[]> {
+    const pool = await this.getPool()
+    const n = Math.max(1, Math.min(limit, 1000))
+    // oversample 1.5× then shuffle, so the LIMIT does not cut the end of the table
+    const pct = total > n ? Math.min(100, (150 * n) / total) : 100
+    const sample = pct < 100 ? ` TABLESAMPLE BERNOULLI (${pct.toFixed(6)})` : ""
+    const { rows } = await pool.query(`SELECT * FROM ${tableRef(table)}${sample} ORDER BY random() LIMIT ${n}`)
+    return rows
+  }
+
   async sampleRows(table: TableSchema, limit: number): Promise<Row[]> {
     const pool = await this.getPool()
     const order = table.primaryKey.length ? ` ORDER BY ${table.primaryKey.map(quoteIdent).join(", ")}` : ""
@@ -349,6 +420,57 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     }
     const { rows } = await pool.query(`SELECT count(*)::text AS n FROM ${ref}${where}`, values)
     return Number(rows[0].n)
+  }
+
+  async describeObjects(tables: TableSchema[]): Promise<SourceObjects[]> {
+    const pool = await this.getPool()
+    const out: SourceObjects[] = []
+    for (const t of tables) {
+      const rel = (await pool.query<{ oid: number | null }>("SELECT to_regclass($1)::oid AS oid", [tableRef(t)])).rows[0]?.oid
+      if (!rel) continue
+      const o: SourceObjects = { table: t.key, indexes: [], foreignKeys: [], defaults: [], checks: [], identity: null }
+      const { rows: idx } = await pool.query(
+        `SELECT i.relname AS name, ix.indisunique AS uniq, pg_get_indexdef(ix.indexrelid) AS def,
+                ix.indexprs IS NOT NULL OR ix.indpred IS NOT NULL OR 0 = ANY (ix.indkey::int2[]) AS complex,
+                array(SELECT a.attname FROM unnest(ix.indkey::int2[]) WITH ORDINALITY k(n, ord)
+                        JOIN pg_attribute a ON a.attrelid = ix.indrelid AND a.attnum = k.n ORDER BY k.ord)::text[] AS cols
+           FROM pg_index ix JOIN pg_class i ON i.oid = ix.indexrelid
+          WHERE ix.indrelid = $1 AND NOT ix.indisprimary ORDER BY i.relname`,
+        [rel]
+      )
+      for (const r of idx) o.indexes.push({ name: r.name, unique: r.uniq, columns: r.cols, ...(r.complex ? { expression: String(r.def) } : {}) })
+      const act: Record<string, string> = { a: "NO ACTION", r: "RESTRICT", c: "CASCADE", n: "SET NULL", d: "SET DEFAULT" }
+      const { rows: fks } = await pool.query(
+        `SELECT c.conname AS name, c.confdeltype AS del, c.confupdtype AS upd, n.nspname || '.' || r.relname AS ref,
+                array(SELECT a.attname FROM unnest(c.conkey) WITH ORDINALITY k(n, ord) JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.n ORDER BY k.ord)::text[] AS cols,
+                array(SELECT a.attname FROM unnest(c.confkey) WITH ORDINALITY k(n, ord) JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.n ORDER BY k.ord)::text[] AS rcols
+           FROM pg_constraint c JOIN pg_class r ON r.oid = c.confrelid JOIN pg_namespace n ON n.oid = r.relnamespace
+          WHERE c.conrelid = $1 AND c.contype = 'f' ORDER BY c.conname`,
+        [rel]
+      )
+      for (const r of fks) o.foreignKeys.push({ name: r.name, columns: r.cols, refTable: r.ref, refColumns: r.rcols, onDelete: act[r.del] ?? "NO ACTION", onUpdate: act[r.upd] ?? "NO ACTION" })
+      const { rows: cks } = await pool.query(
+        "SELECT conname AS name, pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = $1 AND contype = 'c' ORDER BY conname",
+        [rel]
+      )
+      for (const r of cks) o.checks.push({ name: r.name, expression: String(r.def).replace(/^CHECK \((.*)\)( NOT VALID)?$/s, "$1") })
+      const { rows: cols } = await pool.query(
+        `SELECT a.attname AS col, a.attidentity AS ident, a.attgenerated AS gen, pg_get_expr(d.adbin, d.adrelid) AS def
+           FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+          WHERE a.attrelid = $1 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`,
+        [rel]
+      )
+      for (const r of cols) {
+        if (r.ident === "a" || r.ident === "d" || /^nextval\(/.test(r.def ?? "")) {
+          o.identity ??= r.col
+          continue
+        }
+        if (!r.def || r.gen === "s") continue
+        o.defaults.push({ column: r.col, expression: r.def, ...classifyPgDefault(String(r.def)) })
+      }
+      out.push(o)
+    }
+    return out
   }
 
   async checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]> {
@@ -448,6 +570,29 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
         ? risky.map((t) => `ALTER TABLE ${tableRef(t)} REPLICA IDENTITY FULL;`).join("\n")
         : undefined,
     })
+    // Partitioned tables: a publication without publish_via_partition_root sends partition changes under each
+    // partition's name. The job maps them back, but TRUNCATE/DROP of single partitions cannot be replicated.
+    const partitioned = await this.partitionedTables(tables.map((t) => t.key))
+    if (partitioned.length) {
+      const { rows: pubs } = await pool.query<{ pubname: string }>(
+        `SELECT DISTINCT p.pubname FROM pg_publication p JOIN pg_publication_rel pr ON pr.prpubid = p.oid
+          WHERE pr.prrelid IN (SELECT ${REGCLASS_OF("t")} FROM unnest($1::text[]) AS t) AND NOT p.pubviaroot AND p.pubname NOT LIKE 'rm\\_pub\\_%'`,
+        [partitioned]
+      )
+      const v13 = info.version >= 130000
+      out.push({
+        key: "partitions",
+        label: "Tabel berpartisi",
+        ok: v13 && pubs.length === 0,
+        severity: "warning",
+        detail:
+          (v13
+            ? `Tabel berpartisi: ${partitioned.join(", ")}. Publication buatan aplikasi memakai publish_via_partition_root; partisi baru dan ATTACH/DETACH PARTITION ikut direplikasi. TRUNCATE atau DROP satu partisi TIDAK direplikasi (job memberi peringatan; ulangi snapshot tabelnya).`
+            : `PostgreSQL di bawah 13 tidak punya publish_via_partition_root; perubahan partisi dipetakan ke tabel induknya oleh job.`) +
+          (pubs.length ? ` Publication manual tanpa publish_via_partition_root: ${pubs.map((p) => p.pubname).join(", ")}.` : ""),
+        fix: pubs.length ? pubs.map((p) => `ALTER PUBLICATION ${quoteIdent(p.pubname)} SET (publish_via_partition_root = true);`).join("\n") : undefined,
+      })
+    }
     if (!info.superuser && tables.length) {
       const { rows } = await pool.query(
         `SELECT t AS key FROM unnest($1::text[]) AS t
@@ -507,8 +652,8 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       let snapshotName: string | null = null
       if (opts.consistent) {
         replication = new pg.Client({ ...this.clientConfig, replication: "database", types: builtinPgTypes } as pg.ClientConfig)
-        await replication.connect()
         replication.on("error", () => {})
+        await replication.connect()
         const version = Number((await (await this.getPool()).query("SHOW server_version_num")).rows[0].server_version_num)
         const slot = `rm_tmp_${crypto.randomBytes(6).toString("hex")}`
         const sql =
@@ -680,9 +825,16 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       resources.publicationCreated = false
     } else {
       const { rows } = await pool.query("SELECT 1 FROM pg_publication WHERE pubname = $1", [publication])
+      // publish_via_partition_root: changes of every partition (also partitions created or attached later, and rows
+      // moving between partitions) arrive under the partitioned table's own name, which is what the job replicates.
+      // Without it they arrive under each partition's name and were dropped (QA Q2). PostgreSQL 13+.
+      const viaRoot = (await this.serverVersionNum()) >= 130000
       try {
-        if (rows.length) await pool.query(`ALTER PUBLICATION ${quoteIdent(publication)} SET TABLE ${tableList}`)
-        else await pool.query(`CREATE PUBLICATION ${quoteIdent(publication)} FOR TABLE ${tableList}`)
+        if (rows.length) {
+          await pool.query(`ALTER PUBLICATION ${quoteIdent(publication)} SET TABLE ${tableList}`)
+          if (viaRoot) await pool.query(`ALTER PUBLICATION ${quoteIdent(publication)} SET (publish_via_partition_root = true)`)
+        } else
+          await pool.query(`CREATE PUBLICATION ${quoteIdent(publication)} FOR TABLE ${tableList}${viaRoot ? " WITH (publish_via_partition_root = true)" : ""}`)
       } catch (err) {
         throw new Error(
           `Gagal membuat publication ${publication}: ${(err as Error).message}. Minta DBA membuat publication untuk tabel-tabel ini lalu isi namanya di pengaturan job.`
@@ -703,6 +855,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
         `Slot replikasi ${slot} sudah dipakai database lain (${existing.rows[0].database}). Hapus slot itu (SELECT pg_drop_replication_slot('${slot}')) atau ulangi snapshot job ini.`
       )
     }
+    const parts = await this.partitionLayout(ctx.tables.map((t) => t.key))
     let start: string
     if (existing.rows.length) {
       start = existing.rows[0].lsn ?? "0/0"
@@ -711,7 +864,64 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       start = rows[0].lsn
     }
     resources.slot = slot
-    return { start: { lsn: start }, resources }
+    return { start: { lsn: start, parts }, resources }
+  }
+
+  private versionNum: number | null = null
+  private async serverVersionNum(): Promise<number> {
+    if (this.versionNum === null) {
+      const { rows } = await (await this.getPool()).query("SELECT current_setting('server_version_num')::int AS v")
+      this.versionNum = Number(rows[0].v)
+    }
+    return this.versionNum
+  }
+
+  /** Leaf partitions of each partitioned table among `keys` (PostgreSQL 12+; empty on older servers). */
+  async partitionLayout(keys: string[]): Promise<PartitionLayout> {
+    if (!keys.length || (await this.serverVersionNum()) < 120000) return {}
+    const { rows } = await (await this.getPool()).query<{ root: string; leaf: string }>(
+      `SELECT t AS root, n.nspname || '.' || c.relname AS leaf
+         FROM unnest($1::text[]) AS t
+         JOIN pg_class r ON r.oid = ${REGCLASS_OF("t")} AND r.relkind = 'p'
+         CROSS JOIN LATERAL pg_partition_tree(r.oid) pt
+         JOIN pg_class c ON c.oid = pt.relid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE pt.isleaf`,
+      [keys]
+    )
+    const out: PartitionLayout = {}
+    for (const r of rows) (out[r.root] ??= []).push(r.leaf)
+    for (const k of Object.keys(out)) out[k].sort()
+    return out
+  }
+
+  /** Partitioned tables among `keys` (also those without any partition yet). */
+  private async partitionedTables(keys: string[]): Promise<string[]> {
+    if (!keys.length) return []
+    const { rows } = await (await this.getPool()).query<{ k: string }>(
+      `SELECT t AS k FROM unnest($1::text[]) AS t JOIN pg_class r ON r.oid = ${REGCLASS_OF("t")} WHERE r.relkind = 'p'`,
+      [keys]
+    )
+    return rows.map((r) => r.k)
+  }
+
+  /** Reads every row of one (leaf) table in batches, by physical order. */
+  private async *readAllRows(key: string): AsyncGenerator<Row[]> {
+    const pool = await this.getPool()
+    const [ns, ...rest] = key.split(".")
+    const ref = qualified(ns, rest.join("."))
+    let last: string | null = null
+    for (;;) {
+      const { rows }: { rows: Row[] } = await pool.query(
+        `SELECT ctid::text AS "__rm_ctid", * FROM ONLY ${ref} ${last ? "WHERE ctid > $1::tid" : ""} ORDER BY ctid LIMIT 5000`,
+        last ? [last] : []
+      )
+      if (!rows.length) return
+      last = String(rows[rows.length - 1].__rm_ctid)
+      for (const r of rows) delete r.__rm_ctid
+      yield rows
+      if (rows.length < 5000) return
+    }
   }
 
   async streamChanges(ctx: {
@@ -740,20 +950,141 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     // The walsender of a previous run (pause, restart, a dropped connection) can still hold the slot for a moment.
     await waitSlotFree(pool, slotName, SLOT_RELEASE_WAIT_MS)
     const registry = await this.getRegistry()
+
+    // ── partitioned tables (QA Q2) ──
+    const keys = ctx.tables.map((t) => t.key)
+    const byKey = new Map(ctx.tables.map((t) => [t.key, t]))
+    const partitioned = await this.partitionedTables(keys)
+    let layout: PartitionLayout = await this.partitionLayout(keys)
+    // the layout the job had applied when it stopped; positions written by older versions have none
+    const applied = (ctx.from.parts as PartitionLayout | undefined) ?? null
+    const warnings = new Set<string>((ctx.from.partWarn as string[] | undefined) ?? [])
+    if (partitioned.length) {
+      const pub = (
+        await pool.query<{ via: boolean | null }>("SELECT pubviaroot AS via FROM pg_publication WHERE pubname = $1", [ctx.resources.publication]).catch(
+          () => ({ rows: [] as { via: boolean | null }[] })
+        )
+      ).rows[0]
+      const viaRoot = pub?.via === true
+      if (!applied && !viaRoot) {
+        // an older version dropped every change of these partitions (they arrived under the partitions' names)
+        warnings.add(
+          `Job ini berjalan dengan versi lama yang MENGABAIKAN perubahan pada partisi ${partitioned.join(", ")}: target bisa sudah tidak sama. Pilih "Ulangi snapshot".`
+        )
+      }
+      if (!viaRoot && ctx.resources.publicationCreated && (await this.serverVersionNum()) >= 130000) {
+        await pool
+          .query(`ALTER PUBLICATION ${quoteIdent(String(ctx.resources.publication))} SET (publish_via_partition_root = true)`)
+          .catch((err) => log.warn("publish_via_partition_root gagal diaktifkan", { error: (err as Error).message }))
+      }
+    }
+    // a relation of a partition we know (now or when the job stopped) belongs to its root, also once detached
+    const leafRoot = new Map<string, string>()
+    for (const l of [applied ?? {}, layout]) for (const [root, leaves] of Object.entries(l)) for (const leaf of leaves) leafRoot.set(leaf, root)
+
+    let current: PartitionLayout = applied ?? layout
+    let stopped = false
     const stream = await startPgStream({
       clientConfig: this.clientConfig,
       registry,
       slot: ctx.resources.slot as string,
       publication: ctx.resources.publication as string,
       fromLsn: (ctx.from.lsn as string) ?? "0/0",
-      tables: new Set(ctx.tables.map((t) => t.key)),
+      tables: new Set(keys),
       onTransaction: ctx.onTransaction,
       onIdle: ctx.onIdle,
+      positionExtra: () => (partitioned.length ? { parts: current, ...(warnings.size ? { partWarn: [...warnings] } : {}) } : {}),
+      resolveRoot: partitioned.length
+        ? async (oid, key) => {
+            const known = leafRoot.get(key)
+            if (known) return known
+            const { rows } = await pool.query<{ root: string }>(
+              `SELECT n.nspname || '.' || c.relname AS root FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE c.oid = pg_partition_root($1::oid)`,
+              [oid]
+            )
+            return rows[0]?.root ?? null
+          }
+        : undefined,
+      onPartitionTruncate: (leaf, root) => {
+        warnings.add(
+          `TRUNCATE partisi ${leaf} tidak direplikasi (tabel ${root} di target tidak dikosongkan seluruhnya): baris lama partisi itu masih ada di target. Ulangi snapshot tabel ${root}.`
+        )
+        log.warn("TRUNCATE partisi tidak direplikasi", { leaf, root })
+      },
     })
+
+    // Attached partitions bring rows that never passed through the WAL as inserts; detached ones take rows away
+    // without deletes. Once the stream has delivered everything up to the moment the change was seen, the rows of
+    // an attached partition are upserted and those of a detached one deleted; later WAL changes then apply on top.
+    const reconcile = async (next: PartitionLayout) => {
+      const lsn = (await pool.query<{ l: string }>("SELECT pg_current_wal_lsn()::text AS l")).rows[0].l
+      while (!stopped && compareLsn(stream.deliveredLsn(), lsn) < 0) await sleep(200)
+      if (stopped) return false
+      for (const root of new Set([...Object.keys(current), ...Object.keys(next)])) {
+        const before = new Set(current[root] ?? [])
+        const after = new Set(next[root] ?? [])
+        const table = byKey.get(root)
+        if (!table) continue
+        for (const leaf of after) {
+          if (before.has(leaf)) continue
+          leafRoot.set(leaf, root)
+          for await (const rows of this.readAllRows(leaf)) {
+            if (stopped) return false
+            await stream.inject(rows.map((after) => ({ op: "insert" as const, tableKey: root, after })))
+          }
+          log.info("partisi baru disalin", { root, leaf })
+        }
+        for (const leaf of before) {
+          if (after.has(leaf)) continue
+          const exists = (await pool.query("SELECT to_regclass($1) IS NOT NULL AS e", [leaf.split(".").map((p) => quoteIdent(p)).join(".")])).rows[0].e
+          if (!exists) {
+            warnings.add(`Partisi ${leaf} dihapus (DROP) dari ${root}: barisnya masih ada di target. Ulangi snapshot tabel ${root}.`)
+            continue
+          }
+          const keyCols = table.primaryKey
+          for await (const rows of this.readAllRows(leaf)) {
+            if (stopped) return false
+            await stream.inject(
+              rows.map((before) => ({
+                op: "delete" as const,
+                tableKey: root,
+                before,
+                key: keyCols.length ? Object.fromEntries(keyCols.map((c) => [c, before[c]])) : null,
+              }))
+            )
+          }
+          log.info("partisi dilepas, barisnya dihapus di target", { root, leaf })
+        }
+      }
+      current = next
+      // a synthetic transaction stores the new layout even when no row moved
+      await stream.inject([])
+      return true
+    }
+    let checking = false
+    const check = async () => {
+      if (checking || stopped || !partitioned.length) return
+      checking = true
+      try {
+        layout = await this.partitionLayout(keys)
+        if (JSON.stringify(layout) !== JSON.stringify(current)) await reconcile(layout)
+      } catch (err) {
+        log.warn("pemeriksaan partisi gagal", { error: (err as Error).message })
+      } finally {
+        checking = false
+      }
+    }
+    // a warning found at start is stored at once, not only with the next transaction
+    if (warnings.size) await stream.inject([])
+    void check()
+    const timer = partitioned.length ? setInterval(() => void check(), PARTITION_POLL_MS) : null
     return {
       ...stream,
       // stop() returns once the slot is really released, so a job that resumes at once does not collide with it
       async stop() {
+        stopped = true
+        if (timer) clearInterval(timer)
         await stream.stop()
         await waitSlotFree(pool, slotName, SLOT_RELEASE_WAIT_MS).catch(() => {})
       },
@@ -794,6 +1125,8 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     else if (r.wal_status === "lost") warning = "WAL yang dibutuhkan slot sudah dihapus server (wal_status=lost); pilih \"Ulangi snapshot\""
     else if (r.wal_status === "unreserved") warning = "Slot melewati max_slot_wal_keep_size dan WAL-nya bisa segera dihapus; jalankan job agar mengejar"
     else if (Number(r.retained ?? 0) > 5 * 1024 ** 3) warning = "Slot menahan lebih dari 5 GB WAL di server sumber"
+    const partWarn = [...new Set([...((ctx.applied?.partWarn as string[] | undefined) ?? []), ...((ctx.read?.partWarn as string[] | undefined) ?? [])])]
+    if (partWarn.length) warning = [warning, ...partWarn].filter(Boolean).join(" ")
     return {
       head: `LSN ${r.head}`,
       bytes: r.behind === null ? null : Math.max(0, Number(r.behind)),
@@ -837,6 +1170,24 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
   }
 
   // ------------------------------------------------------------------ target
+
+  /**
+   * TableIdentity (see connectors/types.ts): the server by postmaster start time + listening port (readable by any
+   * user, unlike system_identifier), then the database and table OIDs. An unqualified target name resolves through
+   * search_path, exactly like the writes do.
+   */
+  async tableIdentity(ref: { namespace?: string; name: string }): Promise<string | null> {
+    const pool = await this.getPool()
+    const name = ref.namespace !== undefined ? qualified(ref.namespace, ref.name) : quoteIdent(ref.name)
+    const { rows } = await pool.query<{ rel: string | null; db: string; started: string; port: string | null }>(
+      `SELECT to_regclass($1)::oid::text AS rel, (SELECT oid::text FROM pg_database WHERE datname = current_database()) AS db,
+              to_char(pg_postmaster_start_time() AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISSUS') AS started,
+              coalesce(inet_server_port()::text, current_setting('port')) AS port`,
+      [name]
+    )
+    const r = rows[0]
+    return r?.rel ? `pg:${r.started}:${r.port}:${r.db}:${r.rel}` : null
+  }
 
   nativeTypeFor(col: { type: import("../../core/canonical.js").CanonicalType; length?: number; precision?: number; scale?: number; isKey: boolean }) {
     return canonicalToPg(col)
@@ -913,6 +1264,48 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     for (const p of plans) this.targetPlans.set(p.id, p)
   }
 
+  async advanceSequences(plan: TargetTablePlan): Promise<string[]> {
+    const pool = await this.getPool()
+    const ref = qualified(plan.namespace, plan.name)
+    const { rows } = await pool.query<{ col: string; seq: string }>(
+      `SELECT a.attname AS col, pg_get_serial_sequence($1, a.attname) AS seq FROM pg_attribute a
+        WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped AND pg_get_serial_sequence($1, a.attname) IS NOT NULL`,
+      [ref]
+    )
+    const out: string[] = []
+    for (const r of rows) {
+      const { rows: moved } = await pool.query<{ v: string }>(
+        `SELECT setval($1::regclass, m)::text AS v
+           FROM (SELECT max(${quoteIdent(r.col)})::bigint AS m FROM ${ref}) x,
+                (SELECT COALESCE(last_value, start_value - 1) AS cur FROM pg_sequences
+                  WHERE (quote_ident(schemaname) || '.' || quote_ident(sequencename))::regclass = $1::regclass) s
+          WHERE m IS NOT NULL AND m > s.cur`,
+        [r.seq]
+      )
+      if (moved.length) out.push(`Sequence ${r.seq} (kolom ${plan.name}.${r.col}) dimajukan ke ${moved[0].v}`)
+    }
+    return out
+  }
+
+  async targetForeignKeys(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]> {
+    const DEFAULT = "public"
+    const { rows } = await (await this.getPool()).query(
+      `SELECT cn.nspname AS cs, c.relname AS ct, pn.nspname AS ps, p.relname AS pt FROM pg_constraint k
+         JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace cn ON cn.oid = c.relnamespace
+         JOIN pg_class p ON p.oid = k.confrelid JOIN pg_namespace pn ON pn.oid = p.relnamespace
+        WHERE k.contype = 'f' AND c.relname = ANY($1::text[])`,
+      [plans.map((p) => p.name)]
+    )
+    const byName = new Map(plans.map((p) => [`${(p.namespace ?? DEFAULT).toLowerCase()}.${p.name.toLowerCase()}`, p.id]))
+    const out: { child: string; parent: string }[] = []
+    for (const r of rows) {
+      const child = byName.get(`${String(r.cs).toLowerCase()}.${String(r.ct).toLowerCase()}`)
+      const parent = byName.get(`${String(r.ps).toLowerCase()}.${String(r.pt).toLowerCase()}`)
+      if (child && parent && child !== parent) out.push({ child, parent })
+    }
+    return out
+  }
+
   async clearTable(plan: TargetTablePlan): Promise<void> {
     const pool = await this.getPool()
     if (plan.action === "recreate") {
@@ -927,6 +1320,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     const pool = await this.getPool()
     const client = await pool.connect()
     const old = `${plan.name}__rm_old`
+    let dead: Error | undefined
     try {
       await client.query("BEGIN")
       await client.query(`DROP TABLE IF EXISTS ${qualified(plan.namespace, old)}`)
@@ -935,10 +1329,11 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       await client.query(`DROP TABLE IF EXISTS ${qualified(plan.namespace, old)}`)
       await client.query("COMMIT")
     } catch (err) {
-      await client.query("ROLLBACK").catch(() => {})
+      // ROLLBACK failing means the connection itself is gone: drop it instead of returning it to the pool
+      if (!(await client.query("ROLLBACK").then(() => true, () => false))) dead = err as Error
       throw err
     } finally {
-      client.release()
+      client.release(dead)
     }
   }
 
@@ -957,10 +1352,30 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     return toPgParam(value, col?.type, col?.nativeType)
   }
 
+  /** QA Q12: writes on a connection that died silently are cut off (see write-watchdog.ts). */
+  private watchdog = new WriteWatchdog(async (pids) => {
+    const admin = new pg.Client({ ...this.clientConfig, types: builtinPgTypes, connectionTimeoutMillis: 10_000 })
+    admin.on("error", () => {})
+    try {
+      await admin.connect()
+      const { rows } = await admin.query<{ pid: number; state: string | null }>(
+        "SELECT pid, state FROM pg_stat_activity WHERE pid = ANY($1::int[])",
+        [pids]
+      )
+      // "idle in transaction" while our client waits for a reply: the server is waiting for us
+      return new Map(rows.map((r) => [r.pid, r.state === "active" ? "busy" : r.state?.startsWith("idle") ? "waiting" : "busy"] as const))
+    } finally {
+      await admin.end().catch(() => {})
+    }
+  })
+
   async write(ops: WriteOp[]): Promise<void> {
     if (!ops.length) return
     const pool = await this.getPool()
     const client = await pool.connect()
+    let dead: Error | undefined
+    const inner = client as unknown as { processID?: number; connection?: { stream?: Socket } }
+    const done = this.watchdog.begin(inner.processID, inner.connection?.stream)
     try {
       await client.query("BEGIN")
       let i = 0
@@ -1011,10 +1426,11 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       }
       await client.query("COMMIT")
     } catch (err) {
-      await client.query("ROLLBACK").catch(() => {})
+      if (!(await client.query("ROLLBACK").then(() => true, () => false))) dead = err as Error
       throw err
     } finally {
-      client.release()
+      done()
+      client.release(dead)
     }
   }
 

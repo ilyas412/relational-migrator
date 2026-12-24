@@ -173,7 +173,7 @@ function elementKeyOf(table: CompiledTable, row: Row): Row {
   return targetKey(table, row)
 }
 
-function sourceKeyOf(table: CompiledTable, ev: ChangeEvent): Row | null {
+export function sourceKeyOf(table: CompiledTable, ev: ChangeEvent): Row | null {
   const src = ev.key ?? ev.before ?? ev.after
   if (!src) return null
   const out: Row = {}

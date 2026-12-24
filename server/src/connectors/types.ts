@@ -131,6 +131,35 @@ export interface CdcBacklog {
   unreadBytes?: number | null
 }
 
+/**
+ * A foreign key whose ON DELETE / ON UPDATE action changes child rows at the source without those changes reaching
+ * the change log (MySQL/InnoDB: cascaded changes are not written to the binlog).
+ */
+export interface CascadeRule {
+  name: string
+  /** Table keys, as in TableSchema.key. */
+  child: string
+  parent: string
+  childColumns: string[]
+  parentColumns: string[]
+  onDelete: "CASCADE" | "SET NULL" | "SET DEFAULT" | "RESTRICT" | "NO ACTION"
+  onUpdate: "CASCADE" | "SET NULL" | "SET DEFAULT" | "RESTRICT" | "NO ACTION"
+}
+
+/** What makes a source table usable by an application beyond its rows (QA Q11: not carried over by the copy). */
+export interface SourceObjects {
+  /** TableSchema.key */
+  table: string
+  /** Secondary indexes and unique constraints (not the primary key). expression: not a plain column list. */
+  indexes: { name: string; columns: string[]; unique: boolean; expression?: string }[]
+  foreignKeys: { name: string; columns: string[]; refTable: string; refColumns: string[]; onDelete: string; onUpdate: string }[]
+  /** kind: literal (value in `literal`), now (current time), uuid (random UUID), other (expression in source syntax). */
+  defaults: { column: string; expression: string; kind: "literal" | "now" | "uuid" | "other"; literal?: string | number | boolean }[]
+  checks: { name: string; expression: string }[]
+  /** Column filled by the database (serial, identity, AUTO_INCREMENT). */
+  identity: string | null
+}
+
 export interface SourceConnector {
   readonly type: DbType
   test(): Promise<{ version: string; latencyMs: number }>
@@ -144,7 +173,11 @@ export interface SourceConnector {
    * full introspect is expensive (MongoDB samples documents); others omit it and `introspect` is used.
    */
   listTables?(): Promise<TableSchema[]>
+  /** QA Q14: up to `limit` rows picked at random across the whole table (`total`: its row count). */
+  sampleRandom?(table: TableSchema, limit: number, total: number): Promise<Row[]>
   sampleRows(table: TableSchema, limit: number): Promise<Row[]>
+  /** Notes about values read from these tables since the last call (e.g. MySQL zero dates read as NULL). */
+  takeNotices?(tables: TableSchema[]): string[]
   countRows(table: TableSchema): Promise<number>
   checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]>
   /**
@@ -158,6 +191,13 @@ export interface SourceConnector {
   openTableReader(table: TableSchema, keyColumns: string[], opts: { consistent: boolean; readers: number }): Promise<TableReader>
   /** Reads rows by key (validation). */
   readByKeys(table: TableSchema, keyColumns: string[], keys: unknown[][]): Promise<Row[]>
+  /**
+   * Foreign keys of the source whose cascaded changes are missing from the change stream (only MySQL; other
+   * sources log cascaded changes as ordinary row changes). Rules where `tables` holds the parent or the child.
+   */
+  cascadeRules?(tables: TableSchema[]): Promise<CascadeRule[]>
+  /** Indexes, foreign keys, defaults, checks and identity of the tables, for the cutover SQL (QA Q11). */
+  describeObjects?(tables: TableSchema[]): Promise<SourceObjects[]>
   /** Prepares CDC (slot/publication/binlog position) and returns the starting position. */
   /**
    * jobKey: unique id of the job (UUID without dashes). Resource names (slot, publication, server id)
@@ -194,6 +234,8 @@ export interface SourceConnector {
   close(): Promise<void>
   /** Cancels the statements running right now on this connector's connections (job cancelled); they fail with an error. */
   cancelRunning?(): Promise<void>
+  /** See {@link TableIdentity}. */
+  tableIdentity?(ref: TableRef): Promise<string | null>
 }
 
 // ---------------------------------------------------------------------------
@@ -265,6 +307,19 @@ export interface TargetConnector {
   describeEnsure(plans: TargetTablePlan[]): Promise<string[]>
   ensureTables(plans: TargetTablePlan[]): Promise<void>
   /**
+   * Key columns of EXISTING target tables whose collation treats different source keys as equal (case or accent
+   * insensitive, trailing spaces ignored): rows would overwrite each other (QA Q10). One message per problem.
+   */
+  /**
+   * QA Q11/E7: moves sequences owned by the target table's own columns (serial/identity of a table created beforehand)
+   * past the highest copied value, never lower. Copied rows carry their key, which does not advance the sequence, so
+   * the application's first insert failed with "duplicate key". Returns one message per sequence moved.
+   */
+  advanceSequences?(plan: TargetTablePlan): Promise<string[]>
+  /** QA Q16: foreign keys between the given target tables (plan ids), to copy parents before children. */
+  targetForeignKeys?(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]>
+  keyCollationIssues?(plans: TargetTablePlan[]): Promise<string[]>
+  /**
    * Identity of each target table/collection (plan id → id, null = missing). MongoDB: collection UUID, so a collection
    * dropped and implicitly re-created by a later write is noticed; relational targets: "ada" when the table exists.
    */
@@ -287,7 +342,22 @@ export interface TargetConnector {
   close(): Promise<void>
   /** Cancels the statements running right now on this connector's connections (job cancelled); they fail with an error. */
   cancelRunning?(): Promise<void>
+  /** See {@link TableIdentity}. */
+  tableIdentity?(ref: TableRef): Promise<string | null>
 }
+
+/** A table/collection as either side names it: a source table (namespace set) or a target plan (namespace optional). */
+export interface TableRef {
+  namespace?: string
+  name: string
+}
+
+/**
+ * TableIdentity: a string that is equal for two connections exactly when they reach the same physical table on the same
+ * server and database, whatever host name, IP, port or proxy each connection uses (server ids, database ids and
+ * object ids, never the configured host). null when the table does not exist. Used to refuse a job whose target is
+ * one of its own source tables: truncate/recreate would wipe the source.
+ */
 
 /**
  * The source table's structure changed (DDL) while its snapshot was being read, and the source cannot keep reading

@@ -221,6 +221,8 @@ ALTER TABLE skema.tabel REPLICA IDENTITY FULL;
 
 Tools membuat replication slot (`rm_slot_…`) dan publication (`rm_pub_…`) per job, dan menghapusnya saat job dibatalkan, diselesaikan, atau dihapus. Slot yang tertinggal membuat WAL menumpuk — cek dengan `SELECT * FROM pg_replication_slots`.
 
+Tabel berpartisi: publication buatan tools memakai `publish_via_partition_root` (PostgreSQL 13+), jadi perubahan semua partisi, partisi baru, dan `ATTACH`/`DETACH PARTITION` ikut direplikasi. Publication manual tanpa opsi itu tetap jalan (perubahan partisi dipetakan ke tabel induknya), tetapi prasyarat menyarankan `ALTER PUBLICATION … SET (publish_via_partition_root = true)`. `TRUNCATE` atau `DROP` **satu partisi** tidak direplikasi: job memberi peringatan, lalu ulangi snapshot tabel itu.
+
 **MySQL** (5.7/8.x)
 
 ```ini
@@ -235,6 +237,12 @@ binlog_row_image = FULL
 ```sql
 GRANT SELECT, RELOAD, LOCK TABLES, REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO 'nama_user'@'%';
 ```
+
+**Foreign key `ON DELETE/UPDATE CASCADE` dan `SET NULL` di MySQL:** MySQL tidak menulis perubahan berantai ini ke binlog; yang tercatat hanya perubahan tabel induk. Tools menerapkannya sendiri di target (juga berantai sampai cucu, dan di dalam transaksi yang sama) bila tabel induk **dan** anak sama-sama ada di pipeline dan kolom kunci serta kolom FK tabel anak dipetakan apa adanya (tanpa prosesor yang mengubahnya). Bila tidak (misalnya tabel induk tidak dipilih, atau `SET DEFAULT`), baris anak di target **tidak ikut berubah**: prasyarat, pembuatan job, dan log job memberi peringatan. Butuh `binlog_row_image = FULL`.
+
+**MySQL sebagai target:** kolom kunci teks dibuat dengan kolasi `utf8mb4_0900_bin` (MySQL 5.7: `utf8mb4_bin`), jadi kunci yang hanya beda huruf besar/kecil, aksen, atau spasi di akhir tidak saling menimpa. Tabel target yang sudah ada dengan kolasi lain pada kolom kunci diperingatkan di rencana, saat job dibuat, dan di log job.
+
+**Kolom spasial MySQL** (`POINT`, `GEOMETRY`, `POLYGON`, …) disalin sebagai teks EWKT, misalnya `SRID=4326;POINT(106.8 -6.2)` (koordinat urutan simpan: bujur lintang; SRID 0 tanpa awalan). Kolom target bertipe teks; ubah ke tipe spasial di target bila diperlukan (`ST_GeomFromText` di MySQL, `ST_GeomFromEWKT` di PostGIS). Oracle `SDO_GEOMETRY` dan SQL Server `geometry`/`geography` disalin sebagai WKT tanpa SRID.
 
 **MongoDB** (4.0+) — change streams hanya tersedia di **replica set** atau sharded cluster. Untuk lokal:
 
@@ -433,6 +441,7 @@ Aplikasi **tidak pernah** mengaktifkan CDC, snapshot isolation, atau grant sendi
 - Ganti nama kolom dan `TRUNCATE` ditolak SQL Server untuk tabel ber-CDC (lihat prosedur DBA di atas); `ADD COLUMN` butuh capture instance kedua (maks 2 instance per tabel).
 - `UPDATE` yang tidak mengubah nilai (`SET a = a`) tidak dicatat SQL Server, jadi tidak sampai ke target.
 - `sql_variant`, `geography`/`geometry`, dan `hierarchyid` dibaca sebagai teks (tipe per nilai / SRID hilang).
+- Sebagai target: kolom kunci teks dibuat dengan kolasi `Latin1_General_100_BIN2` (huruf besar/kecil dan aksen dibedakan). SQL Server selalu mengabaikan spasi di akhir saat membandingkan, jadi kunci `'x'` dan `'x '` tetap dianggap sama. Tabel target yang sudah ada dengan kolasi `_CI`/`_AI` pada kolom kunci diperingatkan di rencana, saat job dibuat, dan di log job.
 - Instance bernama (`server\INSTANCE`) dan Azure SQL belum diuji.
 
 ---
@@ -453,6 +462,8 @@ Versi bergambar untuk pengguna baru: [docs/PANDUAN-PENGGUNA.md](docs/PANDUAN-PEN
    - **Cek rencana**: masalah yang harus diperbaiki, peringatan, tipe kolom final, perintah DDL, dan prasyarat sumber.
    Setiap simpan membuat **versi** baru; job menyimpan salinan versinya sendiri.
 3. **Job** — pilih pipeline dan mode (*Snapshot sekali*, *Snapshot + CDC*, *CDC saja*), prioritas, job yang harus ditunggu, jadwal cron (untuk snapshot), dan pengaturan performa. Di detail job ada ringkasan & throughput, status per tabel, metrik per tahap, log, Baris gagal (coba ulang/abaikan), validasi, pengaturan, riwayat run, dan checkpoint CDC. Aksi: jeda, lanjutkan, selesaikan CDC, ulangi snapshot, pakai versi pipeline terbaru, batalkan, hapus.
+   **Yang tidak ikut disalin:** job hanya membuat tabel dengan kolom dan kunci utama. Indeks, unik, foreign key, default, check, dan sequence/identity/AUTO_INCREMENT tidak dibuat (memperlambat muat dan bisa menolak baris di tengah jalan). Tab **Siap pindah** di detail job (`GET /api/jobs/:id/cutover`) membuat skrip SQL target untuk semuanya: sequence dimulai setelah nilai terbesar, default diterjemahkan antar-dialek bila bisa, foreign key paling akhir, yang tidak bisa diterjemahkan ditandai `CATATAN`. Aplikasi tidak menjalankannya; jalankan sendiri sebelum aplikasi dialihkan.
+   **Urutan, izin, dan tabel bersama:** bila tabel target punya foreign key antar-tabel job, snapshot menyalin induk lebih dulu lalu anak (bertahap); foreign key yang membentuk siklus diperingatkan di log. Izin tulis target yang dicabut menghentikan job dengan pesan "Izin ditolak…" (baris tidak masuk daftar Baris gagal); beri izinnya lagi lalu **Lanjutkan dari checkpoint**. Membuat job yang menulis tabel target yang sudah ditulis job lain (koneksi yang sama atau koneksi lain ke database yang sama) memunculkan peringatan. Menjalankan ulang job snapshot tidak mengosongkan tabel target yang punya kunci: baris ditimpa di tempat lalu baris yang sudah tidak ada di sumber dihapus, sehingga pembaca tetap melihat data, dan index, hak akses, serta view tetap ada (tabel tanpa kunci, embed/array, atau dengan processor filter tetap dikosongkan dulu). Job yang selesai dengan baris gagal tampil "Selesai dengan N baris gagal". Bila tabel target dibuat lebih dulu dengan kolom serial/identity sendiri, job memajukan sequence-nya melewati kunci yang disalin (setelah snapshot tiap tabel dan saat CDC diselesaikan; PostgreSQL dan Oracle, sedangkan MySQL dan SQL Server melakukannya sendiri).
 4. **Pengaturan** — ganti password, kelola pengguna (admin), audit log, status worker. Tema terang/gelap (tombol **D**).
 
 **Kuota per koneksi** (form koneksi, *Kuota & batas beban*):
@@ -480,6 +491,12 @@ Tab **Log** mencatat kemajuan: tiap 10 detik (30 detik setelah 5 menit) satu bar
 2. Job selalu melanjutkan dari checkpoint: snapshot per bagian (chunk) tabel, CDC dari posisi terakhir yang sudah tertulis. Data yang sudah tersalin tidak diulang dan tidak dobel.
 3. Hitungan percobaan direset setelah job berjalan lancar 10 menit, jadi job CDC yang berjalan berbulan-bulan tetap bisa pulih dari banyak gangguan terpisah.
 4. Jika percobaan habis atau error-nya bukan gangguan sementara (mis. password salah), job berhenti dengan status *Gagal*. Perbaiki penyebabnya lalu klik **Lanjutkan dari checkpoint**.
+
+**Kalau koneksi mati diam-diam** (firewall/NAT membuang paket tanpa memutus koneksi):
+
+- Semua koneksi (metadata, sumber, target, aliran CDC) memakai TCP keepalive 30 detik (Oracle 1 menit, satuan terkecilnya), bukan bawaan OS yang sering 2 jam. Koneksi diam yang mati ketahuan dalam ±40 detik.
+- CDC yang berstatus *Macet* (sumber punya perubahan baru tetapi tidak ada yang terbaca) lebih dari 2 menit, atau pemeriksaan log sumber yang tidak menjawab 2 menit, dianggap putus. Job menyambung ulang sendiri dari checkpoint (`RM_CDC_STUCK_MS`, default 120000).
+- Penulisan ke target PostgreSQL, MySQL, dan SQL Server diawasi. Bila sebuah transaksi tulis berjalan lebih dari 2 menit (`RM_WRITE_STALL_MS`), aplikasi bertanya ke server lewat koneksi terpisah. Koneksi hanya diputus bila server melaporkan sesi itu menganggur menunggu aplikasi (atau sesinya hilang) dua kali berturut-turut (tiap `RM_WRITE_STALL_CHECK_MS`, default 15000) tanpa ada balasan di antaranya. Setelah diputus, job melanjutkan dari checkpoint. Transaksi besar yang masih dikerjakan server tidak pernah diputus, selama apa pun. Target Oracle dan MongoDB belum diawasi dengan cara ini: Oracle mengandalkan keepalive, MongoDB mengandalkan pemantauan server oleh driver-nya.
 
 Saat CDC idle, posisi checkpoint tetap maju (keepalive PostgreSQL, resume token MongoDB), sehingga slot tidak menahan WAL dari tabel/database lain dan resume token tidak kedaluwarsa dari oplog.
 

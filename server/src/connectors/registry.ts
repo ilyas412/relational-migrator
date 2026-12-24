@@ -1,4 +1,5 @@
 import type { ConnectionConfig, SourceConnector, TargetConnector } from "./types.js"
+import { ConnectorClosedError } from "./closed.js"
 import { PostgresConnector } from "./postgres/connector.js"
 import { MysqlConnector } from "./mysql/connector.js"
 import { MongoConnector } from "./mongodb/connector.js"
@@ -51,7 +52,28 @@ export async function withConnector<T>(cfg: ConnectionConfig, fn: (c: Connector)
  * seconds to a minute after the listener is up, then ORA-16331/ORA-01109 until the PDB is open; a wrong service
  * name is caught earlier by the connection test.
  */
+/**
+ * QA Q17: the database refused for lack of privileges. Every row fails the same way, so the job stops with a clear
+ * message instead of filing each row as an error record. PostgreSQL 42501; MySQL table/column/database access denied,
+ * SUPER/specific privilege; SQL Server 229/230/262/297/300/916/1088; Oracle ORA-01031 (insufficient privileges),
+ * ORA-01950 (no quota on tablespace), ORA-01536 (quota exceeded); MongoDB 13 (Unauthorized).
+ */
+export function isPermissionError(err: unknown): boolean {
+  const e = err as { code?: string | number; number?: number; errno?: number; codeName?: string; message?: string; originalError?: { info?: { number?: number } } }
+  const code = String(e?.code ?? "")
+  if (code === "42501") return true
+  if (["ER_TABLEACCESS_DENIED_ERROR", "ER_COLUMNACCESS_DENIED_ERROR", "ER_DBACCESS_DENIED_ERROR", "ER_SPECIFIC_ACCESS_DENIED_ERROR", "ER_PROCACCESS_DENIED_ERROR"].includes(code)) return true
+  const msNumber = e?.number ?? e?.originalError?.info?.number
+  if (msNumber !== undefined && [229, 230, 262, 297, 300, 916, 1088].includes(Number(msNumber))) return true
+  if (/\bORA-0(1031|1950|1536)\b/.test(String(e?.message ?? ""))) return true
+  if (e?.codeName === "Unauthorized" || (code === "13" && /not authorized|unauthorized/i.test(String(e?.message ?? "")))) return true
+  return false
+}
+
 export function isTransientError(err: unknown): boolean {
+  // a write that raced the job's own cleanup (another reader failed and the job is ending): not the row's fault, and
+  // the batch was not checkpointed, so the resumed run reads it again
+  if (err instanceof ConnectorClosedError) return true
   const e = err as { code?: string; name?: string; message?: string; errno?: string; errorLabels?: string[] }
   const code = String(e?.code ?? e?.errno ?? "")
   const msg = String(e?.message ?? "")

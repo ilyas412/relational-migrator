@@ -1,3 +1,4 @@
+import { JsonNumber, isJsonNumber, normalizeNumeral, parseJsonLossless } from "./json.js"
 /**
  * Canonical (database-neutral) type system and value conversions.
  *
@@ -47,6 +48,13 @@ export interface ColumnDef {
   precision?: number
   scale?: number
   autoIncrement?: boolean
+  /**
+   * Computed by the database (PostgreSQL GENERATED … STORED, MySQL GENERATED). Change streams may leave it out
+   * (pgoutput does before PostgreSQL 18): CDC then reads its value from the source (QA Q7).
+   */
+  generated?: boolean
+  /** MySQL spatial column: CDC reads its value back from the source (the binlog decoder loses the SRID; QA Q8). */
+  spatial?: boolean
   /** Arrays: element type. */
   elementType?: CanonicalType
   /** MongoDB documents: nested fields. */
@@ -265,7 +273,9 @@ interface ParsedTimestamp {
 }
 
 function parseTimestampText(text: string): ParsedTimestamp | null {
-  const m = TS_RE.exec(text.trim())
+  // QA Q18: PostgreSQL writes years before Christ as "0044-03-15 12:00:00 BC" (no year 0): ISO/astronomical year 1 - n
+  const bc = BC_RE.exec(text.trim())
+  const m = TS_RE.exec(bc ? bc[1] : text.trim())
   if (!m) return null
   let offsetSeconds: number | undefined
   if (m[8]) {
@@ -279,8 +289,9 @@ function parseTimestampText(text: string): ParsedTimestamp | null {
       offsetSeconds = sign * (hh * 3600 + mm * 60 + ss)
     }
   }
+  if (bc && Number(m[1]) < 1) return null
   const parts = {
-    year: Number(m[1]),
+    year: bc ? 1 - Number(m[1]) : Number(m[1]),
     month: Number(m[2]),
     day: Number(m[3]),
     hour: Number(m[4] ?? 0),
@@ -297,7 +308,25 @@ function parseTimestampText(text: string): ParsedTimestamp | null {
   return parts
 }
 
-const isLeap = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
+const isLeap = (y: number) => (((y % 4) + 4) % 4 === 0 && y % 100 !== 0) || ((y % 400) + 400) % 400 === 0
+const BC_RE = /^(.*\S)\s+BC$/i
+
+/** QA Q18: a canonical date/timestamp whose ISO year is 0 or less, written the PostgreSQL way ("… BC"); else null. */
+export function isoToPgEra(v: string): string | null {
+  const m = /^(-?)(\d{4,6})(-\d{2}-\d{2})(?:T(\d{2}:\d{2}:\d{2}(?:\.\d+)?)(Z)?)?$/.exec(v)
+  if (!m) return null
+  const year = (m[1] ? -1 : 1) * Number(m[2])
+  if (year > 0) return null
+  return `${String(1 - year).padStart(4, "0")}${m[3]}${m[4] ? ` ${m[4]}${m[5] ? "+00" : ""}` : ""} BC`
+}
+
+/** "2000-01-01 BC" (PostgreSQL date text) → ISO "-1999-01-01"; other text unchanged. */
+export function pgDateToIso(v: string): string {
+  const m = /^(\d{4,})(-\d{2}-\d{2}) BC$/i.exec(v.trim())
+  if (!m) return v
+  const y = 1 - Number(m[1])
+  return `${y < 0 ? "-" : ""}${String(Math.abs(y)).padStart(4, "0")}${m[2]}`
+}
 
 const pad = (n: number, w = 2) => String(Math.abs(n)).padStart(w, "0")
 
@@ -404,8 +433,10 @@ function describe(v: unknown): string {
 /** Converts any value (incl. BSON, Date, Buffer) into plain JSON-compatible data. */
 export function toPlainJson(v: unknown): unknown {
   if (v === null || v === undefined) return null
+  if (isJsonNumber(v)) return v
   if (typeof v === "bigint") {
-    return v >= BigInt(Number.MIN_SAFE_INTEGER) && v <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(v) : v.toString()
+    // a big integer stays a number (QA Q9), not text
+    return v >= BigInt(Number.MIN_SAFE_INTEGER) && v <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(v) : new JsonNumber(v.toString())
   }
   if (typeof v === "number") return Number.isFinite(v) ? v : String(v)
   if (typeof v !== "object") return v
@@ -416,6 +447,11 @@ export function toPlainJson(v: unknown): unknown {
     const u = unwrapBson(v)
     if (t === "Binary" && typeof u === "string") return u
     return bytes.toString("base64")
+  }
+  // Decimal128 is a number: a JSON number with all its digits, not text (QA Q9); NaN/Infinity stay text
+  if (bsonType(v) === "Decimal128") {
+    const d = String(unwrapBson(v))
+    return /^-?\d/.test(d) ? new JsonNumber(d) : d
   }
   if (bsonType(v)) return toPlainJson(unwrapBson(v))
   if (Array.isArray(v)) return v.map(toPlainJson)
@@ -493,6 +529,9 @@ export function coerce(value: unknown, type: CanonicalType, opts: CoerceOptions 
     }
     case "decimal": {
       let d = toDecimalText(value)
+      // QA Rendah: PostgreSQL numeric (and MongoDB Decimal128) hold NaN and ±Infinity; a target that cannot store
+      // them rejects that row itself, with its own message
+      if (/^(NaN|[+-]?Infinity)$/i.test(d)) return d.replace(/^\+/, "").replace(/^nan$/i, "NaN").replace(/infinity/i, "Infinity")
       if (!/^-?\d+(\.\d+)?$/.test(d)) {
         throw new ConversionError(`Nilai ${d} tidak bisa disimpan sebagai desimal`)
       }
@@ -576,7 +615,7 @@ export function coerce(value: unknown, type: CanonicalType, opts: CoerceOptions 
     case "json": {
       if (typeof value === "string") {
         try {
-          return JSON.parse(value)
+          return parseJsonLossless(value)
         } catch {
           throw new ConversionError("Teks bukan JSON yang valid")
         }
@@ -604,7 +643,7 @@ export function coerce(value: unknown, type: CanonicalType, opts: CoerceOptions 
       let arr: unknown[] | null = Array.isArray(value) ? value : null
       if (!arr && typeof value === "string") {
         try {
-          const parsed = JSON.parse(value)
+          const parsed = parseJsonLossless(value)
           if (Array.isArray(parsed)) arr = parsed
         } catch {
           // fall through
@@ -621,7 +660,7 @@ export function coerce(value: unknown, type: CanonicalType, opts: CoerceOptions 
       }
       if (typeof value === "string") {
         try {
-          const parsed = JSON.parse(value)
+          const parsed = parseJsonLossless(value)
           if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed
         } catch {
           // fall through
@@ -639,9 +678,12 @@ export function coerce(value: unknown, type: CanonicalType, opts: CoerceOptions 
 /** JSON.stringify with sorted object keys (stable across sources). */
 export function stableStringify(v: unknown): string {
   if (v === undefined) return "null"
+  // numbers by exact decimal value: 1.10 = 1.1, 12345678901234567890 ≠ 12345678901234567000 (QA Q9)
+  if (isJsonNumber(v)) return normalizeNumeral(v.text)
   if (v === null || typeof v !== "object") {
-    if (typeof v === "bigint") return JSON.stringify(v.toString())
+    if (typeof v === "bigint") return v.toString()
     if (typeof v === "number" && !Number.isFinite(v)) return JSON.stringify(String(v))
+    if (typeof v === "number") return normalizeNumeral(String(v))
     return JSON.stringify(v)
   }
   if (Array.isArray(v)) return `[${v.map(stableStringify).join(",")}]`
@@ -726,7 +768,7 @@ export function normalizeForCompare(value: unknown, type?: CanonicalType): strin
 
 function safeJsonParse(s: string): unknown {
   try {
-    return JSON.parse(s)
+    return parseJsonLossless(s)
   } catch {
     return s
   }

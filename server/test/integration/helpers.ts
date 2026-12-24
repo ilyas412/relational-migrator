@@ -72,6 +72,10 @@ export interface Server {
   /** Simulates a crash (SIGKILL). */
   kill(): Promise<void>
   logs(): string
+  /** OS process id of the server (unchanged for its whole life: nothing restarts it in tests). */
+  pid: number
+  /** True once the server process has exited (crashed or stopped). */
+  exited(): boolean
 }
 
 export async function startServer(
@@ -120,6 +124,8 @@ export async function startServer(
   return {
     base,
     logs: () => output,
+    pid: child.pid!,
+    exited: () => child.exitCode !== null || child.signalCode !== null,
     stop: async () => {
       if (child.exitCode !== null) return
       child.kill("SIGTERM")
