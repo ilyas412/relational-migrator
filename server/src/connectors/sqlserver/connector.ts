@@ -1088,6 +1088,22 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     for (const p of plans) this.targetPlans.set(p.id, p)
   }
 
+  async targetForeignKeys(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]> {
+    const DEFAULT = "dbo"
+    const rows = await this.query<{ cs: string; ct: string; ps: string; pt: string }>(
+      `SELECT SCHEMA_NAME(c.schema_id) AS cs, c.name AS ct, SCHEMA_NAME(p.schema_id) AS ps, p.name AS pt
+         FROM sys.foreign_keys f JOIN sys.tables c ON c.object_id = f.parent_object_id JOIN sys.tables p ON p.object_id = f.referenced_object_id`
+    )
+    const byName = new Map(plans.map((p) => [`${(p.namespace ?? DEFAULT).toLowerCase()}.${p.name.toLowerCase()}`, p.id]))
+    const out: { child: string; parent: string }[] = []
+    for (const r of rows) {
+      const child = byName.get(`${String(r.cs).toLowerCase()}.${String(r.ct).toLowerCase()}`)
+      const parent = byName.get(`${String(r.ps).toLowerCase()}.${String(r.pt).toLowerCase()}`)
+      if (child && parent && child !== parent) out.push({ child, parent })
+    }
+    return out
+  }
+
   async clearTable(plan: TargetTablePlan): Promise<void> {
     const schema = await this.schemaOf(plan)
     const ref = qualifiedMs(schema, plan.name)

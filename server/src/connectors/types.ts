@@ -308,6 +308,8 @@ export interface TargetConnector {
    * Key columns of EXISTING target tables whose collation treats different source keys as equal (case or accent
    * insensitive, trailing spaces ignored): rows would overwrite each other (QA Q10). One message per problem.
    */
+  /** QA Q16: foreign keys between the given target tables (plan ids), to copy parents before children. */
+  targetForeignKeys?(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]>
   keyCollationIssues?(plans: TargetTablePlan[]): Promise<string[]>
   /**
    * Identity of each target table/collection (plan id → id, null = missing). MongoDB: collection UUID, so a collection

@@ -1,4 +1,5 @@
 import { fillUnchangedColumns } from "./unchanged.js"
+import { foreignKeyLevels } from "./fk-order.js"
 import { CascadeExpander, describeCascadeIssue } from "./cascade.js"
 import { SourceProgress } from "./source-lag.js"
 import { pool } from "../db/pool.js"
@@ -8,13 +9,13 @@ import { conflictsForCompiled, sameTableMessage } from "./same-table.js"
 import type { JobSettings } from "../core/definition.js"
 import { transformEvents } from "../core/transform.js"
 import { decodeStorable, encodeStorable } from "../core/serde.js"
-import { createConnector, isTransientError, type Connector } from "../connectors/registry.js"
+import { createConnector, isPermissionError, isTransientError, type Connector } from "../connectors/registry.js"
 import type { CdcPosition, CdcStream, CdcTransaction, ChangeEvent, ChunkState, SnapshotPoint } from "../connectors/types.js"
 import { SnapshotSchemaChangedError } from "../connectors/types.js"
 import { getConnection, getSchemaFor, mergeSchemaCache, toConfig } from "../connections/repo.js"
 import { getCheckpoint, getJobTables, jobSettings, type JobRow, type JobTableRow } from "../jobs/repo.js"
 import { whenAborted, JobMetrics, PgKeyMap, SourceClock, jobLog, saveErrorRecords, throttle, type PendingError } from "./support.js"
-import { writeWithIsolation } from "./writer.js"
+import { TargetPermissionError, writeWithIsolation } from "./writer.js"
 import { approxRowBytes, batchMaxBytes } from "../connectors/batching.js"
 import { diffColumns, evolveMapping, isEmptyDiff, observedDrift, widenFromDocuments, type SchemaDiff } from "./schema-evolution.js"
 import { targetName } from "../core/draft.js"
@@ -209,7 +210,10 @@ export class JobRunner {
       return await this.outcomeForStop()
     } catch (err) {
       if (err instanceof StopRequested || this.stop.signal.aborted) return await this.outcomeForStop()
-      const message = (err as Error).message
+      let message = (err as Error).message
+      // QA Q17: a privilege missing elsewhere (creating tables, reading the source) says what to do as well
+      if (isPermissionError(err) && !(err instanceof TargetPermissionError))
+        message = `Izin ditolak: ${message}. Beri akun koneksi hak yang dibutuhkan, lalu klik "Lanjutkan dari checkpoint".`
       await this.log("error", `Job gagal: ${message}`)
       return { status: "failed", error: message, transient: !(err instanceof JobConfigError) && isTransientError(err) }
     } finally {
@@ -406,19 +410,22 @@ export class JobRunner {
       })
       .sort((a, b) => Number(Boolean(a.embed)) - Number(Boolean(b.embed)))
     await this.log("info", `Snapshot ${todo.length} tabel (paralel ${this.settings.tableParallelism})`)
+    const stages = await this.snapshotStages(todo)
     const progressTimer = this.startSnapshotProgress()
 
     const failures: string[] = []
-    let next = 0
-    const workers = Array.from({ length: Math.min(this.settings.tableParallelism, todo.length) }, async () => {
-      while (next < todo.length) {
+    const results: PromiseSettledResult<void>[] = []
+    for (const stage of stages) {
+      let next = 0
+      const workers = Array.from({ length: Math.min(this.settings.tableParallelism, stage.length) }, async () => {
+      while (next < stage.length) {
         this.checkStop()
-        const t = todo[next++]
+        const t = stage[next++]
         try {
           await this.snapshotTableFollowingDdl(t)
         } catch (err) {
           if (err instanceof StopRequested || this.stop.signal.aborted) throw new StopRequested()
-          if (isTransientError(err)) throw err
+          if (isTransientError(err) || err instanceof TargetPermissionError) throw err
           failures.push(`${t.key}: ${(err as Error).message}`)
           await pool.query("UPDATE job_tables SET phase = 'failed', error = $3, updated_at = now() WHERE job_id = $1 AND table_key = $2", [
             this.job.id,
@@ -428,8 +435,11 @@ export class JobRunner {
           await this.log("error", `Snapshot tabel ${t.key} gagal: ${(err as Error).message}`)
         }
       }
-    })
-    const results = await Promise.allSettled(workers)
+      })
+      results.push(...(await Promise.allSettled(workers)))
+      // a failed stage stops here: its children would only fail on the missing parents
+      if (results.some((r) => r.status === "rejected") || failures.length) break
+    }
     clearInterval(progressTimer)
     const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined
     if (rejected) throw rejected.reason
@@ -442,6 +452,34 @@ export class JobRunner {
       "info",
       "Yang disalin hanya baris dan kunci utama: indeks, unik, foreign key, default, check, dan sequence/identity/AUTO_INCREMENT tidak dibuat di target. Ambil skrip SQL-nya di tab \"Siap pindah\" dan jalankan sendiri sebelum aplikasi dialihkan."
     )
+  }
+
+  /**
+   * QA Q16: groups of tables to copy one after the other, parents before children when the target has foreign keys
+   * between them. Embedded tables (MongoDB documents) still follow their parent collections.
+   */
+  private async snapshotStages(todo: CompiledTable[]): Promise<CompiledTable[][]> {
+    const plain = todo.filter((t) => t.plan && !t.embed)
+    const rest = todo.filter((t) => !(t.plan && !t.embed))
+    const edges =
+      this.target.targetForeignKeys && plain.length > 1
+        ? await this.target.targetForeignKeys(this.compiled.tables.filter((t) => t.plan && !t.embed).map((t) => t.plan!)).catch(() => [])
+        : []
+    if (!edges.length) return [todo]
+    const byPlan = new Map(plain.map((t) => [t.plan!.id, t]))
+    const { levels, cycle } = foreignKeyLevels([...byPlan.keys()], edges)
+    const stages = levels.map((l) => l.map((id) => byPlan.get(id)!))
+    if (cycle.length) {
+      await this.log(
+        "warn",
+        `Foreign key di target membentuk siklus antara ${cycle.map((id) => byPlan.get(id)!.plan!.name).join(", ")}: urutan induk-anak tidak bisa dipenuhi, baris yang menunjuk baris yang belum tersalin akan masuk daftar Baris gagal. Nonaktifkan foreign key itu selama snapshot (atau buat setelahnya lewat tab "Siap pindah"), lalu coba ulang Baris gagal.`
+      )
+      stages.push(cycle.map((id) => byPlan.get(id)!))
+    }
+    if (stages.length > 1)
+      await this.log("info", `Target punya foreign key: tabel disalin bertahap, induk lebih dulu (${stages.map((g) => g.map((t) => t.plan!.name).join(", ")).join(" → ")})`)
+    if (rest.length) stages.push(rest)
+    return stages
   }
 
   /**

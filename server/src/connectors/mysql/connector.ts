@@ -1109,6 +1109,23 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     for (const p of plans) this.targetPlans.set(p.id, p)
   }
 
+  async targetForeignKeys(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]> {
+    const DEFAULT = this.cfg.database
+    const [rows] = await this.getPool().query<RowDataPacket[]>(
+      `SELECT CONSTRAINT_SCHEMA AS cs, TABLE_NAME AS ct, UNIQUE_CONSTRAINT_SCHEMA AS ps, REFERENCED_TABLE_NAME AS pt
+         FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE TABLE_NAME IN (?)`,
+      [plans.map((p) => p.name)]
+    )
+    const byName = new Map(plans.map((p) => [`${(p.namespace ?? DEFAULT).toLowerCase()}.${p.name.toLowerCase()}`, p.id]))
+    const out: { child: string; parent: string }[] = []
+    for (const r of rows) {
+      const child = byName.get(`${String(r.cs).toLowerCase()}.${String(r.ct).toLowerCase()}`)
+      const parent = byName.get(`${String(r.ps).toLowerCase()}.${String(r.pt).toLowerCase()}`)
+      if (child && parent && child !== parent) out.push({ child, parent })
+    }
+    return out
+  }
+
   async clearTable(plan: TargetTablePlan): Promise<void> {
     const pool = this.getPool()
     const ref = qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)

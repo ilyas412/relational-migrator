@@ -1256,6 +1256,25 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     for (const p of plans) this.targetPlans.set(p.id, p)
   }
 
+  async targetForeignKeys(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]> {
+    const DEFAULT = "public"
+    const { rows } = await (await this.getPool()).query(
+      `SELECT cn.nspname AS cs, c.relname AS ct, pn.nspname AS ps, p.relname AS pt FROM pg_constraint k
+         JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace cn ON cn.oid = c.relnamespace
+         JOIN pg_class p ON p.oid = k.confrelid JOIN pg_namespace pn ON pn.oid = p.relnamespace
+        WHERE k.contype = 'f' AND c.relname = ANY($1::text[])`,
+      [plans.map((p) => p.name)]
+    )
+    const byName = new Map(plans.map((p) => [`${(p.namespace ?? DEFAULT).toLowerCase()}.${p.name.toLowerCase()}`, p.id]))
+    const out: { child: string; parent: string }[] = []
+    for (const r of rows) {
+      const child = byName.get(`${String(r.cs).toLowerCase()}.${String(r.ct).toLowerCase()}`)
+      const parent = byName.get(`${String(r.ps).toLowerCase()}.${String(r.pt).toLowerCase()}`)
+      if (child && parent && child !== parent) out.push({ child, parent })
+    }
+    return out
+  }
+
   async clearTable(plan: TargetTablePlan): Promise<void> {
     const pool = await this.getPool()
     if (plan.action === "recreate") {

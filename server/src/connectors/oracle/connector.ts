@@ -1089,6 +1089,25 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     for (const p of plans) this.targetPlans.set(p.id, p)
   }
 
+  async targetForeignKeys(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]> {
+    const DEFAULT = await this.currentSchema()
+    const rows = await this.query<{ cs: string; ct: string; ps: string; pt: string }>(
+      `SELECT c.owner AS "cs", c.table_name AS "ct", r.owner AS "ps", r.table_name AS "pt"
+         FROM all_constraints c JOIN all_constraints r ON r.owner = c.r_owner AND r.constraint_name = c.r_constraint_name
+        WHERE c.constraint_type = 'R' AND c.table_name IN (${plans.map((_, i) => `:${i + 1}`).join(", ")})`,
+      plans.map((p) => p.name)
+    )
+    .catch(() => [] as { cs: string; ct: string; ps: string; pt: string }[])
+    const byName = new Map(plans.map((p) => [`${(p.namespace ?? DEFAULT).toLowerCase()}.${p.name.toLowerCase()}`, p.id]))
+    const out: { child: string; parent: string }[] = []
+    for (const r of rows) {
+      const child = byName.get(`${String(r.cs).toLowerCase()}.${String(r.ct).toLowerCase()}`)
+      const parent = byName.get(`${String(r.ps).toLowerCase()}.${String(r.pt).toLowerCase()}`)
+      if (child && parent && child !== parent) out.push({ child, parent })
+    }
+    return out
+  }
+
   async clearTable(plan: TargetTablePlan): Promise<void> {
     const schema = await this.schemaOf(plan)
     const ref = qualifiedOra(schema, plan.name)

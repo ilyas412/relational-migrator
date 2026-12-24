@@ -214,6 +214,8 @@ export async function jobRoutes(app: FastifyInstance) {
         c.keyCollationIssues ? c.keyCollationIssues(compiled.plans) : []
       ).catch(() => [] as string[]))
     )
+    // QA Q15: another job writing the same target table (the two overwrite each other)
+    warnings.push(...(await sharedTargetWarnings(pipeline.target_connection_id, pipeline.definition as PipelineDefinition)))
     const settings = jobSettingsSchema.parse(body.settings)
     const { rows } = await pool.query<JobRow>(
       `INSERT INTO jobs(name, pipeline_id, pipeline_version, source_connection_id, target_connection_id, definition, mode,
@@ -672,4 +674,36 @@ async function slotWaitingReason(job: JobRow): Promise<string> {
     (r.running_cdc ? `; ${r.running_cdc} job CDC berjalan di slot CDC terpisah` : "") +
     ")"
   )
+}
+
+/**
+ * QA Q15: jobs on the same target database (same connection, or another connection to the same host, port and
+ * database) that write a table of the same name. Two jobs writing one table overwrite each other's rows.
+ */
+export async function sharedTargetWarnings(targetConnectionId: string, def: PipelineDefinition, excludeJobId?: string): Promise<string[]> {
+  const names = (d: PipelineDefinition) =>
+    new Map(
+      d.tables
+        .filter((t) => t.enabled !== false && t.mode !== "embed")
+        .map((t) => [`${(t.target.namespace ?? "").toLowerCase()}.${t.target.name.toLowerCase()}`, t.target.namespace ? `${t.target.namespace}.${t.target.name}` : t.target.name])
+    )
+  const mine = names(def)
+  const { rows } = await pool.query<{ id: string; name: string; status: string; definition: PipelineDefinition }>(
+    `SELECT j.id, j.name, j.status, j.definition FROM jobs j
+       JOIN connections c ON c.id = j.target_connection_id
+       JOIN connections me ON me.id = $1
+      WHERE (c.id = me.id OR (lower(c.host) = lower(me.host) AND c.port = me.port AND c.database = me.database AND c.type = me.type))
+        AND j.status <> 'cancelled' AND ($2::uuid IS NULL OR j.id <> $2::uuid)`,
+    [targetConnectionId, excludeJobId ?? null]
+  )
+  const out: string[] = []
+  for (const j of rows) {
+    const theirs = names(j.definition)
+    const shared = [...mine.keys()].filter((k) => theirs.has(k)).map((k) => mine.get(k)!)
+    if (shared.length)
+      out.push(
+        `Job "${j.name}" (${j.status}) juga menulis tabel target ${shared.join(", ")}. Dua job yang menulis tabel yang sama saling menimpa baris dan menghapus data milik job lain; pakai nama tabel target lain atau hentikan job itu.`
+      )
+  }
+  return out
 }
