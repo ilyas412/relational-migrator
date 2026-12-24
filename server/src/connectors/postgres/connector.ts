@@ -23,6 +23,7 @@ import type {
 import { PgTypeRegistry, builtinPgTypes, canonicalToPg, pgToCanonical, qualified, quoteIdent } from "./types.js"
 import { startPgStream } from "./cdc.js"
 import { compareLsn } from "./lsn.js"
+import { log } from "../../logger.js"
 
 export function pgClientConfig(cfg: ConnectionConfig): pg.ClientConfig {
   const ssl =
@@ -45,10 +46,20 @@ export function pgClientConfig(cfg: ConnectionConfig): pg.ClientConfig {
 }
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema"]
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 function tableRef(t: TableSchema) {
   return qualified(t.namespace, t.name)
 }
+
+/** Table key ("schema.name") as a regclass expression for a text parameter. */
+const REGCLASS_OF = (p: string) => `to_regclass(quote_ident(split_part(${p}, '.', 1)) || '.' || quote_ident(substr(${p}, length(split_part(${p}, '.', 1)) + 2)))`
+
+/** Partitioned table → its leaf partitions ("schema.name", sorted). Only partitioned tables appear. */
+export type PartitionLayout = Record<string, string[]>
+
+/** How often a CDC stream looks for partitions attached to or detached from the tables it replicates. */
+const PARTITION_POLL_MS = Number(process.env.RM_PG_PARTITION_POLL_MS ?? 5000)
 
 /** Converts a canonical value into a pg query parameter. */
 export function toPgParam(value: unknown, type?: string, nativeType?: string): unknown {
@@ -457,6 +468,29 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
         ? risky.map((t) => `ALTER TABLE ${tableRef(t)} REPLICA IDENTITY FULL;`).join("\n")
         : undefined,
     })
+    // Partitioned tables: a publication without publish_via_partition_root sends partition changes under each
+    // partition's name. The job maps them back, but TRUNCATE/DROP of single partitions cannot be replicated.
+    const partitioned = await this.partitionedTables(tables.map((t) => t.key))
+    if (partitioned.length) {
+      const { rows: pubs } = await pool.query<{ pubname: string }>(
+        `SELECT DISTINCT p.pubname FROM pg_publication p JOIN pg_publication_rel pr ON pr.prpubid = p.oid
+          WHERE pr.prrelid IN (SELECT ${REGCLASS_OF("t")} FROM unnest($1::text[]) AS t) AND NOT p.pubviaroot AND p.pubname NOT LIKE 'rm\\_pub\\_%'`,
+        [partitioned]
+      )
+      const v13 = info.version >= 130000
+      out.push({
+        key: "partitions",
+        label: "Tabel berpartisi",
+        ok: v13 && pubs.length === 0,
+        severity: "warning",
+        detail:
+          (v13
+            ? `Tabel berpartisi: ${partitioned.join(", ")}. Publication buatan aplikasi memakai publish_via_partition_root; partisi baru dan ATTACH/DETACH PARTITION ikut direplikasi. TRUNCATE atau DROP satu partisi TIDAK direplikasi (job memberi peringatan; ulangi snapshot tabelnya).`
+            : `PostgreSQL di bawah 13 tidak punya publish_via_partition_root; perubahan partisi dipetakan ke tabel induknya oleh job.`) +
+          (pubs.length ? ` Publication manual tanpa publish_via_partition_root: ${pubs.map((p) => p.pubname).join(", ")}.` : ""),
+        fix: pubs.length ? pubs.map((p) => `ALTER PUBLICATION ${quoteIdent(p.pubname)} SET (publish_via_partition_root = true);`).join("\n") : undefined,
+      })
+    }
     if (!info.superuser && tables.length) {
       const { rows } = await pool.query(
         `SELECT t AS key FROM unnest($1::text[]) AS t
@@ -689,9 +723,16 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       resources.publicationCreated = false
     } else {
       const { rows } = await pool.query("SELECT 1 FROM pg_publication WHERE pubname = $1", [publication])
+      // publish_via_partition_root: changes of every partition (also partitions created or attached later, and rows
+      // moving between partitions) arrive under the partitioned table's own name, which is what the job replicates.
+      // Without it they arrive under each partition's name and were dropped (QA Q2). PostgreSQL 13+.
+      const viaRoot = (await this.serverVersionNum()) >= 130000
       try {
-        if (rows.length) await pool.query(`ALTER PUBLICATION ${quoteIdent(publication)} SET TABLE ${tableList}`)
-        else await pool.query(`CREATE PUBLICATION ${quoteIdent(publication)} FOR TABLE ${tableList}`)
+        if (rows.length) {
+          await pool.query(`ALTER PUBLICATION ${quoteIdent(publication)} SET TABLE ${tableList}`)
+          if (viaRoot) await pool.query(`ALTER PUBLICATION ${quoteIdent(publication)} SET (publish_via_partition_root = true)`)
+        } else
+          await pool.query(`CREATE PUBLICATION ${quoteIdent(publication)} FOR TABLE ${tableList}${viaRoot ? " WITH (publish_via_partition_root = true)" : ""}`)
       } catch (err) {
         throw new Error(
           `Gagal membuat publication ${publication}: ${(err as Error).message}. Minta DBA membuat publication untuk tabel-tabel ini lalu isi namanya di pengaturan job.`
@@ -712,6 +753,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
         `Slot replikasi ${slot} sudah dipakai database lain (${existing.rows[0].database}). Hapus slot itu (SELECT pg_drop_replication_slot('${slot}')) atau ulangi snapshot job ini.`
       )
     }
+    const parts = await this.partitionLayout(ctx.tables.map((t) => t.key))
     let start: string
     if (existing.rows.length) {
       start = existing.rows[0].lsn ?? "0/0"
@@ -720,7 +762,64 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       start = rows[0].lsn
     }
     resources.slot = slot
-    return { start: { lsn: start }, resources }
+    return { start: { lsn: start, parts }, resources }
+  }
+
+  private versionNum: number | null = null
+  private async serverVersionNum(): Promise<number> {
+    if (this.versionNum === null) {
+      const { rows } = await (await this.getPool()).query("SELECT current_setting('server_version_num')::int AS v")
+      this.versionNum = Number(rows[0].v)
+    }
+    return this.versionNum
+  }
+
+  /** Leaf partitions of each partitioned table among `keys` (PostgreSQL 12+; empty on older servers). */
+  async partitionLayout(keys: string[]): Promise<PartitionLayout> {
+    if (!keys.length || (await this.serverVersionNum()) < 120000) return {}
+    const { rows } = await (await this.getPool()).query<{ root: string; leaf: string }>(
+      `SELECT t AS root, n.nspname || '.' || c.relname AS leaf
+         FROM unnest($1::text[]) AS t
+         JOIN pg_class r ON r.oid = ${REGCLASS_OF("t")} AND r.relkind = 'p'
+         CROSS JOIN LATERAL pg_partition_tree(r.oid) pt
+         JOIN pg_class c ON c.oid = pt.relid
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE pt.isleaf`,
+      [keys]
+    )
+    const out: PartitionLayout = {}
+    for (const r of rows) (out[r.root] ??= []).push(r.leaf)
+    for (const k of Object.keys(out)) out[k].sort()
+    return out
+  }
+
+  /** Partitioned tables among `keys` (also those without any partition yet). */
+  private async partitionedTables(keys: string[]): Promise<string[]> {
+    if (!keys.length) return []
+    const { rows } = await (await this.getPool()).query<{ k: string }>(
+      `SELECT t AS k FROM unnest($1::text[]) AS t JOIN pg_class r ON r.oid = ${REGCLASS_OF("t")} WHERE r.relkind = 'p'`,
+      [keys]
+    )
+    return rows.map((r) => r.k)
+  }
+
+  /** Reads every row of one (leaf) table in batches, by physical order. */
+  private async *readAllRows(key: string): AsyncGenerator<Row[]> {
+    const pool = await this.getPool()
+    const [ns, ...rest] = key.split(".")
+    const ref = qualified(ns, rest.join("."))
+    let last: string | null = null
+    for (;;) {
+      const { rows }: { rows: Row[] } = await pool.query(
+        `SELECT ctid::text AS "__rm_ctid", * FROM ONLY ${ref} ${last ? "WHERE ctid > $1::tid" : ""} ORDER BY ctid LIMIT 5000`,
+        last ? [last] : []
+      )
+      if (!rows.length) return
+      last = String(rows[rows.length - 1].__rm_ctid)
+      for (const r of rows) delete r.__rm_ctid
+      yield rows
+      if (rows.length < 5000) return
+    }
   }
 
   async streamChanges(ctx: {
@@ -749,20 +848,141 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     // The walsender of a previous run (pause, restart, a dropped connection) can still hold the slot for a moment.
     await waitSlotFree(pool, slotName, SLOT_RELEASE_WAIT_MS)
     const registry = await this.getRegistry()
+
+    // ── partitioned tables (QA Q2) ──
+    const keys = ctx.tables.map((t) => t.key)
+    const byKey = new Map(ctx.tables.map((t) => [t.key, t]))
+    const partitioned = await this.partitionedTables(keys)
+    let layout: PartitionLayout = await this.partitionLayout(keys)
+    // the layout the job had applied when it stopped; positions written by older versions have none
+    const applied = (ctx.from.parts as PartitionLayout | undefined) ?? null
+    const warnings = new Set<string>((ctx.from.partWarn as string[] | undefined) ?? [])
+    if (partitioned.length) {
+      const pub = (
+        await pool.query<{ via: boolean | null }>("SELECT pubviaroot AS via FROM pg_publication WHERE pubname = $1", [ctx.resources.publication]).catch(
+          () => ({ rows: [] as { via: boolean | null }[] })
+        )
+      ).rows[0]
+      const viaRoot = pub?.via === true
+      if (!applied && !viaRoot) {
+        // an older version dropped every change of these partitions (they arrived under the partitions' names)
+        warnings.add(
+          `Job ini berjalan dengan versi lama yang MENGABAIKAN perubahan pada partisi ${partitioned.join(", ")}: target bisa sudah tidak sama. Pilih "Ulangi snapshot".`
+        )
+      }
+      if (!viaRoot && ctx.resources.publicationCreated && (await this.serverVersionNum()) >= 130000) {
+        await pool
+          .query(`ALTER PUBLICATION ${quoteIdent(String(ctx.resources.publication))} SET (publish_via_partition_root = true)`)
+          .catch((err) => log.warn("publish_via_partition_root gagal diaktifkan", { error: (err as Error).message }))
+      }
+    }
+    // a relation of a partition we know (now or when the job stopped) belongs to its root, also once detached
+    const leafRoot = new Map<string, string>()
+    for (const l of [applied ?? {}, layout]) for (const [root, leaves] of Object.entries(l)) for (const leaf of leaves) leafRoot.set(leaf, root)
+
+    let current: PartitionLayout = applied ?? layout
+    let stopped = false
     const stream = await startPgStream({
       clientConfig: this.clientConfig,
       registry,
       slot: ctx.resources.slot as string,
       publication: ctx.resources.publication as string,
       fromLsn: (ctx.from.lsn as string) ?? "0/0",
-      tables: new Set(ctx.tables.map((t) => t.key)),
+      tables: new Set(keys),
       onTransaction: ctx.onTransaction,
       onIdle: ctx.onIdle,
+      positionExtra: () => (partitioned.length ? { parts: current, ...(warnings.size ? { partWarn: [...warnings] } : {}) } : {}),
+      resolveRoot: partitioned.length
+        ? async (oid, key) => {
+            const known = leafRoot.get(key)
+            if (known) return known
+            const { rows } = await pool.query<{ root: string }>(
+              `SELECT n.nspname || '.' || c.relname AS root FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+                WHERE c.oid = pg_partition_root($1::oid)`,
+              [oid]
+            )
+            return rows[0]?.root ?? null
+          }
+        : undefined,
+      onPartitionTruncate: (leaf, root) => {
+        warnings.add(
+          `TRUNCATE partisi ${leaf} tidak direplikasi (tabel ${root} di target tidak dikosongkan seluruhnya): baris lama partisi itu masih ada di target. Ulangi snapshot tabel ${root}.`
+        )
+        log.warn("TRUNCATE partisi tidak direplikasi", { leaf, root })
+      },
     })
+
+    // Attached partitions bring rows that never passed through the WAL as inserts; detached ones take rows away
+    // without deletes. Once the stream has delivered everything up to the moment the change was seen, the rows of
+    // an attached partition are upserted and those of a detached one deleted; later WAL changes then apply on top.
+    const reconcile = async (next: PartitionLayout) => {
+      const lsn = (await pool.query<{ l: string }>("SELECT pg_current_wal_lsn()::text AS l")).rows[0].l
+      while (!stopped && compareLsn(stream.deliveredLsn(), lsn) < 0) await sleep(200)
+      if (stopped) return false
+      for (const root of new Set([...Object.keys(current), ...Object.keys(next)])) {
+        const before = new Set(current[root] ?? [])
+        const after = new Set(next[root] ?? [])
+        const table = byKey.get(root)
+        if (!table) continue
+        for (const leaf of after) {
+          if (before.has(leaf)) continue
+          leafRoot.set(leaf, root)
+          for await (const rows of this.readAllRows(leaf)) {
+            if (stopped) return false
+            await stream.inject(rows.map((after) => ({ op: "insert" as const, tableKey: root, after })))
+          }
+          log.info("partisi baru disalin", { root, leaf })
+        }
+        for (const leaf of before) {
+          if (after.has(leaf)) continue
+          const exists = (await pool.query("SELECT to_regclass($1) IS NOT NULL AS e", [leaf.split(".").map((p) => quoteIdent(p)).join(".")])).rows[0].e
+          if (!exists) {
+            warnings.add(`Partisi ${leaf} dihapus (DROP) dari ${root}: barisnya masih ada di target. Ulangi snapshot tabel ${root}.`)
+            continue
+          }
+          const keyCols = table.primaryKey
+          for await (const rows of this.readAllRows(leaf)) {
+            if (stopped) return false
+            await stream.inject(
+              rows.map((before) => ({
+                op: "delete" as const,
+                tableKey: root,
+                before,
+                key: keyCols.length ? Object.fromEntries(keyCols.map((c) => [c, before[c]])) : null,
+              }))
+            )
+          }
+          log.info("partisi dilepas, barisnya dihapus di target", { root, leaf })
+        }
+      }
+      current = next
+      // a synthetic transaction stores the new layout even when no row moved
+      await stream.inject([])
+      return true
+    }
+    let checking = false
+    const check = async () => {
+      if (checking || stopped || !partitioned.length) return
+      checking = true
+      try {
+        layout = await this.partitionLayout(keys)
+        if (JSON.stringify(layout) !== JSON.stringify(current)) await reconcile(layout)
+      } catch (err) {
+        log.warn("pemeriksaan partisi gagal", { error: (err as Error).message })
+      } finally {
+        checking = false
+      }
+    }
+    // a warning found at start is stored at once, not only with the next transaction
+    if (warnings.size) await stream.inject([])
+    void check()
+    const timer = partitioned.length ? setInterval(() => void check(), PARTITION_POLL_MS) : null
     return {
       ...stream,
       // stop() returns once the slot is really released, so a job that resumes at once does not collide with it
       async stop() {
+        stopped = true
+        if (timer) clearInterval(timer)
         await stream.stop()
         await waitSlotFree(pool, slotName, SLOT_RELEASE_WAIT_MS).catch(() => {})
       },
@@ -803,6 +1023,8 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     else if (r.wal_status === "lost") warning = "WAL yang dibutuhkan slot sudah dihapus server (wal_status=lost); pilih \"Ulangi snapshot\""
     else if (r.wal_status === "unreserved") warning = "Slot melewati max_slot_wal_keep_size dan WAL-nya bisa segera dihapus; jalankan job agar mengejar"
     else if (Number(r.retained ?? 0) > 5 * 1024 ** 3) warning = "Slot menahan lebih dari 5 GB WAL di server sumber"
+    const partWarn = [...new Set([...((ctx.applied?.partWarn as string[] | undefined) ?? []), ...((ctx.read?.partWarn as string[] | undefined) ?? [])])]
+    if (partWarn.length) warning = [warning, ...partWarn].filter(Boolean).join(" ")
     return {
       head: `LSN ${r.head}`,
       bytes: r.behind === null ? null : Math.max(0, Number(r.behind)),
