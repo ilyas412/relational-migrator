@@ -4,7 +4,7 @@ Proyek: **Portage**, alat migrasi DB dua arah antar 5 database: PostgreSQL, MySQ
 
 ## Status (Desember 2026)
 
-**Fase 4 selesai dan terpasang di VM**: `main` **9c892bf** (merge PR #39–#42), dipasang 22 Desember 2026 pukul 11:18 WIB. Bukti pemasangan: `laporan/deploy-fase4/LAPORAN.md`. Fase 3 terpasang 21 Desember (`laporan/deploy-fase3/LAPORAN.md`); Fase 2 (notifikasi, jadwal, hak akses, Oracle, SQL Server) sebelumnya. Nama produk: Portage.
+**Fase 5 selesai dan terpasang di VM**: `main` **bfe47f5** (merge PR #43–#45), dipasang 23 Desember 2026 pukul 14:11 WIB. Bukti pemasangan: `laporan/deploy-fase5/LAPORAN.md`. Fase 4 terpasang 22 Desember (`laporan/deploy-fase4/LAPORAN.md`), Fase 3 terpasang 21 Desember (`laporan/deploy-fase3/LAPORAN.md`); Fase 2 (notifikasi, jadwal, hak akses, Oracle, SQL Server) sebelumnya. Nama produk: Portage.
 
 - **Fase 1 (MVP):** snapshot + CDC dengan checkpoint, pipeline dan processor, Row Identity, validasi, error records, monitoring ala GoldenGate, peran pengguna.
 - **Fase 2, sudah di `main`:**
@@ -39,6 +39,10 @@ Proyek: **Portage**, alat migrasi DB dua arah antar 5 database: PostgreSQL, MySQ
 
     Audit: 0 pelanggaran matriks, 0 kebocoran nilai ke viewer. Laporan: `laporan/keamanan-lanjutan/LAPORAN.md`.
   - `fase4/tls` (PR #42): Nginx TLS di 8443 dengan sertifikat self-signed, port 3000 tetap; diuji dengan curl dan Playwright. Laporan: `laporan/tls/LAPORAN.md`.
+- **Fase 5, sudah di `main`:**
+  - `fase5/dependensi` (PR #44): mysql2 3.24 → 3.27.0 (butuh `allowPublicKeyRetrieval` untuk `caching_sha2_password` tanpa TLS; diset otomatis bila koneksi tanpa TLS), tar 8.1.12. Audit server: 2 tinggi → 0. Satu *unhandled rejection* CDC ditemukan dan diperbaiki. Matrix 9/9, ketahanan my-pg/pg-my sama dengan sebelumnya. Laporan: `laporan/dependensi/LAPORAN.md`.
+  - `fase5/panduan` (PR #45): uji sebagai pengguna baru di lebar 1440 dan 390; 20 hambatan, 18 diperbaiki (antara lain "Error records" → "Baris gagal", saran "Ulangi snapshot" yang konsisten, panel validasi yang diperbarui sendiri, progres snapshot 100%). Panduan bergambar `docs/PANDUAN-PENGGUNA.md`. Laporan: `laporan/panduan/LAPORAN.md`.
+  - Diagnosis MongoDB lokal (hanya baca), lalu atas permintaan pemilik MongoDB lokal dipensiunkan 23 Desember: lihat `laporan/deploy-fase5/LAPORAN.md`.
 - Tes: `npm run lint`, `npm run typecheck`, dan `npm test --prefix server` (unit + integrasi). Di VM pakai `TEST_SLOW_FACTOR=4`. Oracle dan SQL Server tidak hidup bersamaan, jadi `oracle.test.ts` dijalankan terpisah saat Oracle hidup.
 
 ## Database yang didukung (regresi 5×5)
@@ -88,7 +92,8 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
   Migrasi database metadata diterapkan otomatis saat `rm-api` start. Pastikan tidak ada job `running`, lalu cadangkan dulu dengan `deploy/cadangkan.sh -d ~/cadangan`.
 - Oracle uji: Oracle Free 23ai di podman (user `dev`, layanan systemd user `oracle-rm`, 127.0.0.1:1521, PDB `FREEPDB1`, CDB `FREE`), dikelola `server/scripts/oracle-uji.sh` (`status`, `mulai`, `henti`, `sql root|pdb`, `url`, `bersihkan-arsip`, `redo <MB>`). Hentikan saat tidak dipakai (`oracle-uji.sh henti`). Oracle XE 21c (`ORA_VERSI=21`, container `oracle-rm-21`) sudah diuji; volume datanya dihapus 19 Desember 2026 untuk ruang disk, image-nya masih ada. Untuk memakainya lagi: `ORA_VERSI=21 oracle-uji.sh pasang && ORA_VERSI=21 oracle-uji.sh konfigurasi && ORA_VERSI=21 oracle-uji.sh tls`. Password di `~/oracle-rm.env` (chmod 600); `oracle-uji.sh url` menulis `ORACLE_TEST_URL`/`ORACLE_ADMIN_URL` ke `server/.env` untuk `oracle.test.ts`.
 - SQL Server uji: SQL Server 2022 Developer di podman (user `dev`, layanan systemd user `sqlserver-rm`, 127.0.0.1:1433, Agent aktif, `MSSQL_MEMORY_LIMIT_MB=2048`, `--memory=3g`), dikelola `server/scripts/sqlserver-uji.sh` (`status`, `mulai`, `henti`, `sql`, `db`, `url`). `mulai` menolak bila Oracle sedang hidup (RAM VM tidak cukup untuk keduanya). Untuk arah Oracle↔SQL Server, nyalakan Oracle dulu lalu `systemctl --user start sqlserver-rm` langsung; sisa RAM saat keduanya hidup ±2,5 GB. Varian lain lewat `SQLSERVER_VERSI=2019` / `SQLSERVER_EDISI=Express` (container terpisah; sudah dihapus setelah uji Fase 3). Hentikan saat tidak dipakai. Password `sa`, `rm_cdc`, `rm_app` di `~/sqlserver-rm.env` (chmod 600); `sqlserver-uji.sh url` menulis `SQLSERVER_TEST_URL`/`SQLSERVER_ADMIN_URL` ke `server/.env` untuk tes integrasi SQL Server.
-- `rm-api` dan `rm-web` di VM menjalankan `main` **9c892bf** (Fase 4 lengkap), dipasang 22 Desember 2026 pukul 11:18 WIB. Migrasi sampai `008_sqlserver.sql` terpasang (Fase 3 dan 4 tidak menambah migrasi). Cadangan sebelum pemasangan: `~/cadangan/portage-20261222-111245/`.
+- `rm-api` dan `rm-web` di VM menjalankan `main` **bfe47f5** (Fase 5 lengkap), dipasang 23 Desember 2026 pukul 14:11 WIB. Migrasi sampai `008_sqlserver.sql` terpasang (Fase 3–5 tidak menambah migrasi). Cadangan sebelum pemasangan: `~/cadangan/portage-20261223-140850/`.
+- MongoDB lokal (agent Ops Manager, mongod 28018, `mongod.service` 29019) dimatikan dan di-disable 23 Desember; data dan paket masih ada. Nyalakan lagi dengan `sudo systemctl enable --now mongodb-mms-automation-agent`.
 - Kredensial ada di `~/rahasia.txt` dan `~/mongo-rm.uri` (chmod 600). Jangan dicetak ke log, chat, atau commit.
 - Uji ujung ke ujung terhadap aplikasi yang berjalan. Semuanya membersihkan sisa ujinya sendiri.
   ```
@@ -113,12 +118,16 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
 
 ## Belum dikerjakan dan butuh keputusan
 
+**Dari Fase 5:**
+- Jadwal cron di daftar job ditampilkan dalam bahasa biasa (`laporan/panduan/LAPORAN.md` #17).
+- Validasi otomatis untuk job CDC setelah snapshot selesai dan lag 0 (#13).
+- Peringatan di tab Validasi saat job dijeda atau lag > 0.
+- Ops Manager (192.168.0.198) dan agent di 192.168.0.60 masih merujuk mongod `training3:28018` yang kini mati (backup oplog datastore). Admin Ops Manager perlu menghapusnya dari konfigurasi.
+
 **Dari Fase 4:**
 - `COOKIE_SECURE`: tetap `false` karena port 3000 (HTTP) harus jalan. Pilihan: biarkan; `true` + hanya HTTPS (`rm-web` di 127.0.0.1); atau mode otomatis per permintaan (perlu kode). `laporan/tls/LAPORAN.md` bagian 4.
 - HSTS `max-age=86400` selama port 3000 dibuka dengan nama host yang sama; port 8443 atau 443; domain untuk Let's Encrypt (petunjuk di `docs/PEMASANGAN.md` 7.2, belum dijalankan).
-- `mongod.service` lokal (port 29019) mati sejak disk penuh 22 Desember pagi, dan rotasi log anggota lokal di port 28018 (`/data/mongodb.log`, kelola Ops Manager) gagal sehingga log tumbuh ±1 MB/menit. Tidak disentuh (anggota cluster bersama).
 - Database uji lama yang tidak berawalan `st_`/`mx_`/`rm_` (PostgreSQL: `bool_tgt cancel_src cancel_tgt mon_other mon_src mon_tgt mywait_tgt notif_src notif_tgt readers_src readers_tgt rec_pg_tgt rec_src slot_release src_pg tgt_pg uji_sumber uji_target`; MySQL: `uji_mysql mon_my rec_my_src rec_tgt src_my tgt_my mywait_src cancel_my bool_src bool_tgt_my`) dan image Oracle XE 21c (5,14 GB) dibiarkan.
-- `npm audit --omit=dev` server: mysql2 (tinggi, hanya pada mode `NO_BACKSLASH_ESCAPES`) dan tar (tinggi) belum dinaikkan.
 - Pencarian log job untuk operator/admin hanya di teks pesan, bukan di `details`.
 - Crontab cadangan lama: cabut sekitar 29 Desember 2026.
 
