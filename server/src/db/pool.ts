@@ -14,6 +14,20 @@ const types = {
   },
 }
 
+/**
+ * A metadata query that gets no reply is given up after this long and its connection dropped (pool.query releases a
+ * failed client with its error, so the pool removes it). Without it, a reply lost on the way (blackholed network, a
+ * proxy that dropped bytes) left the worker's heartbeat waiting forever: no slot was handed out again and every later
+ * job stayed "Antre" (QA Tahap 4, qa/e.ts after E4). Statements that may run long use longQuery().
+ */
+export const META_QUERY_TIMEOUT_MS = Number(process.env.RM_META_QUERY_TIMEOUT_MS) > 0 ? Number(process.env.RM_META_QUERY_TIMEOUT_MS) : 120_000
+export const LONG_META_QUERY_MS = 6 * 3600_000
+
+/** A metadata statement allowed to run long (pg reads query_timeout per query; its typings leave it out). */
+export function longQuery(text: string, values?: unknown[]): pg.QueryConfig {
+  return { text, values, query_timeout: LONG_META_QUERY_MS } as pg.QueryConfig
+}
+
 export const pool = new pg.Pool({
   connectionString: config.databaseUrl,
   max: 20,
@@ -21,6 +35,7 @@ export const pool = new pg.Pool({
   application_name: "universal-db-migrator",
   keepAlive: true,
   keepAliveInitialDelayMillis: KEEPALIVE_MS,
+  query_timeout: META_QUERY_TIMEOUT_MS,
   types,
 })
 

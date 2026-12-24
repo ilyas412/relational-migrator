@@ -1,4 +1,4 @@
-import { pool } from "../db/pool.js"
+import { longQuery, pool } from "../db/pool.js"
 import { log } from "../logger.js"
 import type { StageCounter, StageMetrics, KeyMapStore } from "../core/transform.js"
 import { encodeStorable, storableText } from "../core/serde.js"
@@ -397,7 +397,7 @@ export class PgKeyMap implements KeyMapStore {
   async reset(table: string) {
     for (const k of [...this.cache.keys()]) if (k.startsWith(`${table}\u0000`)) this.cache.delete(k)
     for (const k of [...this.dirty]) if (k.startsWith(`${table}\u0000`)) this.dirty.delete(k)
-    await pool.query("DELETE FROM key_map WHERE job_id = $1 AND table_key = $2", [this.jobId, table])
+    await pool.query(longQuery("DELETE FROM key_map WHERE job_id = $1 AND table_key = $2", [this.jobId, table]))
   }
 }
 

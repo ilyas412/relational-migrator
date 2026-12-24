@@ -5,7 +5,7 @@ import { allowedConnectionIds, assertJobAccess, assertPipelineAccess, scopeCondi
 import type { SessionUser } from "../auth/sessions.js"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
-import { pool, withTransaction } from "../db/pool.js"
+import { longQuery, pool, withTransaction } from "../db/pool.js"
 import { parseBody, requireUser, uuidParam } from "../http/context.js"
 import { badRequest, conflict, notFound } from "../http/errors.js"
 import { audit } from "../audit.js"
@@ -465,7 +465,7 @@ export async function jobRoutes(app: FastifyInstance) {
     await cleanupJobResources(id)
     // jobs that waited for this one earlier (now finished) must not wait for a job that no longer exists when run again
     await pool.query("UPDATE jobs SET depends_on = array_remove(depends_on, $1::uuid), updated_at = now() WHERE $1::uuid = ANY(depends_on)", [id])
-    await pool.query("DELETE FROM jobs WHERE id = $1", [id])
+    await pool.query(longQuery("DELETE FROM jobs WHERE id = $1", [id]))
     await audit(user, "delete_job", "job", id, { name: job.name })
     return { ok: true }
   })

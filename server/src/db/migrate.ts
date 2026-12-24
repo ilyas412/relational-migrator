@@ -1,7 +1,8 @@
 import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
-import { pool } from "./pool.js"
+import type pg from "pg"
+import { longQuery, pool } from "./pool.js"
 import { log } from "../logger.js"
 
 const here = path.dirname(fileURLToPath(import.meta.url))
@@ -19,7 +20,12 @@ function migrationsDir(): string {
 }
 
 export async function runMigrations(): Promise<string[]> {
-  const client = await pool.connect()
+  const pooled = await pool.connect()
+  // migrations (and waiting for another process's migration lock) may take long: no read timeout of the pool
+  const client = {
+    query: <R extends pg.QueryResultRow = pg.QueryResultRow>(text: string, values?: unknown[]) => pooled.query<R>(longQuery(text, values)),
+    release: () => pooled.release(),
+  }
   const applied: string[] = []
   try {
     // Only one process migrates at a time.
