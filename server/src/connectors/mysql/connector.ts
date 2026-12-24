@@ -890,13 +890,29 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return fitMysqlRow(plan, keep)
   }
 
-  private columnDdl(c: TargetColumn): string {
-    return `${quoteId(c.name)} ${c.nativeType}${c.nullable ? " NULL" : " NOT NULL"}`
+  /**
+   * Text key columns compare byte for byte (QA Q10): the default utf8mb4_0900_ai_ci made 'abc', 'ABC' and 'ábc' one
+   * key, so rows overwrote each other. utf8mb4_0900_bin (MySQL 8) also keeps 'x' and 'x ' apart; MySQL 5.7 only has
+   * the PAD SPACE utf8mb4_bin.
+   */
+  private keyCollation = "utf8mb4_0900_bin"
+  private keyCollationChecked = false
+  private async detectKeyCollation(): Promise<void> {
+    if (this.keyCollationChecked) return
+    const [[r]] = await this.getPool().query<RowDataPacket[]>("SELECT VERSION() AS v")
+    if (/^5\./.test(String(r.v))) this.keyCollation = "utf8mb4_bin"
+    this.keyCollationChecked = true
+  }
+
+  private columnDdl(c: TargetColumn, key = false): string {
+    const textual = /^(var)?char\(\d+\)$/i.test(c.nativeType)
+    return `${quoteId(c.name)} ${c.nativeType}${textual && key ? ` CHARACTER SET utf8mb4 COLLATE ${this.keyCollation}` : ""}${c.nullable ? " NULL" : " NOT NULL"}`
   }
 
   private createSql(plan: TargetTablePlan): string[] {
     const ref = qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)
-    const defs = plan.columns.map((c) => this.columnDdl(c))
+    const keyed = new Set([...plan.primaryKey, ...plan.indexes.filter((i) => i.unique).flatMap((i) => i.fields)])
+    const defs = plan.columns.map((c) => this.columnDdl(c, keyed.has(c.name)))
     if (plan.primaryKey.length) defs.push(`PRIMARY KEY (${plan.primaryKey.map(quoteId).join(", ")})`)
     for (const idx of plan.indexes) {
       defs.push(`${idx.unique ? "UNIQUE " : ""}KEY ${quoteId(idx.name)} (${idx.fields.map(quoteId).join(", ")})`)
@@ -904,7 +920,38 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return [`CREATE TABLE IF NOT EXISTS ${ref} (\n  ${defs.join(",\n  ")}\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
   }
 
+  async keyCollationIssues(plans: TargetTablePlan[]): Promise<string[]> {
+    const out: string[] = []
+    for (const plan of plans) {
+      const keyed = [...new Set([...plan.primaryKey, ...plan.indexes.filter((i) => i.unique).flatMap((i) => i.fields)])]
+      if (!keyed.length) continue
+      const [rows] = await this.getPool().query<RowDataPacket[]>(
+        `SELECT c.COLUMN_NAME AS col, c.COLLATION_NAME AS coll, co.PAD_ATTRIBUTE AS pad
+           FROM information_schema.COLUMNS c LEFT JOIN information_schema.COLLATIONS co ON co.COLLATION_NAME = c.COLLATION_NAME
+          WHERE c.TABLE_SCHEMA = ? AND c.TABLE_NAME = ? AND c.COLUMN_NAME IN (?) AND c.COLLATION_NAME IS NOT NULL`,
+        [plan.namespace ?? this.cfg.database, plan.name, keyed]
+      ).catch(async () =>
+        // MySQL 5.7 has no PAD_ATTRIBUTE: every collation there pads
+        this.getPool().query<RowDataPacket[]>(
+          `SELECT COLUMN_NAME AS col, COLLATION_NAME AS coll, 'PAD SPACE' AS pad FROM information_schema.COLUMNS
+            WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND COLUMN_NAME IN (?) AND COLLATION_NAME IS NOT NULL`,
+          [plan.namespace ?? this.cfg.database, plan.name, keyed]
+        )
+      )
+      for (const r of rows) {
+        const coll = String(r.coll)
+        const problems = [/_ci$|_ai_|_ai$/.test(coll) ? "huruf besar/kecil atau aksen dianggap sama" : "", String(r.pad) === "PAD SPACE" ? "spasi di akhir diabaikan" : ""].filter(Boolean)
+        if (problems.length)
+          out.push(
+            `Tabel target ${plan.name} sudah ada dan kolom kunci ${r.col} memakai kolasi ${coll} (${problems.join(", ")}): kunci sumber yang hanya berbeda di situ akan saling menimpa. Ubah dengan ALTER TABLE ${qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)} MODIFY ${quoteId(String(r.col))} … COLLATE ${this.keyCollation}, atau biarkan aplikasi membuat tabelnya.`
+          )
+      }
+    }
+    return out
+  }
+
   async describeEnsure(plans: TargetTablePlan[]): Promise<string[]> {
+    await this.detectKeyCollation()
     const out: string[] = []
     for (const plan of plans) {
       const ref = qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)
@@ -917,6 +964,7 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
 
   async ensureTables(plans: TargetTablePlan[]): Promise<void> {
     const pool = this.getPool()
+    await this.detectKeyCollation()
     for (const plan of plans) {
       this.targetPlans.set(plan.id, plan)
       for (const sql of this.createSql(plan)) await pool.query(sql)
@@ -963,6 +1011,7 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     const pool = this.getPool()
     const ref = qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)
     if (plan.action === "recreate") {
+      await this.detectKeyCollation()
       await pool.query(`DROP TABLE IF EXISTS ${ref}`)
       for (const sql of this.createSql(plan)) await pool.query(sql)
       return

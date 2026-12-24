@@ -240,6 +240,8 @@ GRANT SELECT, RELOAD, LOCK TABLES, REPLICATION SLAVE, REPLICATION CLIENT ON *.* 
 
 **Foreign key `ON DELETE/UPDATE CASCADE` dan `SET NULL` di MySQL:** MySQL tidak menulis perubahan berantai ini ke binlog; yang tercatat hanya perubahan tabel induk. Tools menerapkannya sendiri di target (juga berantai sampai cucu, dan di dalam transaksi yang sama) bila tabel induk **dan** anak sama-sama ada di pipeline dan kolom kunci serta kolom FK tabel anak dipetakan apa adanya (tanpa prosesor yang mengubahnya). Bila tidak (misalnya tabel induk tidak dipilih, atau `SET DEFAULT`), baris anak di target **tidak ikut berubah**: prasyarat, pembuatan job, dan log job memberi peringatan. Butuh `binlog_row_image = FULL`.
 
+**MySQL sebagai target:** kolom kunci teks dibuat dengan kolasi `utf8mb4_0900_bin` (MySQL 5.7: `utf8mb4_bin`), jadi kunci yang hanya beda huruf besar/kecil, aksen, atau spasi di akhir tidak saling menimpa. Tabel target yang sudah ada dengan kolasi lain pada kolom kunci diperingatkan di rencana, saat job dibuat, dan di log job.
+
 **Kolom spasial MySQL** (`POINT`, `GEOMETRY`, `POLYGON`, …) disalin sebagai teks EWKT, misalnya `SRID=4326;POINT(106.8 -6.2)` (koordinat urutan simpan: bujur lintang; SRID 0 tanpa awalan). Kolom target bertipe teks; ubah ke tipe spasial di target bila diperlukan (`ST_GeomFromText` di MySQL, `ST_GeomFromEWKT` di PostGIS). Oracle `SDO_GEOMETRY` dan SQL Server `geometry`/`geography` disalin sebagai WKT tanpa SRID.
 
 **MongoDB** (4.0+) — change streams hanya tersedia di **replica set** atau sharded cluster. Untuk lokal:
@@ -439,6 +441,7 @@ Aplikasi **tidak pernah** mengaktifkan CDC, snapshot isolation, atau grant sendi
 - Ganti nama kolom dan `TRUNCATE` ditolak SQL Server untuk tabel ber-CDC (lihat prosedur DBA di atas); `ADD COLUMN` butuh capture instance kedua (maks 2 instance per tabel).
 - `UPDATE` yang tidak mengubah nilai (`SET a = a`) tidak dicatat SQL Server, jadi tidak sampai ke target.
 - `sql_variant`, `geography`/`geometry`, dan `hierarchyid` dibaca sebagai teks (tipe per nilai / SRID hilang).
+- Sebagai target: kolom kunci teks dibuat dengan kolasi `Latin1_General_100_BIN2` (huruf besar/kecil dan aksen dibedakan). SQL Server selalu mengabaikan spasi di akhir saat membandingkan, jadi kunci `'x'` dan `'x '` tetap dianggap sama. Tabel target yang sudah ada dengan kolasi `_CI`/`_AI` pada kolom kunci diperingatkan di rencana, saat job dibuat, dan di log job.
 - Instance bernama (`server\INSTANCE`) dan Azure SQL belum diuji.
 
 ---

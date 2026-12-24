@@ -1,5 +1,5 @@
 import type { TableSchema } from "../core/canonical.js"
-import { compilePipeline, type CompiledPipeline } from "../core/compile.js"
+import { compilePipeline, type CompiledPipeline, type PlanIssue } from "../core/compile.js"
 import type { PipelineDefinition } from "../core/definition.js"
 import { createConnector } from "../connectors/registry.js"
 import type { DbType, Prerequisite } from "../connectors/types.js"
@@ -73,8 +73,10 @@ export async function buildPlan(
   const targetRow = await getConnection(targetConnectionId)
   const target = createConnector(toConfig(targetRow))
   let statements: string[] = []
+  let collation: string[] = []
   try {
     statements = await target.describeEnsure(compiled.plans)
+    if (target.keyCollationIssues) collation = await target.keyCollationIssues(compiled.plans).catch(() => [])
   } finally {
     await target.close().catch(() => {})
   }
@@ -91,7 +93,7 @@ export async function buildPlan(
   } finally {
     await source.close().catch(() => {})
   }
-  const warnings = [...compiled.warnings]
+  const warnings: PlanIssue[] = [...compiled.warnings, ...collation.map((message) => ({ message }))]
   for (const t of compiled.tables) {
     if (!t.hasKey) {
       warnings.push({

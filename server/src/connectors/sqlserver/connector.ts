@@ -915,6 +915,27 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     return out
   }
 
+  async keyCollationIssues(plans: TargetTablePlan[]): Promise<string[]> {
+    const out: string[] = []
+    for (const plan of plans) {
+      const keyed = [...new Set([...plan.primaryKey, ...plan.indexes.filter((i) => i.unique).flatMap((i) => i.fields)])]
+      if (!keyed.length) continue
+      const schema = await this.schemaOf(plan)
+      const rows = await this.query<{ C: string; K: string; CI: number; AI: number }>(
+        `SELECT c.name AS C, c.collation_name AS K,
+                CASE WHEN c.collation_name LIKE '%[_]CI[_]%' OR c.collation_name LIKE '%[_]CI' THEN 1 ELSE 0 END AS CI,
+                CASE WHEN c.collation_name LIKE '%[_]AI[_]%' OR c.collation_name LIKE '%[_]AI' THEN 1 ELSE 0 END AS AI
+           FROM sys.columns c WHERE c.object_id = OBJECT_ID(@p0, 'U') AND c.collation_name IS NOT NULL`,
+        [{ type: sql.NVarChar(400), value: qualifiedMs(schema, plan.name) }]
+      )
+      for (const r of rows.filter((x) => keyed.includes(x.C) && (x.CI || x.AI)))
+        out.push(
+          `Tabel target ${plan.name} sudah ada dan kolom kunci ${r.C} memakai kolasi ${r.K} (huruf besar/kecil atau aksen dianggap sama): kunci sumber yang hanya berbeda di situ akan saling menimpa. Ubah kolasinya ke Latin1_General_100_BIN2, atau biarkan aplikasi membuat tabelnya.`
+        )
+    }
+    return out
+  }
+
   async describeEnsure(plans: TargetTablePlan[]): Promise<string[]> {
     const out: string[] = []
     for (const plan of plans) {

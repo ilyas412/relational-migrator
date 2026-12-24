@@ -287,6 +287,11 @@ export interface TargetConnector {
   describeEnsure(plans: TargetTablePlan[]): Promise<string[]>
   ensureTables(plans: TargetTablePlan[]): Promise<void>
   /**
+   * Key columns of EXISTING target tables whose collation treats different source keys as equal (case or accent
+   * insensitive, trailing spaces ignored): rows would overwrite each other (QA Q10). One message per problem.
+   */
+  keyCollationIssues?(plans: TargetTablePlan[]): Promise<string[]>
+  /**
    * Identity of each target table/collection (plan id → id, null = missing). MongoDB: collection UUID, so a collection
    * dropped and implicitly re-created by a later write is noticed; relational targets: "ada" when the table exists.
    */

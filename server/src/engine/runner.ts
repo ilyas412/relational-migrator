@@ -307,6 +307,8 @@ export class JobRunner {
     const same = await conflictsForCompiled(this.source, this.target, this.compiled)
     if (same.length) throw new JobConfigError(sameTableMessage(same))
     await this.target.ensureTables(this.compiled.plans)
+      // QA Q10: an existing target table whose key collation merges different source keys
+      if (this.target.keyCollationIssues) for (const w of await this.target.keyCollationIssues(this.compiled.plans).catch(() => [])) await this.log("warn", w)
     for (const w of pendingWiden) await this.widenTarget(this.compiled.byKey.get(w.key), w.diff)
 
     // job_tables rows for every table

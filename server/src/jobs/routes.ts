@@ -207,6 +207,12 @@ export async function jobRoutes(app: FastifyInstance) {
         : await withConnector(await getConnectionConfig(pipeline.source_connection_id), async (c) =>
             c.cascadeRules ? cascadeWarnings(await c.cascadeRules(compiled.tables.map((t) => t.source)), compiled.byKey) : []
           ).catch(() => [] as string[])
+    // QA Q10: existing target tables whose key collation merges different source keys
+    warnings.push(
+      ...(await withConnector(await getConnectionConfig(pipeline.target_connection_id), async (c) =>
+        c.keyCollationIssues ? c.keyCollationIssues(compiled.plans) : []
+      ).catch(() => [] as string[]))
+    )
     const settings = jobSettingsSchema.parse(body.settings)
     const { rows } = await pool.query<JobRow>(
       `INSERT INTO jobs(name, pipeline_id, pipeline_version, source_connection_id, target_connection_id, definition, mode,
