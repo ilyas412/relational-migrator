@@ -28,7 +28,7 @@ import type {
   TargetTablePlan,
   WriteOp,
 } from "../types.js"
-import { canonicalMysqlRow, canonicalToMysql, mysqlSelectList, mysqlToCanonical, qualifiedMy, quoteId, toMysqlParam } from "./types.js"
+import { canonicalMysqlRow, canonicalToMysql, takeZeroDates, mysqlSelectList, mysqlToCanonical, qualifiedMy, quoteId, toMysqlParam } from "./types.js"
 import { startMysqlStream } from "./cdc.js"
 
 export function mysqlOptions(cfg: ConnectionConfig): mysql.PoolOptions {
@@ -377,6 +377,17 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
       }
     }
     return [...tables.values()]
+  }
+
+  takeNotices(tables: TableSchema[]): string[] {
+    const out: string[] = []
+    for (const t of tables) {
+      const seen = takeZeroDates(t)
+      if (!seen) continue
+      const cols = [...seen].map(([c, n]) => `${c} (${n.toLocaleString("id-ID")})`).join(", ")
+      out.push(`Tabel ${t.key}: tanggal nol MySQL ("0000-00-00") dibaca sebagai NULL di kolom ${cols}. MySQL memakainya sebagai pengganti "tidak ada tanggal"; target tidak punya nilai seperti itu.`)
+    }
+    return out
   }
 
   async sampleRandom(table: TableSchema, limit: number, total: number): Promise<Row[]> {

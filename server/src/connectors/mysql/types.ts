@@ -1,7 +1,7 @@
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
 import { toCanonicalTimestamp, toCanonicalTimestamptz, toPlainJson } from "../../core/canonical.js"
 import { SPATIAL_TYPES } from "./spatial.js"
-import { parseJsonLossless } from "../../core/json.js"
+import { parseJsonColumn } from "../../core/json.js"
 
 export const quoteId = (name: string) => "`" + name.replace(/`/g, "``") + "`"
 export const qualifiedMy = (db: string | undefined, name: string) => (db ? `${quoteId(db)}.${quoteId(name)}` : quoteId(name))
@@ -199,7 +199,14 @@ export function canonicalMysqlRow(row: Row, table: TableSchema): Row {
   const out: Row = {}
   for (const col of table.columns) {
     if (!(col.name in row)) continue
-    out[col.name] = canonicalMysqlValue(row[col.name], col)
+    const v = row[col.name]
+    out[col.name] = canonicalMysqlValue(v, col)
+    // QA Rendah: zero dates become NULL; counted so the job log says so instead of hiding it
+    if (out[col.name] === null && typeof v === "string" && isZeroDate(v)) {
+      const seen = zeroDates.get(table) ?? new Map<string, number>()
+      seen.set(col.name, (seen.get(col.name) ?? 0) + 1)
+      zeroDates.set(table, seen)
+    }
   }
   return out
 }
@@ -267,7 +274,7 @@ export function canonicalMysqlValue(v: unknown, col: ColumnDef): unknown {
     case "document":
       if (typeof v === "string") {
         try {
-          return parseJsonLossless(v)
+          return parseJsonColumn(v)
         } catch {
           return v
         }
@@ -303,6 +310,15 @@ export function toMysqlParam(value: unknown, type?: CanonicalType): unknown {
 /** MySQL has no NaN or Infinity; without this check the driver would emit them as bare SQL identifiers. */
 function nonFiniteError(n: number): Error {
   return new Error(`MySQL tidak bisa menyimpan ${Number.isNaN(n) ? "NaN" : n > 0 ? "Infinity" : "-Infinity"}; ganti nilainya dengan NULL lewat processor (mis. kolom turunan atau nilai default)`)
+}
+
+const zeroDates = new WeakMap<TableSchema, Map<string, number>>()
+
+/** Zero dates read as NULL since the last call, per column of `table` (then reset). */
+export function takeZeroDates(table: TableSchema): Map<string, number> | null {
+  const seen = zeroDates.get(table)
+  zeroDates.delete(table)
+  return seen ?? null
 }
 
 /** MySQL "zero" date/datetime ("0000-00-00", "0000-00-00 00:00:00[.000]"): no date, read as NULL (like Connector/J). */

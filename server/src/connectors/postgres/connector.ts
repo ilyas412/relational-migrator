@@ -5,7 +5,7 @@ import { KEEPALIVE_MS } from "../keepalive.js"
 import crypto from "node:crypto"
 import type { ColumnDef, Row, TableSchema, UniqueKey } from "../../core/canonical.js"
 import { RowBudget } from "../batching.js"
-import { normalizeForCompare, toPlainJson } from "../../core/canonical.js"
+import { isoToPgEra, normalizeForCompare, toPlainJson } from "../../core/canonical.js"
 import type {
   SourceObjects,
   CdcBacklog,
@@ -100,6 +100,8 @@ export function toPgParam(value: unknown, type?: string, nativeType?: string): u
     return value
   }
   if (Buffer.isBuffer(value)) return value
+  // QA Q18: years before Christ in PostgreSQL's own notation (an ISO "-0043-03-15" is rejected)
+  if (typeof value === "string" && (type === "date" || type === "timestamp" || type === "timestamptz")) return isoToPgEra(value) ?? value
   if (type === "json" || type === "array" || type === "document") return JSON.stringify(toPlainJson(value))
   if (typeof value === "object") return JSON.stringify(toPlainJson(value))
   return value

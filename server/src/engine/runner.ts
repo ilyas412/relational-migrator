@@ -454,6 +454,11 @@ export class JobRunner {
     )
   }
 
+  /** Notes from the source about values it had to change (e.g. MySQL zero dates read as NULL). */
+  private async logSourceNotices() {
+    for (const n of this.source.takeNotices?.(this.compiled.tables.map((t) => t.source)) ?? []) await this.log("warn", n)
+  }
+
   /**
    * QA Q16: groups of tables to copy one after the other, parents before children when the target has foreign keys
    * between them. Embedded tables (MongoDB documents) still follow their parent collections.
@@ -532,7 +537,9 @@ export class JobRunner {
   private async snapshotTableFollowingDdl(t: CompiledTable) {
     for (let restart = 0; ; restart++) {
       try {
-        return await this.snapshotTable(t, false)
+        const done = await this.snapshotTable(t, false)
+        await this.logSourceNotices()
+        return done
       } catch (err) {
         if (!(err instanceof SnapshotSchemaChangedError) || restart >= 3) throw err
         this.checkStop()
@@ -1256,6 +1263,7 @@ export class JobRunner {
       }
       // a periodic statistics line, like a GoldenGate report file
       const every = cdc.state === "idle" ? 15 * 60_000 : 60_000
+      if (now - lastStatsLog >= 60_000) await this.logSourceNotices()
       if (now - lastStatsLog >= every) {
         const applied = cdc.writer.events - appliedAtLastLog
         appliedAtLastLog = cdc.writer.events

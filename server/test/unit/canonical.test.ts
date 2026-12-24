@@ -75,7 +75,10 @@ describe("coerce", () => {
     expect(coerce(Decimal128.fromString("123.4500"), "decimal")).toBe("123.45")
     expect(coerce("12.345", "decimal", { precision: 5, scale: 2 })).toBe("12.35")
     expect(() => coerce("12345.6", "decimal", { precision: 5, scale: 2 })).toThrow(ConversionError)
-    expect(() => coerce("NaN", "decimal")).toThrow(ConversionError)
+    // QA Rendah: NaN and ±Infinity pass (PostgreSQL numeric, Decimal128 hold them); other text still fails
+    expect(coerce("NaN", "decimal")).toBe("NaN")
+    expect(coerce("-Infinity", "decimal")).toBe("-Infinity")
+    expect(() => coerce("abc", "decimal")).toThrow(ConversionError)
   })
   it("floats", () => {
     expect(coerce(new Double(1.5), "float64")).toBe(1.5)

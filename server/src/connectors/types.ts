@@ -176,6 +176,8 @@ export interface SourceConnector {
   /** QA Q14: up to `limit` rows picked at random across the whole table (`total`: its row count). */
   sampleRandom?(table: TableSchema, limit: number, total: number): Promise<Row[]>
   sampleRows(table: TableSchema, limit: number): Promise<Row[]>
+  /** Notes about values read from these tables since the last call (e.g. MySQL zero dates read as NULL). */
+  takeNotices?(tables: TableSchema[]): string[]
   countRows(table: TableSchema): Promise<number>
   checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]>
   /**

@@ -49,3 +49,13 @@ export function normalizeNumeral(text: string): string {
   else out = digits.slice(0, point) + "." + digits.slice(point)
   return sign + out
 }
+
+/**
+ * A JSON column value as read from the database. A top-level string stays JSON text ("\"abc\"", quotes included):
+ * parsed, it would be the bare text abc, which later reads as (invalid) JSON text instead of a JSON string
+ * (QA Rendah: MySQL scalar JSON '"teks"' went to error records).
+ */
+export function parseJsonColumn(text: string): unknown {
+  const v = parseJsonLossless(text)
+  return typeof v === "string" ? text.trim() : v
+}
