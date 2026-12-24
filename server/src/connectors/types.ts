@@ -310,6 +310,12 @@ export interface TargetConnector {
    * Key columns of EXISTING target tables whose collation treats different source keys as equal (case or accent
    * insensitive, trailing spaces ignored): rows would overwrite each other (QA Q10). One message per problem.
    */
+  /**
+   * QA Q11/E7: moves sequences owned by the target table's own columns (serial/identity of a table created beforehand)
+   * past the highest copied value, never lower. Copied rows carry their key, which does not advance the sequence, so
+   * the application's first insert failed with "duplicate key". Returns one message per sequence moved.
+   */
+  advanceSequences?(plan: TargetTablePlan): Promise<string[]>
   /** QA Q16: foreign keys between the given target tables (plan ids), to copy parents before children. */
   targetForeignKeys?(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]>
   keyCollationIssues?(plans: TargetTablePlan[]): Promise<string[]>

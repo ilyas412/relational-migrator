@@ -1264,6 +1264,29 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     for (const p of plans) this.targetPlans.set(p.id, p)
   }
 
+  async advanceSequences(plan: TargetTablePlan): Promise<string[]> {
+    const pool = await this.getPool()
+    const ref = qualified(plan.namespace, plan.name)
+    const { rows } = await pool.query<{ col: string; seq: string }>(
+      `SELECT a.attname AS col, pg_get_serial_sequence($1, a.attname) AS seq FROM pg_attribute a
+        WHERE a.attrelid = $1::regclass AND a.attnum > 0 AND NOT a.attisdropped AND pg_get_serial_sequence($1, a.attname) IS NOT NULL`,
+      [ref]
+    )
+    const out: string[] = []
+    for (const r of rows) {
+      const { rows: moved } = await pool.query<{ v: string }>(
+        `SELECT setval($1::regclass, m)::text AS v
+           FROM (SELECT max(${quoteIdent(r.col)})::bigint AS m FROM ${ref}) x,
+                (SELECT COALESCE(last_value, start_value - 1) AS cur FROM pg_sequences
+                  WHERE (quote_ident(schemaname) || '.' || quote_ident(sequencename))::regclass = $1::regclass) s
+          WHERE m IS NOT NULL AND m > s.cur`,
+        [r.seq]
+      )
+      if (moved.length) out.push(`Sequence ${r.seq} (kolom ${plan.name}.${r.col}) dimajukan ke ${moved[0].v}`)
+    }
+    return out
+  }
+
   async targetForeignKeys(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]> {
     const DEFAULT = "public"
     const { rows } = await (await this.getPool()).query(

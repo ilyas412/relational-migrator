@@ -244,6 +244,8 @@ export class JobRunner {
         return { status: "cancelled" }
       case "stop":
         this.metrics.phase = "completed"
+        // rows inserted through CDC carry their key as well
+        for (const t of this.compiled.tables) await this.advanceSequences(t)
         await this.cleanupResources()
         await this.log("info", "CDC dihentikan dan job diselesaikan")
         return { status: "completed" }
@@ -452,6 +454,16 @@ export class JobRunner {
       "info",
       "Yang disalin hanya baris dan kunci utama: indeks, unik, foreign key, default, check, dan sequence/identity/AUTO_INCREMENT tidak dibuat di target. Ambil skrip SQL-nya di tab \"Siap pindah\" dan jalankan sendiri sebelum aplikasi dialihkan."
     )
+  }
+
+  /** QA Q11/E7: target sequences of a table created beforehand follow the copied keys (a failure is only logged). */
+  private async advanceSequences(t: CompiledTable) {
+    if (!t.plan || !this.target.advanceSequences) return
+    try {
+      for (const m of await this.target.advanceSequences(t.plan)) await this.log("info", m)
+    } catch (err) {
+      await this.log("warn", `Sequence target ${t.key} tidak bisa dimajukan: ${(err as Error).message}. Jalankan skrip di tab "Siap pindah" sebelum aplikasi menulis ke target.`)
+    }
   }
 
   /** Notes from the source about values it had to change (e.g. MySQL zero dates read as NULL). */
@@ -734,6 +746,7 @@ export class JobRunner {
         await this.target.swapShadow(t.plan!, t.shadowPlan!)
         await pool.query("UPDATE job_tables SET last_refresh_at = now() WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key])
       }
+      await this.advanceSequences(t)
       const phase = "snapshotted"
       await pool.query("UPDATE job_tables SET phase = $3, updated_at = now() WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key, phase])
       row.phase = phase
