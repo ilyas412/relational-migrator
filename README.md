@@ -240,6 +240,8 @@ GRANT SELECT, RELOAD, LOCK TABLES, REPLICATION SLAVE, REPLICATION CLIENT ON *.* 
 
 **Foreign key `ON DELETE/UPDATE CASCADE` dan `SET NULL` di MySQL:** MySQL tidak menulis perubahan berantai ini ke binlog; yang tercatat hanya perubahan tabel induk. Tools menerapkannya sendiri di target (juga berantai sampai cucu, dan di dalam transaksi yang sama) bila tabel induk **dan** anak sama-sama ada di pipeline dan kolom kunci serta kolom FK tabel anak dipetakan apa adanya (tanpa prosesor yang mengubahnya). Bila tidak (misalnya tabel induk tidak dipilih, atau `SET DEFAULT`), baris anak di target **tidak ikut berubah**: prasyarat, pembuatan job, dan log job memberi peringatan. Butuh `binlog_row_image = FULL`.
 
+**Kolom spasial MySQL** (`POINT`, `GEOMETRY`, `POLYGON`, …) disalin sebagai teks EWKT, misalnya `SRID=4326;POINT(106.8 -6.2)` (koordinat urutan simpan: bujur lintang; SRID 0 tanpa awalan). Kolom target bertipe teks; ubah ke tipe spasial di target bila diperlukan (`ST_GeomFromText` di MySQL, `ST_GeomFromEWKT` di PostGIS). Oracle `SDO_GEOMETRY` dan SQL Server `geometry`/`geography` disalin sebagai WKT tanpa SRID.
+
 **MongoDB** (4.0+) — change streams hanya tersedia di **replica set** atau sharded cluster. Untuk lokal:
 
 ```bash

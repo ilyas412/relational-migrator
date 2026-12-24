@@ -19,7 +19,8 @@ function needsFill(it: Item): string[] | null {
   const cols = missing(t, ev.after)
   if (!cols.length) return null
   // QA Q7: generated columns the stream left out are read from the source for every insert and update
-  if (t.source.columns.some((c) => c.generated && cols.includes(c.name))) return cols
+  // QA Q8: so are MySQL spatial columns (the binlog decoder loses their SRID)
+  if (t.source.columns.some((c) => (c.generated || c.spatial) && cols.includes(c.name))) return cols
   if (ev.op !== "update") return null
   const old = ev.key ?? ev.before
   const keyChanged = !!old && t.identityColumns.some((c) => old[c] !== undefined && normalizeForCompare(old[c]) !== normalizeForCompare(ev.after![c]))

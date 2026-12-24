@@ -4,6 +4,7 @@ import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/cano
 import { PROBE_ROWS, RowAccumulator, RowBudget } from "../batching.js"
 import { PacketTooLargeError, inlinedParamBytes, splitByPacket, statementBudget } from "./packet.js"
 import { fitMysqlRow } from "./rowsize.js"
+import { SPATIAL_TYPES, mysqlGeometryToText } from "./spatial.js"
 import { normalizeForCompare } from "../../core/canonical.js"
 import type {
   CascadeRule,
@@ -60,6 +61,8 @@ export function mysqlOptions(cfg: ConnectionConfig): mysql.PoolOptions {
         const s = field.string()
         return s === null ? null : Number(s)
       }
+      // spatial values as EWKT text, not mysql2's JS objects (QA Q8)
+      if (field.type === "GEOMETRY") return mysqlGeometryToText(field.buffer())
       return next()
     },
   }
@@ -304,6 +307,7 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
         nullable: r.nullable === "YES",
         autoIncrement: /auto_increment/i.test(String(r.extra ?? "")),
         ...(/GENERATED/i.test(String(r.extra ?? "")) ? { generated: true } : {}),
+        ...(SPATIAL_TYPES.has(String(r.dataType).toLowerCase()) ? { spatial: true } : {}),
         ...mapped,
       }
       t.columns.push(col)

@@ -108,6 +108,8 @@ export function oracleToCanonical(c: OracleColumnInfo): Pick<ColumnDef, "type" |
       return { type: "string", length: 4000 }
     case "JSON":
       return { type: "json" }
+    case "SDO_GEOMETRY":
+      return { type: "text" }
     case "BOOLEAN":
       return { type: "boolean" }
     default:
@@ -140,6 +142,9 @@ export function oracleSelectExpr(col: { name: string; sourceType?: string; type?
       return `XMLSERIALIZE(DOCUMENT ${q} AS CLOB)${as}`
     case "JSON":
       return `JSON_SERIALIZE(${q} RETURNING CLOB)${as}`
+    // spatial: WKT text instead of a driver object (QA Q8; the SRID is not kept)
+    case "SDO_GEOMETRY":
+      return `SDO_UTIL.TO_WKTGEOMETRY(${q})${as}`
   }
   // target tables written by this app (no source type): by canonical type
   if (!col.sourceType) {

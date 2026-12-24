@@ -1,5 +1,6 @@
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
 import { toCanonicalTimestamp, toCanonicalTimestamptz, toPlainJson } from "../../core/canonical.js"
+import { SPATIAL_TYPES } from "./spatial.js"
 
 export const quoteId = (name: string) => "`" + name.replace(/`/g, "``") + "`"
 export const qualifiedMy = (db: string | undefined, name: string) => (db ? `${quoteId(db)}.${quoteId(name)}` : quoteId(name))
@@ -56,6 +57,17 @@ export function mysqlToCanonical(dataType: string, columnType: string, charLen: 
       return { type: "int16" }
     case "json":
       return { type: "json" }
+    // spatial: EWKT text (see spatial.ts)
+    case "geometry":
+    case "point":
+    case "linestring":
+    case "polygon":
+    case "multipoint":
+    case "multilinestring":
+    case "multipolygon":
+    case "geometrycollection":
+    case "geomcollection":
+      return { type: "text" }
     case "enum":
     case "set":
       return { type: "string", length: charLen ?? undefined }
@@ -172,7 +184,13 @@ export function mysqlColumnFromType(name: string, columnType: string): ColumnDef
   const b = m?.[3] !== undefined ? Number(m[3]) : null
   const numeric = dataType === "decimal" || dataType === "numeric"
   const charLen = dataType === "char" || dataType === "varchar" ? a : null
-  return { name, sourceType: columnType, nullable: true, ...mysqlToCanonical(dataType, columnType, charLen, numeric ? a : null, numeric ? b : null) }
+  return {
+    name,
+    sourceType: columnType,
+    nullable: true,
+    ...(SPATIAL_TYPES.has(dataType) ? { spatial: true } : {}),
+    ...mysqlToCanonical(dataType, columnType, charLen, numeric ? a : null, numeric ? b : null),
+  }
 }
 
 /** Normalizes a row from mysql2 or zongji into canonical values using the table's column types. */
@@ -182,6 +200,16 @@ export function canonicalMysqlRow(row: Row, table: TableSchema): Row {
     if (!(col.name in row)) continue
     out[col.name] = canonicalMysqlValue(row[col.name], col)
   }
+  return out
+}
+
+/**
+ * A binlog row: like canonicalMysqlRow, but spatial columns are left out (undefined): the binlog decoder parses them
+ * into objects without SRID, so CDC reads them back from the source by key (engine/unchanged.ts; QA Q8).
+ */
+export function canonicalBinlogRow(row: Row, table: TableSchema): Row {
+  const out = canonicalMysqlRow(row, table)
+  for (const col of table.columns) if (col.spatial && col.name in out) out[col.name] = undefined
   return out
 }
 

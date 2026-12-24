@@ -52,6 +52,8 @@ export interface ColumnDef {
    * (pgoutput does before PostgreSQL 18): CDC then reads its value from the source (QA Q7).
    */
   generated?: boolean
+  /** MySQL spatial column: CDC reads its value back from the source (the binlog decoder loses the SRID; QA Q8). */
+  spatial?: boolean
   /** Arrays: element type. */
   elementType?: CanonicalType
   /** MongoDB documents: nested fields. */
