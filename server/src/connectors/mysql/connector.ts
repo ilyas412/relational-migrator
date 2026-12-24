@@ -136,9 +136,12 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
       waitForConnections: true,
     })
     // Every session works in UTC so TIMESTAMP values are unambiguous.
-    ;(pool as unknown as { pool: { on(ev: string, fn: (c: { query(sql: string): void; threadId: number | null; once(ev: string, fn: () => void): void }) => void): void } }).pool.on(
+    ;(pool as unknown as { pool: { on(ev: string, fn: (c: { query(sql: string): void; threadId: number | null; once(ev: string, fn: () => void): void; on(ev: string, fn: (e: Error) => void): void }) => void): void } }).pool.on(
       "connection",
       (conn) => {
+        // a fatal error on a checked-out connection without a listener would be an unhandled 'error' event and
+        // kill the process (QA Q4; the PostgreSQL target did): the query in progress still fails and is retried
+        conn.on("error", () => {})
         conn.query("SET time_zone = '+00:00'")
         const id = conn.threadId
         if (id) {
@@ -172,6 +175,7 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     if (!this.threads.size) return
     // a separate connection: the pool may be full of the very statements being cancelled
     const conn = await mysql.createConnection({ ...mysqlOptions(this.cfg), connectTimeout: 10_000 })
+    conn.on("error", () => {})
     try {
       const [rows] = await conn.query<RowDataPacket[]>(
         `SELECT ID AS id FROM information_schema.PROCESSLIST WHERE ID IN (?) AND COMMAND = 'Query'`,
@@ -192,6 +196,7 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
   async test() {
     const started = Date.now()
     const conn = await mysql.createConnection(mysqlOptions(this.cfg))
+    conn.on("error", () => {})
     try {
       const [rows] = await conn.query<RowDataPacket[]>("SELECT VERSION() AS v")
       return { version: `MySQL ${rows[0].v}`, latencyMs: Date.now() - started }

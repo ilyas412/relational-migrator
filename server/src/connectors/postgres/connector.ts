@@ -104,6 +104,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
   private async getRegistry(): Promise<PgTypeRegistry> {
     if (!this.registry) {
       const client = new pg.Client({ ...this.clientConfig, types: builtinPgTypes })
+      client.on("error", () => {}) // see getPool: errors surface on the query instead of killing the process
       await client.connect()
       try {
         this.registry = await PgTypeRegistry.load(client)
@@ -126,7 +127,14 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       this.pool.on("error", () => {
         // idle client errors are surfaced on the next query
       })
-      this.pool.on("connect", (c) => this.track(c))
+      // A client checked out of the pool has no 'error' listener of pg's own: a connection terminated while a write
+      // runs (target restart, failover, pg_terminate_backend) emitted an unhandled 'error' and killed the whole
+      // process with every job in it (QA Q4). The listener goes on every client when it is created; the query in
+      // progress still fails and the job retries.
+      this.pool.on("connect", (c) => {
+        c.on("error", () => {})
+        this.track(c)
+      })
     }
     return this.pool
   }
@@ -134,8 +142,8 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
   async newClient(): Promise<pg.Client> {
     const registry = await this.getRegistry()
     const client = new pg.Client({ ...this.clientConfig, types: registry.pgTypes })
-    await client.connect()
     client.on("error", () => {})
+    await client.connect()
     this.track(client)
     return client
   }
@@ -173,6 +181,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
   async test() {
     const started = Date.now()
     const client = new pg.Client({ ...this.clientConfig, types: builtinPgTypes })
+    client.on("error", () => {})
     await client.connect()
     try {
       const { rows } = await client.query("SELECT version() AS v")
@@ -507,8 +516,8 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       let snapshotName: string | null = null
       if (opts.consistent) {
         replication = new pg.Client({ ...this.clientConfig, replication: "database", types: builtinPgTypes } as pg.ClientConfig)
-        await replication.connect()
         replication.on("error", () => {})
+        await replication.connect()
         const version = Number((await (await this.getPool()).query("SHOW server_version_num")).rows[0].server_version_num)
         const slot = `rm_tmp_${crypto.randomBytes(6).toString("hex")}`
         const sql =
@@ -945,6 +954,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     const pool = await this.getPool()
     const client = await pool.connect()
     const old = `${plan.name}__rm_old`
+    let dead: Error | undefined
     try {
       await client.query("BEGIN")
       await client.query(`DROP TABLE IF EXISTS ${qualified(plan.namespace, old)}`)
@@ -953,10 +963,11 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       await client.query(`DROP TABLE IF EXISTS ${qualified(plan.namespace, old)}`)
       await client.query("COMMIT")
     } catch (err) {
-      await client.query("ROLLBACK").catch(() => {})
+      // ROLLBACK failing means the connection itself is gone: drop it instead of returning it to the pool
+      if (!(await client.query("ROLLBACK").then(() => true, () => false))) dead = err as Error
       throw err
     } finally {
-      client.release()
+      client.release(dead)
     }
   }
 
@@ -979,6 +990,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     if (!ops.length) return
     const pool = await this.getPool()
     const client = await pool.connect()
+    let dead: Error | undefined
     try {
       await client.query("BEGIN")
       let i = 0
@@ -1029,10 +1041,10 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       }
       await client.query("COMMIT")
     } catch (err) {
-      await client.query("ROLLBACK").catch(() => {})
+      if (!(await client.query("ROLLBACK").then(() => true, () => false))) dead = err as Error
       throw err
     } finally {
-      client.release()
+      client.release(dead)
     }
   }
 

@@ -22,11 +22,15 @@ export const pool = new pg.Pool({
 })
 
 pool.on("error", (err) => log.error("metadata pool error", err))
+// Checked-out clients have no 'error' listener of pg's own: the metadata database restarting while a transaction
+// runs would kill the process (QA Q4). The statement in progress still fails and its caller handles that.
+pool.on("connect", (client) => client.on("error", (err) => log.warn("koneksi database metadata terputus", { error: err.message })))
 
 export type Queryable = Pick<pg.Pool, "query"> | pg.PoolClient
 
 export async function withTransaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
   const client = await pool.connect()
+  let dead: Error | undefined
   try {
     await client.query("BEGIN")
     const result = await fn(client)
@@ -36,11 +40,12 @@ export async function withTransaction<T>(fn: (client: pg.PoolClient) => Promise<
     try {
       await client.query("ROLLBACK")
     } catch {
-      // ignore rollback errors, original error is more useful
+      // the connection itself is gone: drop it instead of returning it to the pool (the original error is reported)
+      dead = err as Error
     }
     throw err
   } finally {
-    client.release()
+    client.release(dead)
   }
 }
 
