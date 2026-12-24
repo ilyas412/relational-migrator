@@ -55,6 +55,8 @@ describe.skipIf(!hasOracle)("Q1 tableIdentity: Oracle", () => {
     expect(await viaName.tableIdentity!({ namespace: "RM_QA_ID_A", name: "T" })).toBe(id)
     expect(await viaIp.tableIdentity!({ namespace: "RM_QA_ID_B", name: "T" })).not.toBe(id)
     expect(await viaIp.tableIdentity!({ namespace: "RM_QA_ID_A", name: "TIDAK_ADA" })).toBeNull()
+    // the schema cannot be dropped while these connections are open
+    await Promise.all([viaIp.close(), viaName.close()])
     await dropOraSchema("RM_QA_ID_A")
     await dropOraSchema("RM_QA_ID_B")
   }, slow(180_000))
