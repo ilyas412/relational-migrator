@@ -1,3 +1,6 @@
+import { KEEPALIVE_MS } from "../keepalive.js"
+import type { Socket } from "node:net"
+import { WriteWatchdog } from "../write-watchdog.js"
 import mysql from "mysql2/promise"
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise"
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
@@ -56,7 +59,9 @@ export function mysqlOptions(cfg: ConnectionConfig): mysql.PoolOptions {
     timezone: "Z",
     charset: "utf8mb4",
     connectTimeout: 15_000,
+    // QA Q12: mysql2 otherwise uses the OS default (often 2 hours) before the first probe
     enableKeepAlive: true,
+    keepAliveInitialDelay: KEEPALIVE_MS,
     multipleStatements: false,
     // mysql2's own float parser can be off in the last digit; parse the exact text instead
     typeCast: (field, next) => {
@@ -1127,9 +1132,24 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return plan.columns.find((c) => c.name === name)?.type
   }
 
+  /** QA Q12: writes on a connection that died silently are cut off (see write-watchdog.ts). */
+  private watchdog = new WriteWatchdog(async (ids) => {
+    const conn = await mysql.createConnection({ ...mysqlOptions(this.cfg), connectTimeout: 10_000 })
+    conn.on("error", () => {})
+    try {
+      const [rows] = await conn.query<RowDataPacket[]>("SELECT ID AS id, COMMAND AS cmd FROM information_schema.PROCESSLIST WHERE ID IN (?)", [ids])
+      return new Map(rows.map((r) => [Number(r.id), r.cmd === "Sleep" ? "waiting" : "busy"] as const))
+    } finally {
+      await conn.end().catch(() => {})
+    }
+  })
+
   async write(ops: WriteOp[]): Promise<void> {
     if (!ops.length) return
     const conn = await this.getPool().getConnection()
+    const inner = (conn as unknown as { connection?: { threadId?: number; stream?: Socket } }).connection
+    const done = this.watchdog.begin(inner?.threadId, inner?.stream)
+    let dead = false
     try {
       await conn.beginTransaction()
       let i = 0
@@ -1175,10 +1195,13 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
       }
       await conn.commit()
     } catch (err) {
-      await conn.rollback().catch(() => {})
+      dead = !(await conn.rollback().then(() => true, () => false))
       throw err
     } finally {
-      conn.release()
+      done()
+      // a connection whose rollback failed is broken: never hand it back to the pool
+      if (dead) conn.destroy()
+      else conn.release()
     }
   }
 

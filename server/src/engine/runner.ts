@@ -38,6 +38,14 @@ const KEYED = new Set(["primaryKey", "uniqueKey", "customKey"])
 /** Configuration problems that retrying will not fix. */
 export class JobConfigError extends Error {}
 
+/** Waits for a cleanup step at most `ms`; its errors are ignored. */
+async function bounded(p: Promise<unknown> | undefined, ms = 15_000): Promise<void> {
+  if (!p) return
+  let timer: NodeJS.Timeout | undefined
+  await Promise.race([p.catch(() => {}), new Promise<void>((r) => (timer = setTimeout(r, ms)))])
+  clearTimeout(timer)
+}
+
 const MAX_ERROR_RECORDS = 10_000
 
 /** "850 ms", "12,4 dtk", "3 mnt 5 dtk", "2 jam 4 mnt" */
@@ -207,11 +215,13 @@ export class JobRunner {
     } finally {
       this.finished = true
       for (const t of this.timers) clearInterval(t)
-      if (this.stream) await this.stream.stop().catch(() => {})
+      // QA Q12: closing a connection that died silently never returns (pg Pool.end waits for the client stuck on
+      // it); bounded, so the job ends and its retry starts from the checkpoint
+      if (this.stream) await bounded(this.stream.stop())
       await this.keyMap.flush().catch(() => {})
       await this.metrics.persist(this.job.id).catch(() => {})
-      await this.source?.close().catch(() => {})
-      await this.target?.close().catch(() => {})
+      await bounded(this.source?.close())
+      await bounded(this.target?.close())
     }
   }
 
@@ -1114,6 +1124,11 @@ export class JobRunner {
 
     // live lag + process state, once a second (GoldenGate "lag" and "time since checkpoint")
     let lastState: string = cdc.state
+    // QA Q12: a stream that stays stalled reconnects from the checkpoint by itself instead of waiting forever
+    let stalledSince: number | null = null
+    /** Start of the running source backlog probe: one that never returns sits on a dead pooled connection. */
+    let backlogProbeSince: number | null = null
+    const STUCK_MS = Number(process.env.RM_CDC_STUCK_MS) > 0 ? Number(process.env.RM_CDC_STUCK_MS) : 120_000
     let lastStatsLog = Date.now()
     let appliedAtLastLog = 0
     const IDLE_FRESH_MS = 90_000
@@ -1142,6 +1157,25 @@ export class JobRunner {
       }
       cdc.writer.pendingEvents = bufferedEvents
       this.metrics.sampleCdc()
+      if (backlogProbeSince !== null && now - backlogProbeSince >= STUCK_MS && !fatal) {
+        fatal = Object.assign(
+          new Error(`Pemeriksaan log sumber tidak menjawab ${formatMs(now - backlogProbeSince)} (koneksi kemungkinan putus tanpa pemberitahuan). Menyambung ulang dari checkpoint.`),
+          { code: "ETIMEDOUT" }
+        )
+        rejectFatal(fatal)
+      }
+      if (cdc.state === "stalled") {
+        stalledSince ??= now
+        if (now - stalledSince >= STUCK_MS && !fatal) {
+          fatal = Object.assign(
+            new Error(
+              `CDC macet ${formatMs(now - stalledSince)}: sumber punya perubahan baru tetapi tidak ada yang terbaca (koneksi kemungkinan putus tanpa pemberitahuan). Menyambung ulang dari checkpoint ${cdc.writer.positionLabel ?? ""}.`.trim()
+            ),
+            { code: "ETIMEDOUT" }
+          )
+          rejectFatal(fatal)
+        }
+      } else stalledSince = null
       if (clock.supported) {
         void clock.refresh().then(() => {
           if (clock.measured) cdc.sourceClockOffsetMs = clock.offsetMs
@@ -1241,6 +1275,7 @@ export class JobRunner {
       let lastWarning: string | null = null
       let probing = false
       const probe = async () => {
+        backlogProbeSince = Date.now()
         try {
           const b = await this.source.cdcBacklog!({
             resources: checkpoint.resources ?? {},
@@ -1261,6 +1296,8 @@ export class JobRunner {
             checkedAt: new Date().toISOString(),
             error: (err as Error).message,
           }
+        } finally {
+          backlogProbeSince = null
         }
       }
       void probe()
@@ -1293,7 +1330,7 @@ export class JobRunner {
     } finally {
       const s = this.stream
       this.stream = null
-      await s.stop().catch(() => {})
+      await bounded(s.stop())
       // write what is already buffered (complete transactions only); a cancelled job drops it (B4)
       if (this.stopReason !== "cancel") await flush()
       await chain.catch(() => {})

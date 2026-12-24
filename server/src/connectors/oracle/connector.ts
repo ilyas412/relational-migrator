@@ -64,6 +64,8 @@ export function oracleConnectOptions(cfg: ConnectionConfig, service = cfg.databa
     // "require": TLS without checking that the certificate name matches the host
     ...(cfg.options.ssl === "require" ? { sslServerDNMatch: false } : {}),
     connectTimeout: 15,
+    // QA Q12: TCP keepalive after 1 minute idle (the smallest unit node-oracledb accepts)
+    expireTime: 1,
   } as oracledb.ConnectionAttributes
 }
 

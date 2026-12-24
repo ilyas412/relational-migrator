@@ -1,3 +1,4 @@
+import { KEEPALIVE_MS } from "../connectors/keepalive.js"
 import pg from "pg"
 import { config } from "../config.js"
 import { log } from "../logger.js"
@@ -18,6 +19,8 @@ export const pool = new pg.Pool({
   max: 20,
   idleTimeoutMillis: 30_000,
   application_name: "universal-db-migrator",
+  keepAlive: true,
+  keepAliveInitialDelayMillis: KEEPALIVE_MS,
   types,
 })
 

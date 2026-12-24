@@ -1,3 +1,4 @@
+import { KEEPALIVE_MS } from "../keepalive.js"
 import ZongJi from "@vlasky/zongji"
 import type mysql from "mysql2/promise"
 import type { Row, TableSchema } from "../../core/canonical.js"
@@ -65,6 +66,9 @@ export async function startMysqlStream(opts: {
     jsonStrings: true,
     timezone: "Z",
     charset: "utf8mb4",
+    // QA Q12: probe an idle binlog connection after 30 s
+    enableKeepAlive: true,
+    keepAliveInitialDelay: KEEPALIVE_MS,
   } as never)
 
   let stopped = false

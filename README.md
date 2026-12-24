@@ -491,6 +491,12 @@ Tab **Log** mencatat kemajuan: tiap 10 detik (30 detik setelah 5 menit) satu bar
 3. Hitungan percobaan direset setelah job berjalan lancar 10 menit, jadi job CDC yang berjalan berbulan-bulan tetap bisa pulih dari banyak gangguan terpisah.
 4. Jika percobaan habis atau error-nya bukan gangguan sementara (mis. password salah), job berhenti dengan status *Gagal*. Perbaiki penyebabnya lalu klik **Lanjutkan dari checkpoint**.
 
+**Kalau koneksi mati diam-diam** (firewall/NAT membuang paket tanpa memutus koneksi):
+
+- Semua koneksi (metadata, sumber, target, aliran CDC) memakai TCP keepalive 30 detik (Oracle 1 menit, satuan terkecilnya), bukan bawaan OS yang sering 2 jam. Koneksi diam yang mati ketahuan dalam ±40 detik.
+- CDC yang berstatus *Macet* (sumber punya perubahan baru tetapi tidak ada yang terbaca) lebih dari 2 menit, atau pemeriksaan log sumber yang tidak menjawab 2 menit, dianggap putus. Job menyambung ulang sendiri dari checkpoint (`RM_CDC_STUCK_MS`, default 120000).
+- Penulisan ke target PostgreSQL, MySQL, dan SQL Server diawasi. Bila sebuah transaksi tulis berjalan lebih dari 2 menit (`RM_WRITE_STALL_MS`), aplikasi bertanya ke server lewat koneksi terpisah. Koneksi hanya diputus bila server melaporkan sesi itu menganggur menunggu aplikasi (atau sesinya hilang) dua kali berturut-turut (tiap `RM_WRITE_STALL_CHECK_MS`, default 15000) tanpa ada balasan di antaranya. Setelah diputus, job melanjutkan dari checkpoint. Transaksi besar yang masih dikerjakan server tidak pernah diputus, selama apa pun. Target Oracle dan MongoDB belum diawasi dengan cara ini: Oracle mengandalkan keepalive, MongoDB mengandalkan pemantauan server oleh driver-nya.
+
 Saat CDC idle, posisi checkpoint tetap maju (keepalive PostgreSQL, resume token MongoDB), sehingga slot tidak menahan WAL dari tabel/database lain dan resume token tidak kedaluwarsa dari oplog.
 
 ### Notifikasi (Telegram, email, webhook)

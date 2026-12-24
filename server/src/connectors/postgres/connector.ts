@@ -1,4 +1,7 @@
 import pg from "pg"
+import type { Socket } from "node:net"
+import { WriteWatchdog } from "../write-watchdog.js"
+import { KEEPALIVE_MS } from "../keepalive.js"
 import crypto from "node:crypto"
 import type { ColumnDef, Row, TableSchema, UniqueKey } from "../../core/canonical.js"
 import { RowBudget } from "../batching.js"
@@ -42,7 +45,9 @@ export function pgClientConfig(cfg: ConnectionConfig): pg.ClientConfig {
     ssl,
     application_name: "universal-db-migrator",
     connectionTimeoutMillis: 15_000,
+    // QA Q12: the OS default (often 2 hours) left a dead connection unnoticed; first probe after 30 s idle
     keepAlive: true,
+    keepAliveInitialDelayMillis: KEEPALIVE_MS,
   }
 }
 
@@ -203,7 +208,15 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
   async close(): Promise<void> {
     const p = this.pool
     this.pool = null
-    if (p) await p.end()
+    if (!p) return
+    // QA Q12: Pool.end waits for every checked-out client; one stuck on a dead connection never comes back
+    let timer: NodeJS.Timeout | undefined
+    const ended = await Promise.race([p.end().then(() => true), new Promise<false>((r) => (timer = setTimeout(() => r(false), 10_000)))])
+    clearTimeout(timer)
+    if (!ended) {
+      const clients = (p as unknown as { _clients?: { connection?: { stream?: Socket } }[] })._clients ?? []
+      for (const c of clients) c.connection?.stream?.destroy()
+    }
   }
 
   // ------------------------------------------------------------------ source
@@ -1279,11 +1292,30 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     return toPgParam(value, col?.type, col?.nativeType)
   }
 
+  /** QA Q12: writes on a connection that died silently are cut off (see write-watchdog.ts). */
+  private watchdog = new WriteWatchdog(async (pids) => {
+    const admin = new pg.Client({ ...this.clientConfig, types: builtinPgTypes, connectionTimeoutMillis: 10_000 })
+    admin.on("error", () => {})
+    try {
+      await admin.connect()
+      const { rows } = await admin.query<{ pid: number; state: string | null }>(
+        "SELECT pid, state FROM pg_stat_activity WHERE pid = ANY($1::int[])",
+        [pids]
+      )
+      // "idle in transaction" while our client waits for a reply: the server is waiting for us
+      return new Map(rows.map((r) => [r.pid, r.state === "active" ? "busy" : r.state?.startsWith("idle") ? "waiting" : "busy"] as const))
+    } finally {
+      await admin.end().catch(() => {})
+    }
+  })
+
   async write(ops: WriteOp[]): Promise<void> {
     if (!ops.length) return
     const pool = await this.getPool()
     const client = await pool.connect()
     let dead: Error | undefined
+    const inner = client as unknown as { processID?: number; connection?: { stream?: Socket } }
+    const done = this.watchdog.begin(inner.processID, inner.connection?.stream)
     try {
       await client.query("BEGIN")
       let i = 0
@@ -1337,6 +1369,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       if (!(await client.query("ROLLBACK").then(() => true, () => false))) dead = err as Error
       throw err
     } finally {
+      done()
       client.release(dead)
     }
   }

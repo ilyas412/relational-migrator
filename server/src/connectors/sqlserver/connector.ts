@@ -1,4 +1,6 @@
 import sql from "mssql"
+import type { Socket } from "node:net"
+import { WriteWatchdog } from "../write-watchdog.js"
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
 import { normalizeForCompare } from "../../core/canonical.js"
 import { RowBudget } from "../batching.js"
@@ -1145,6 +1147,25 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     return m
   }
 
+  /** QA Q12: writes on a connection that died silently are cut off (see write-watchdog.ts). */
+  private watchdog = new WriteWatchdog(async (spids) => {
+    // its own connection: the pool may be held by the very writes being checked
+    const probe = new sql.ConnectionPool(sqlServerConfig(this.cfg, 1))
+    probe.on("error", () => {})
+    try {
+      await probe.connect()
+      const r = await probe
+        .request()
+        .query<{ S: number; R: number }>(
+          `SELECT s.session_id AS S, CASE WHEN r.session_id IS NULL THEN 0 ELSE 1 END AS R FROM sys.dm_exec_sessions s
+            LEFT JOIN sys.dm_exec_requests r ON r.session_id = s.session_id WHERE s.session_id IN (${spids.map((n) => Number(n)).join(",")})`
+        )
+      return new Map(r.recordset.map((x) => [x.S, x.R ? "busy" : "waiting"] as const))
+    } finally {
+      await probe.close().catch(() => {})
+    }
+  })
+
   async write(ops: WriteOp[]): Promise<void> {
     if (!ops.length) return
     // Column metadata (identity, computed) is read through the pool, so it has to be read before this write holds a
@@ -1156,9 +1177,13 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     const pool = await this.getPool()
     const tx = new sql.Transaction(pool)
     await tx.begin()
+    let done = () => {}
     try {
-      // XACT_ABORT: any error rolls the whole transaction back (no half-applied batch)
-      await new sql.Request(tx).query("SET XACT_ABORT ON")
+      // XACT_ABORT: any error rolls the whole transaction back (no half-applied batch); the session id is for the
+      // write watchdog (same round trip)
+      const spid = (await new sql.Request(tx).query<{ spid: number }>("SET XACT_ABORT ON; SELECT @@SPID AS spid")).recordset?.[0]?.spid
+      const socket = (tx as unknown as { _acquiredConnection?: { socket?: Socket } })._acquiredConnection?.socket
+      done = this.watchdog.begin(spid, socket)
       let i = 0
       while (i < ops.length) {
         const op = ops[i]
@@ -1204,6 +1229,8 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     } catch (err) {
       await tx.rollback().catch(() => {})
       throw err
+    } finally {
+      done()
     }
   }
 

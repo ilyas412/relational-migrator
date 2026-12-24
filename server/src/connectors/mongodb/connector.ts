@@ -1,3 +1,4 @@
+import { KEEPALIVE_MS } from "../keepalive.js"
 import { MongoClient, type AnyBulkWriteOperation, type ChangeStream, type Db, type Document } from "mongodb"
 import { EJSON, Timestamp } from "bson"
 import type { CanonicalType, Row, TableSchema } from "../../core/canonical.js"
@@ -116,6 +117,8 @@ export class MongoConnector implements SourceConnector, TargetConnector {
         promoteValues: false,
         promoteLongs: false,
         serverSelectionTimeoutMS: 15_000,
+        // QA Q12: the driver default is 120 s
+        keepAliveInitialDelay: KEEPALIVE_MS,
         appName: "universal-db-migrator",
         maxPoolSize: Math.max(5, (this.cfg.maxParallelReaders ?? 4) + 3),
       })
