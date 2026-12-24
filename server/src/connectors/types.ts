@@ -146,6 +146,20 @@ export interface CascadeRule {
   onUpdate: "CASCADE" | "SET NULL" | "SET DEFAULT" | "RESTRICT" | "NO ACTION"
 }
 
+/** What makes a source table usable by an application beyond its rows (QA Q11: not carried over by the copy). */
+export interface SourceObjects {
+  /** TableSchema.key */
+  table: string
+  /** Secondary indexes and unique constraints (not the primary key). expression: not a plain column list. */
+  indexes: { name: string; columns: string[]; unique: boolean; expression?: string }[]
+  foreignKeys: { name: string; columns: string[]; refTable: string; refColumns: string[]; onDelete: string; onUpdate: string }[]
+  /** kind: literal (value in `literal`), now (current time), uuid (random UUID), other (expression in source syntax). */
+  defaults: { column: string; expression: string; kind: "literal" | "now" | "uuid" | "other"; literal?: string | number | boolean }[]
+  checks: { name: string; expression: string }[]
+  /** Column filled by the database (serial, identity, AUTO_INCREMENT). */
+  identity: string | null
+}
+
 export interface SourceConnector {
   readonly type: DbType
   test(): Promise<{ version: string; latencyMs: number }>
@@ -178,6 +192,8 @@ export interface SourceConnector {
    * sources log cascaded changes as ordinary row changes). Rules where `tables` holds the parent or the child.
    */
   cascadeRules?(tables: TableSchema[]): Promise<CascadeRule[]>
+  /** Indexes, foreign keys, defaults, checks and identity of the tables, for the cutover SQL (QA Q11). */
+  describeObjects?(tables: TableSchema[]): Promise<SourceObjects[]>
   /** Prepares CDC (slot/publication/binlog position) and returns the starting position. */
   /**
    * jobKey: unique id of the job (UUID without dashes). Resource names (slot, publication, server id)

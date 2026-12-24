@@ -462,6 +462,7 @@ Versi bergambar untuk pengguna baru: [docs/PANDUAN-PENGGUNA.md](docs/PANDUAN-PEN
    - **Cek rencana**: masalah yang harus diperbaiki, peringatan, tipe kolom final, perintah DDL, dan prasyarat sumber.
    Setiap simpan membuat **versi** baru; job menyimpan salinan versinya sendiri.
 3. **Job** — pilih pipeline dan mode (*Snapshot sekali*, *Snapshot + CDC*, *CDC saja*), prioritas, job yang harus ditunggu, jadwal cron (untuk snapshot), dan pengaturan performa. Di detail job ada ringkasan & throughput, status per tabel, metrik per tahap, log, Baris gagal (coba ulang/abaikan), validasi, pengaturan, riwayat run, dan checkpoint CDC. Aksi: jeda, lanjutkan, selesaikan CDC, ulangi snapshot, pakai versi pipeline terbaru, batalkan, hapus.
+   **Yang tidak ikut disalin:** job hanya membuat tabel dengan kolom dan kunci utama. Indeks, unik, foreign key, default, check, dan sequence/identity/AUTO_INCREMENT tidak dibuat (memperlambat muat dan bisa menolak baris di tengah jalan). Tab **Siap pindah** di detail job (`GET /api/jobs/:id/cutover`) membuat skrip SQL target untuk semuanya: sequence dimulai setelah nilai terbesar, default diterjemahkan antar-dialek bila bisa, foreign key paling akhir, yang tidak bisa diterjemahkan ditandai `CATATAN`. Aplikasi tidak menjalankannya; jalankan sendiri sebelum aplikasi dialihkan.
 4. **Pengaturan** — ganti password, kelola pengguna (admin), audit log, status worker. Tema terang/gelap (tombol **D**).
 
 **Kuota per koneksi** (form koneksi, *Kuota & batas beban*):

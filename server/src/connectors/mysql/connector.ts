@@ -8,6 +8,7 @@ import { SPATIAL_TYPES, mysqlGeometryToText } from "./spatial.js"
 import { normalizeForCompare } from "../../core/canonical.js"
 import type {
   CascadeRule,
+  SourceObjects,
   CdcBacklog,
   CdcPosition,
   CdcResources,
@@ -68,6 +69,19 @@ export function mysqlOptions(cfg: ConnectionConfig): mysql.PoolOptions {
       return next()
     },
   }
+}
+
+/**
+ * A MySQL column default (information_schema.COLUMNS.COLUMN_DEFAULT: the bare value for literals, the expression
+ * when EXTRA says DEFAULT_GENERATED) as a portable literal, the current time, a random UUID, or other.
+ */
+export function classifyMysqlDefault(def: string, expression: boolean, dataType: string): { kind: "literal" | "now" | "uuid" | "other"; literal?: string | number | boolean } {
+  const e = def.trim()
+  if (/^(CURRENT_TIMESTAMP|now|LOCALTIMESTAMP)(\(\d?\))?$/i.test(e) || /^curdate\(\)$/i.test(e)) return { kind: "now" }
+  if (/^uuid\(\)$/i.test(e)) return { kind: "uuid" }
+  if (expression) return { kind: "other" }
+  if (/^(tinyint|smallint|mediumint|int|integer|bigint|decimal|numeric|float|double|bit|year)$/i.test(dataType) && /^-?\d+(\.\d+)?$/.test(e)) return { kind: "literal", literal: Number(e) }
+  return { kind: "literal", literal: def }
 }
 
 /** Binlog position {file, pos}; files compare by their numeric suffix. */
@@ -383,6 +397,78 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
       values
     )
     return Number(rows[0].n)
+  }
+
+  async describeObjects(tables: TableSchema[]): Promise<SourceObjects[]> {
+    const pool = this.getPool()
+    const out: SourceObjects[] = []
+    for (const t of tables) {
+      const db = t.namespace ?? this.cfg.database
+      const o: SourceObjects = { table: t.key, indexes: [], foreignKeys: [], defaults: [], checks: [], identity: null }
+      const [idx] = await pool.query<RowDataPacket[]>(
+        `SELECT INDEX_NAME AS name, NON_UNIQUE AS nu, COLUMN_NAME AS col, SEQ_IN_INDEX AS seq, SUB_PART AS sub
+           FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? AND INDEX_NAME <> 'PRIMARY'
+          ORDER BY INDEX_NAME, SEQ_IN_INDEX`,
+        [db, t.name]
+      )
+      const byName = new Map<string, SourceObjects["indexes"][number]>()
+      for (const r of idx) {
+        let ix = byName.get(String(r.name))
+        if (!ix) {
+          ix = { name: String(r.name), unique: Number(r.nu) === 0, columns: [] }
+          byName.set(ix.name, ix)
+          o.indexes.push(ix)
+        }
+        // functional index (no column) or prefix index: not a plain column list
+        if (r.col === null) ix.expression = "indeks fungsional"
+        else ix.columns.push(String(r.col))
+        if (r.sub !== null) ix.expression = `prefiks ${r.col}(${r.sub})`
+      }
+      const [fks] = await pool.query<RowDataPacket[]>(
+        `SELECT rc.CONSTRAINT_NAME AS name, rc.DELETE_RULE AS del, rc.UPDATE_RULE AS upd, k.REFERENCED_TABLE_SCHEMA AS rs, k.REFERENCED_TABLE_NAME AS rt,
+                k.COLUMN_NAME AS col, k.REFERENCED_COLUMN_NAME AS rcol
+           FROM information_schema.REFERENTIAL_CONSTRAINTS rc
+           JOIN information_schema.KEY_COLUMN_USAGE k ON k.CONSTRAINT_SCHEMA = rc.CONSTRAINT_SCHEMA AND k.CONSTRAINT_NAME = rc.CONSTRAINT_NAME AND k.TABLE_NAME = rc.TABLE_NAME
+          WHERE rc.CONSTRAINT_SCHEMA = ? AND rc.TABLE_NAME = ? ORDER BY rc.CONSTRAINT_NAME, k.ORDINAL_POSITION`,
+        [db, t.name]
+      )
+      const fkBy = new Map<string, SourceObjects["foreignKeys"][number]>()
+      for (const r of fks) {
+        let fk = fkBy.get(String(r.name))
+        if (!fk) {
+          fk = { name: String(r.name), columns: [], refTable: `${r.rs}.${r.rt}`, refColumns: [], onDelete: String(r.del), onUpdate: String(r.upd) }
+          fkBy.set(fk.name, fk)
+          o.foreignKeys.push(fk)
+        }
+        fk.columns.push(String(r.col))
+        fk.refColumns.push(String(r.rcol))
+      }
+      const [cks] = await pool
+        .query<RowDataPacket[]>(
+          `SELECT cc.CONSTRAINT_NAME AS name, cc.CHECK_CLAUSE AS expr FROM information_schema.CHECK_CONSTRAINTS cc
+             JOIN information_schema.TABLE_CONSTRAINTS tc ON tc.CONSTRAINT_SCHEMA = cc.CONSTRAINT_SCHEMA AND tc.CONSTRAINT_NAME = cc.CONSTRAINT_NAME
+            WHERE tc.TABLE_SCHEMA = ? AND tc.TABLE_NAME = ? AND tc.CONSTRAINT_TYPE = 'CHECK' ORDER BY cc.CONSTRAINT_NAME`,
+          [db, t.name]
+        )
+        .catch(() => [[] as RowDataPacket[]]) // MySQL 5.7: no CHECK_CONSTRAINTS
+      for (const r of cks) o.checks.push({ name: String(r.name), expression: String(r.expr) })
+      const [cols] = await pool.query<RowDataPacket[]>(
+        `SELECT COLUMN_NAME AS col, COLUMN_DEFAULT AS def, EXTRA AS extra, DATA_TYPE AS dt FROM information_schema.COLUMNS
+          WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION`,
+        [db, t.name]
+      )
+      for (const r of cols) {
+        const extra = String(r.extra ?? "")
+        if (/auto_increment/i.test(extra)) {
+          o.identity ??= String(r.col)
+          continue
+        }
+        if (r.def === null || /GENERATED/i.test(extra.replace(/DEFAULT_GENERATED/i, ""))) continue
+        o.defaults.push({ column: String(r.col), expression: String(r.def), ...classifyMysqlDefault(String(r.def), /DEFAULT_GENERATED/i.test(extra), String(r.dt)) })
+      }
+      out.push(o)
+    }
+    return out
   }
 
   async cascadeRules(tables: TableSchema[]): Promise<CascadeRule[]> {

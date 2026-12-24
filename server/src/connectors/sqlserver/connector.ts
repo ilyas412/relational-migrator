@@ -3,6 +3,7 @@ import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/cano
 import { normalizeForCompare } from "../../core/canonical.js"
 import { RowBudget } from "../batching.js"
 import type {
+  SourceObjects,
   CdcBacklog,
   CdcPosition,
   CdcResources,
@@ -380,6 +381,73 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
       `SELECT CAST(SERVERPROPERTY('EngineEdition') AS int) AS EE, CAST(SERVERPROPERTY('Edition') AS nvarchar(100)) AS ED`
     )
     return r && (r.EE === 4 || /express/i.test(r.ED)) ? expressCdcMessage(r.ED) : null
+  }
+
+  async describeObjects(tables: TableSchema[]): Promise<SourceObjects[]> {
+    const out: SourceObjects[] = []
+    for (const t of tables) {
+      const p = [{ type: sql.NVarChar(400), value: qualifiedMs(t.namespace ?? "dbo", t.name) }]
+      const o: SourceObjects = { table: t.key, indexes: [], foreignKeys: [], defaults: [], checks: [], identity: null }
+      const idx = await this.query<{ N: string; U: boolean; C: string | null; F: string | null }>(
+        `SELECT i.name AS N, i.is_unique AS U, c.name AS C, i.filter_definition AS F
+           FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id = i.object_id AND ic.index_id = i.index_id AND ic.is_included_column = 0
+           JOIN sys.columns c ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+          WHERE i.object_id = OBJECT_ID(@p0, 'U') AND i.is_primary_key = 0 AND i.type > 0 ORDER BY i.name, ic.key_ordinal`,
+        p
+      )
+      const byName = new Map<string, SourceObjects["indexes"][number]>()
+      for (const r of idx) {
+        let ix = byName.get(r.N)
+        if (!ix) {
+          ix = { name: r.N, unique: !!r.U, columns: [], ...(r.F ? { expression: `filter ${r.F}` } : {}) }
+          byName.set(r.N, ix)
+          o.indexes.push(ix)
+        }
+        if (r.C) ix.columns.push(r.C)
+      }
+      const fks = await this.query<{ N: string; D: string; U: string; RS: string; RT: string; C: string; RC: string }>(
+        `SELECT fk.name AS N, fk.delete_referential_action_desc AS D, fk.update_referential_action_desc AS U,
+                SCHEMA_NAME(rt.schema_id) AS RS, rt.name AS RT, pc.name AS C, rc.name AS RC
+           FROM sys.foreign_keys fk JOIN sys.foreign_key_columns k ON k.constraint_object_id = fk.object_id
+           JOIN sys.tables rt ON rt.object_id = fk.referenced_object_id
+           JOIN sys.columns pc ON pc.object_id = k.parent_object_id AND pc.column_id = k.parent_column_id
+           JOIN sys.columns rc ON rc.object_id = k.referenced_object_id AND rc.column_id = k.referenced_column_id
+          WHERE fk.parent_object_id = OBJECT_ID(@p0, 'U') ORDER BY fk.name, k.constraint_column_id`,
+        p
+      )
+      const fkBy = new Map<string, SourceObjects["foreignKeys"][number]>()
+      const act = (a: string) => a.replace(/_/g, " ")
+      for (const r of fks) {
+        let fk = fkBy.get(r.N)
+        if (!fk) {
+          fk = { name: r.N, columns: [], refTable: `${r.RS}.${r.RT}`, refColumns: [], onDelete: act(r.D), onUpdate: act(r.U) }
+          fkBy.set(r.N, fk)
+          o.foreignKeys.push(fk)
+        }
+        fk.columns.push(r.C)
+        fk.refColumns.push(r.RC)
+      }
+      for (const r of await this.query<{ N: string; D: string }>(
+        "SELECT name AS N, definition AS D FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(@p0, 'U') ORDER BY name",
+        p
+      ))
+        o.checks.push({ name: r.N, expression: r.D.replace(/^\((.*)\)$/s, "$1") })
+      for (const r of await this.query<{ C: string; I: boolean; D: string | null }>(
+        `SELECT c.name AS C, c.is_identity AS I, d.definition AS D FROM sys.columns c
+           LEFT JOIN sys.default_constraints d ON d.object_id = c.default_object_id
+          WHERE c.object_id = OBJECT_ID(@p0, 'U') ORDER BY c.column_id`,
+        p
+      )) {
+        if (r.I) {
+          o.identity ??= r.C
+          continue
+        }
+        if (!r.D) continue
+        o.defaults.push({ column: r.C, expression: r.D, ...classifyMsDefault(r.D) })
+      }
+      out.push(o)
+    }
+    return out
   }
 
   async checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]> {
@@ -1360,4 +1428,25 @@ function explainSnapshotError(err: unknown, database: string): unknown {
   // 3961: the table was altered (DDL) after the snapshot transaction started
   if (nums.includes(3961)) return new SnapshotSchemaChangedError((err as Error).message)
   return err
+}
+
+/** A SQL Server default definition ("('aktif')", "((0))", "(getdate())") as a portable literal, now, uuid, or other. */
+export function classifyMsDefault(def: string): { kind: "literal" | "now" | "uuid" | "other"; literal?: string | number | boolean } {
+  let e = def.trim()
+  while (/^\(.*\)$/s.test(e) && balanced(e.slice(1, -1))) e = e.slice(1, -1).trim()
+  if (/^(getdate|getutcdate|sysdatetime|sysutcdatetime|sysdatetimeoffset|current_timestamp)(\(\))?$/i.test(e)) return { kind: "now" }
+  if (/^(newid|newsequentialid)\(\)$/i.test(e)) return { kind: "uuid" }
+  const str = /^N?'((?:[^']|'')*)'$/s.exec(e)
+  if (str) return { kind: "literal", literal: str[1].replace(/''/g, "'") }
+  if (/^-?\d+(\.\d+)?$/.test(e)) return { kind: "literal", literal: Number(e) }
+  return { kind: "other" }
+}
+
+function balanced(s: string): boolean {
+  let depth = 0
+  for (const ch of s) {
+    if (ch === "(") depth++
+    else if (ch === ")" && --depth < 0) return false
+  }
+  return depth === 0
 }

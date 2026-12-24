@@ -196,6 +196,20 @@ Hal yang perlu diketahui:
 
 Job **Snapshot sekali** bisa memvalidasi otomatis setelah selesai (pilihan **Validasi otomatis** di Pengaturan lanjutan). Untuk mode dengan CDC, data terus berubah, jadi validasi dijalankan manual dari tab ini.
 
+### Sebelum aplikasi dialihkan: tab Siap pindah
+
+Portage menyalin **baris dan kunci utama saja**. Indeks, unik, foreign key, default, check, dan sequence/identity/AUTO_INCREMENT **tidak** dibuat di target. Tanpa itu, aplikasi yang menyimpan data baru tanpa mengisi `id` akan gagal ("null value in column id" atau "Field 'id' doesn't have a default value").
+
+Buka tab **Siap pindah** di halaman job. Isinya skrip SQL untuk database target yang dibuat dari struktur sumber:
+
+1. sequence/identity/AUTO_INCREMENT dimulai setelah `id` terbesar di target;
+2. default kolom (teks, angka, waktu sekarang, UUID diterjemahkan ke dialek target);
+3. indeks dan unik;
+4. check (bila sumber dan target sama jenisnya);
+5. foreign key, paling akhir.
+
+Yang tidak bisa diterjemahkan otomatis (ekspresi khusus, check antar-dialek) ditulis sebagai baris `CATATAN`. Portage **tidak menjalankan** skrip ini. Salin dengan tombol di pojok, periksa, lalu jalankan sendiri di target setelah snapshot selesai dan sebelum aplikasi dialihkan. Bila CDC masih berjalan, jalankan bagian sequence lagi tepat sebelum pengalihan, karena `id` terbesar bisa bertambah.
+
 ## 9. Job terjadwal
 
 Untuk menyalin ulang secara berkala (misalnya tiap malam), buat job **Snapshot sekali**, centang **Jadwalkan berulang (cron)**, dan isi **Ekspresi cron**. Contoh `0 2 * * *` artinya setiap hari pukul 02.00; tombol contoh di bawah kolom (Setiap jam, Setiap hari 02:00, dan seterusnya) bisa diklik. Di bawahnya tampil lima waktu jalan berikutnya, jadi Anda bisa memastikan jadwalnya benar.

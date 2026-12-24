@@ -3,6 +3,7 @@ import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/cano
 import { normalizeForCompare } from "../../core/canonical.js"
 import { RowAccumulator, RowBudget } from "../batching.js"
 import type {
+  SourceObjects,
   CdcBacklog,
   CdcPosition,
   CdcResources,
@@ -438,6 +439,76 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     const ns = table.namespace ?? (await this.currentSchema())
     const [r] = await this.query<{ N: string }>(`SELECT COUNT(*) AS N FROM ${qualifiedOra(ns, table.name)}${where}`, binds as oracledb.BindParameters)
     return Number(r.N)
+  }
+
+  async describeObjects(tables: TableSchema[]): Promise<SourceObjects[]> {
+    const out: SourceObjects[] = []
+    for (const t of tables) {
+      const owner = t.namespace ?? (await this.currentSchema())
+      const o: SourceObjects = { table: t.key, indexes: [], foreignKeys: [], defaults: [], checks: [], identity: null }
+      const idx = await this.query<{ N: string; U: string; C: string; E: string | null }>(
+        `SELECT i.index_name AS N, i.uniqueness AS U, c.column_name AS C, e.column_expression AS E
+           FROM all_indexes i JOIN all_ind_columns c ON c.index_owner = i.owner AND c.index_name = i.index_name
+           LEFT JOIN all_ind_expressions e ON e.index_owner = c.index_owner AND e.index_name = c.index_name AND e.column_position = c.column_position
+          WHERE i.table_owner = :o AND i.table_name = :t AND i.index_type NOT IN ('LOB')
+            AND NOT EXISTS (SELECT 1 FROM all_constraints k WHERE k.owner = i.table_owner AND k.table_name = i.table_name AND k.constraint_type = 'P' AND k.index_name = i.index_name)
+          ORDER BY i.index_name, c.column_position`,
+        { o: owner, t: t.name }
+      )
+      const byName = new Map<string, SourceObjects["indexes"][number]>()
+      for (const r of idx) {
+        let ix = byName.get(r.N)
+        if (!ix) {
+          ix = { name: r.N, unique: r.U === "UNIQUE", columns: [] }
+          byName.set(r.N, ix)
+          o.indexes.push(ix)
+        }
+        if (r.E) ix.expression = r.E
+        else ix.columns.push(r.C)
+      }
+      const fks = await this.query<{ N: string; D: string; RO: string; RT: string; C: string; RC: string }>(
+        `SELECT c.constraint_name AS N, c.delete_rule AS D, r.owner AS RO, r.table_name AS RT, cc.column_name AS C, rc.column_name AS RC
+           FROM all_constraints c JOIN all_constraints r ON r.owner = c.r_owner AND r.constraint_name = c.r_constraint_name
+           JOIN all_cons_columns cc ON cc.owner = c.owner AND cc.constraint_name = c.constraint_name
+           JOIN all_cons_columns rc ON rc.owner = r.owner AND rc.constraint_name = r.constraint_name AND rc.position = cc.position
+          WHERE c.owner = :o AND c.table_name = :t AND c.constraint_type = 'R' ORDER BY c.constraint_name, cc.position`,
+        { o: owner, t: t.name }
+      )
+      const fkBy = new Map<string, SourceObjects["foreignKeys"][number]>()
+      for (const r of fks) {
+        let fk = fkBy.get(r.N)
+        if (!fk) {
+          fk = { name: r.N, columns: [], refTable: `${r.RO}.${r.RT}`, refColumns: [], onDelete: r.D, onUpdate: "NO ACTION" }
+          fkBy.set(r.N, fk)
+          o.foreignKeys.push(fk)
+        }
+        fk.columns.push(r.C)
+        fk.refColumns.push(r.RC)
+      }
+      // search_condition_vc (12.2+): the LONG column cannot be read in SQL; NOT NULL checks are left out
+      for (const r of await this.query<{ N: string; E: string | null; G: string }>(
+        `SELECT constraint_name AS N, search_condition_vc AS E, generated AS G FROM all_constraints
+          WHERE owner = :o AND table_name = :t AND constraint_type = 'C' ORDER BY constraint_name`,
+        { o: owner, t: t.name }
+      ).catch(() => [])) {
+        if (!r.E || (r.G === "GENERATED NAME" && /^\s*"?[^"]+"? IS NOT NULL\s*$/i.test(r.E))) continue
+        o.checks.push({ name: r.N, expression: r.E })
+      }
+      for (const r of await this.query<{ C: string; I: string; D: string | null }>(
+        `SELECT column_name AS C, identity_column AS I, data_default_vc AS D FROM all_tab_cols
+          WHERE owner = :o AND table_name = :t AND hidden_column = 'NO' AND virtual_column = 'NO' ORDER BY column_id`,
+        { o: owner, t: t.name }
+      ).catch(() => [])) {
+        if (r.I === "YES" || /\.nextval\b/i.test(r.D ?? "")) {
+          o.identity ??= r.C
+          continue
+        }
+        if (!r.D || /^\s*NULL\s*$/i.test(r.D)) continue
+        o.defaults.push({ column: r.C, expression: r.D.trim(), ...classifyOraDefault(r.D) })
+      }
+      out.push(o)
+    }
+    return out
   }
 
   async checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]> {
@@ -1325,4 +1396,15 @@ function explainSnapshotError(err: unknown): unknown {
     )
   }
   return err
+}
+
+/** An Oracle column default as a portable literal, the current time, a random UUID, or other. */
+export function classifyOraDefault(def: string): { kind: "literal" | "now" | "uuid" | "other"; literal?: string | number | boolean } {
+  const e = def.trim()
+  if (/^(SYSDATE|SYSTIMESTAMP|CURRENT_DATE|CURRENT_TIMESTAMP|LOCALTIMESTAMP)(\(\d\))?$/i.test(e)) return { kind: "now" }
+  if (/^SYS_GUID\(\)$/i.test(e)) return { kind: "uuid" }
+  const str = /^'((?:[^']|'')*)'$/s.exec(e)
+  if (str) return { kind: "literal", literal: str[1].replace(/''/g, "'") }
+  if (/^-?\d+(\.\d+)?$/.test(e)) return { kind: "literal", literal: Number(e) }
+  return { kind: "other" }
 }

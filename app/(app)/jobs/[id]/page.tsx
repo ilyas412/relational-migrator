@@ -32,6 +32,7 @@ import { JobLogs } from "@/components/job/logs"
 import { JobErrors } from "@/components/job/errors"
 import { JobValidations } from "@/components/job/validations"
 import { JobHistory, JobSettingsPanel } from "@/components/job/settings"
+import { JobCutover } from "@/components/job/cutover"
 
 type Tab =
   | "overview"
@@ -40,6 +41,7 @@ type Tab =
   | "logs"
   | "errors"
   | "validation"
+  | "cutover"
   | "settings"
   | "history"
 const TABS: Tab[] = [
@@ -49,6 +51,7 @@ const TABS: Tab[] = [
   "logs",
   "errors",
   "validation",
+  "cutover",
   "settings",
   "history",
 ]
@@ -272,6 +275,7 @@ function JobDetailInner() {
             count: job.openErrors || undefined,
           },
           { value: "validation", label: "Validasi" },
+          { value: "cutover", label: "Siap pindah" },
           { value: "settings", label: "Pengaturan" },
           { value: "history", label: "Riwayat & CDC" },
         ]}
@@ -306,6 +310,7 @@ function JobDetailInner() {
           onSaved={() => void mutate()}
         />
       )}
+      {tab === "cutover" && <JobCutover jobId={job.id} />}
       {tab === "history" && <JobHistory detail={data} />}
       {dialog}
     </>

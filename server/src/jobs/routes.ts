@@ -1,3 +1,4 @@
+import { cutoverForJob } from "../engine/cutover-job.js"
 import { jobLog } from "../engine/support.js"
 import { cascadeWarnings } from "../engine/cascade.js"
 import { allowedConnectionIds, assertJobAccess, assertPipelineAccess, scopeCondition, visibleJobIds } from "../auth/access.js"
@@ -536,6 +537,14 @@ export async function jobRoutes(app: FastifyInstance) {
         return canSeeRowValues(user) ? rec : redactErrorRecord(rec)
       }),
     }
+  })
+
+  // QA Q11: target SQL for cutover (indexes, constraints, defaults, sequences), generated, never run by the app
+  app.get("/api/jobs/:id/cutover", async (req) => {
+    const user = requireUser(req)
+    const { id } = parseBody(uuidParam, req.params)
+    await assertJobAccess(user, id)
+    return cutoverForJob(id)
   })
 
   app.post("/api/jobs/:id/errors/retry", async (req) => {

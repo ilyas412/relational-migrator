@@ -4,6 +4,7 @@ import type { ColumnDef, Row, TableSchema, UniqueKey } from "../../core/canonica
 import { RowBudget } from "../batching.js"
 import { normalizeForCompare, toPlainJson } from "../../core/canonical.js"
 import type {
+  SourceObjects,
   CdcBacklog,
   CdcPosition,
   CdcResources,
@@ -60,6 +61,24 @@ export type PartitionLayout = Record<string, string[]>
 
 /** How often a CDC stream looks for partitions attached to or detached from the tables it replicates. */
 const PARTITION_POLL_MS = Number(process.env.RM_PG_PARTITION_POLL_MS ?? 5000)
+
+/** A PostgreSQL column default as a portable literal, the current time, a random UUID, or other. */
+export function classifyPgDefault(expr: string): { kind: "literal" | "now" | "uuid" | "other"; literal?: string | number | boolean } {
+  const e = expr.trim()
+  if (/^(now\(\)|CURRENT_TIMESTAMP(\(\d\))?|transaction_timestamp\(\)|statement_timestamp\(\)|clock_timestamp\(\)|LOCALTIMESTAMP(\(\d\))?|CURRENT_DATE)(::[\w\s]+)?$/i.test(e)) return { kind: "now" }
+  if (/^(gen_random_uuid|uuid_generate_v4)\(\)$/i.test(e)) return { kind: "uuid" }
+  if (/^(true|false)$/i.test(e)) return { kind: "literal", literal: /^true$/i.test(e) }
+  const str = /^'((?:[^']|'')*)'(::[\w\s."]+(\[\])?)?$/.exec(e)
+  if (str) {
+    const v = str[1].replace(/''/g, "'")
+    // a numeric literal written as text ('0'::numeric)
+    if (str[2] && /::(numeric|integer|bigint|smallint|real|double precision|decimal)/i.test(str[2]) && /^-?\d+(\.\d+)?$/.test(v)) return { kind: "literal", literal: Number(v) }
+    return { kind: "literal", literal: v }
+  }
+  const num = /^\(?(-?\d+(\.\d+)?)\)?(::[\w\s]+)?$/.exec(e)
+  if (num) return { kind: "literal", literal: Number(num[1]) }
+  return { kind: "other" }
+}
 
 /** Converts a canonical value into a pg query parameter. */
 export function toPgParam(value: unknown, type?: string, nativeType?: string): unknown {
@@ -370,6 +389,57 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     }
     const { rows } = await pool.query(`SELECT count(*)::text AS n FROM ${ref}${where}`, values)
     return Number(rows[0].n)
+  }
+
+  async describeObjects(tables: TableSchema[]): Promise<SourceObjects[]> {
+    const pool = await this.getPool()
+    const out: SourceObjects[] = []
+    for (const t of tables) {
+      const rel = (await pool.query<{ oid: number | null }>("SELECT to_regclass($1)::oid AS oid", [tableRef(t)])).rows[0]?.oid
+      if (!rel) continue
+      const o: SourceObjects = { table: t.key, indexes: [], foreignKeys: [], defaults: [], checks: [], identity: null }
+      const { rows: idx } = await pool.query(
+        `SELECT i.relname AS name, ix.indisunique AS uniq, pg_get_indexdef(ix.indexrelid) AS def,
+                ix.indexprs IS NOT NULL OR ix.indpred IS NOT NULL OR 0 = ANY (ix.indkey::int2[]) AS complex,
+                array(SELECT a.attname FROM unnest(ix.indkey::int2[]) WITH ORDINALITY k(n, ord)
+                        JOIN pg_attribute a ON a.attrelid = ix.indrelid AND a.attnum = k.n ORDER BY k.ord)::text[] AS cols
+           FROM pg_index ix JOIN pg_class i ON i.oid = ix.indexrelid
+          WHERE ix.indrelid = $1 AND NOT ix.indisprimary ORDER BY i.relname`,
+        [rel]
+      )
+      for (const r of idx) o.indexes.push({ name: r.name, unique: r.uniq, columns: r.cols, ...(r.complex ? { expression: String(r.def) } : {}) })
+      const act: Record<string, string> = { a: "NO ACTION", r: "RESTRICT", c: "CASCADE", n: "SET NULL", d: "SET DEFAULT" }
+      const { rows: fks } = await pool.query(
+        `SELECT c.conname AS name, c.confdeltype AS del, c.confupdtype AS upd, n.nspname || '.' || r.relname AS ref,
+                array(SELECT a.attname FROM unnest(c.conkey) WITH ORDINALITY k(n, ord) JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = k.n ORDER BY k.ord)::text[] AS cols,
+                array(SELECT a.attname FROM unnest(c.confkey) WITH ORDINALITY k(n, ord) JOIN pg_attribute a ON a.attrelid = c.confrelid AND a.attnum = k.n ORDER BY k.ord)::text[] AS rcols
+           FROM pg_constraint c JOIN pg_class r ON r.oid = c.confrelid JOIN pg_namespace n ON n.oid = r.relnamespace
+          WHERE c.conrelid = $1 AND c.contype = 'f' ORDER BY c.conname`,
+        [rel]
+      )
+      for (const r of fks) o.foreignKeys.push({ name: r.name, columns: r.cols, refTable: r.ref, refColumns: r.rcols, onDelete: act[r.del] ?? "NO ACTION", onUpdate: act[r.upd] ?? "NO ACTION" })
+      const { rows: cks } = await pool.query(
+        "SELECT conname AS name, pg_get_constraintdef(oid) AS def FROM pg_constraint WHERE conrelid = $1 AND contype = 'c' ORDER BY conname",
+        [rel]
+      )
+      for (const r of cks) o.checks.push({ name: r.name, expression: String(r.def).replace(/^CHECK \((.*)\)( NOT VALID)?$/s, "$1") })
+      const { rows: cols } = await pool.query(
+        `SELECT a.attname AS col, a.attidentity AS ident, a.attgenerated AS gen, pg_get_expr(d.adbin, d.adrelid) AS def
+           FROM pg_attribute a LEFT JOIN pg_attrdef d ON d.adrelid = a.attrelid AND d.adnum = a.attnum
+          WHERE a.attrelid = $1 AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum`,
+        [rel]
+      )
+      for (const r of cols) {
+        if (r.ident === "a" || r.ident === "d" || /^nextval\(/.test(r.def ?? "")) {
+          o.identity ??= r.col
+          continue
+        }
+        if (!r.def || r.gen === "s") continue
+        o.defaults.push({ column: r.col, expression: r.def, ...classifyPgDefault(String(r.def)) })
+      }
+      out.push(o)
+    }
+    return out
   }
 
   async checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]> {

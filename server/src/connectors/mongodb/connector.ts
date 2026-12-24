@@ -3,6 +3,7 @@ import { EJSON, Timestamp } from "bson"
 import type { CanonicalType, Row, TableSchema } from "../../core/canonical.js"
 import { RowAccumulator } from "../batching.js"
 import type {
+  SourceObjects,
   CdcBacklog,
   CdcPosition,
   CdcResources,
@@ -237,6 +238,28 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     const db = await this.db()
     // promoteValues: false makes the driver return an Int32/Long wrapper, not a number
     return Number(await db.collection(table.name).countDocuments(filter ?? {}))
+  }
+
+  async describeObjects(tables: TableSchema[]): Promise<SourceObjects[]> {
+    const db = await this.db()
+    const out: SourceObjects[] = []
+    for (const t of tables) {
+      const indexes = await db.collection(t.name).indexes().catch(() => [])
+      out.push({
+        table: t.key,
+        indexes: indexes
+          .filter((i) => i.name !== "_id_")
+          .map((i) => {
+            const plain = Object.values(i.key).every((v) => v === 1 || v === -1) && !i.partialFilterExpression
+            return { name: String(i.name), unique: !!i.unique, columns: Object.keys(i.key), ...(plain ? {} : { expression: JSON.stringify(i.key) }) }
+          }),
+        foreignKeys: [],
+        defaults: [],
+        checks: [],
+        identity: null,
+      })
+    }
+    return out
   }
 
   async checkPrerequisites(tables: TableSchema[], forCdc: boolean): Promise<Prerequisite[]> {

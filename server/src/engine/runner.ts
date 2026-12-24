@@ -427,6 +427,11 @@ export class JobRunner {
 
     await pool.query("UPDATE jobs SET snapshot_completed_at = now(), updated_at = now() WHERE id = $1", [this.job.id])
     await this.log("info", "Snapshot selesai untuk semua tabel")
+    // QA Q11: the copy carries rows and the primary key only
+    await this.log(
+      "info",
+      "Yang disalin hanya baris dan kunci utama: indeks, unik, foreign key, default, check, dan sequence/identity/AUTO_INCREMENT tidak dibuat di target. Ambil skrip SQL-nya di tab \"Siap pindah\" dan jalankan sendiri sebelum aplikasi dialihkan."
+    )
   }
 
   /**

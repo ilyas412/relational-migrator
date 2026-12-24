@@ -526,6 +526,10 @@ export function PipelineEditor({
             </div>
           </div>
         </div>
+        <p className="mt-4 text-xs text-muted-foreground">
+          Pipeline menyalin baris dan kunci utama saja. Indeks, unik, foreign key, default, check, dan
+          sequence/identity tidak ikut; job menyediakan skrip SQL-nya di tab &quot;Siap pindah&quot;.
+        </p>
         {pipelineId && dirty && (jobCount ?? 0) > 0 && (
           <p className="mt-4 text-xs text-muted-foreground">
             {jobCount} job memakai pipeline ini. Job lama tetap memakai versinya
