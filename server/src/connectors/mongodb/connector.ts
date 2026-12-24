@@ -1,4 +1,5 @@
 import { KEEPALIVE_MS } from "../keepalive.js"
+import { ConnectorClosedError } from "../closed.js"
 import { MongoClient, type AnyBulkWriteOperation, type ChangeStream, type Db, type Document } from "mongodb"
 import { EJSON, Timestamp } from "bson"
 import type { CanonicalType, Row, TableSchema } from "../../core/canonical.js"
@@ -111,7 +112,11 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     return this.targetPlans.get(table)?.name ?? table
   }
 
+  /** Set by close(): the client is not opened again (see closed.ts). */
+  private closed = false
+
   async getClient(): Promise<MongoClient> {
+    if (this.closed) throw new ConnectorClosedError()
     if (!this.client) {
       const client = new MongoClient(mongoUri(this.cfg), {
         promoteValues: false,
@@ -133,6 +138,7 @@ export class MongoConnector implements SourceConnector, TargetConnector {
   }
 
   async close(): Promise<void> {
+    this.closed = true
     const c = this.client
     this.client = null
     if (c) await c.close()

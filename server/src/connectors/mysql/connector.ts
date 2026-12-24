@@ -1,4 +1,5 @@
 import { KEEPALIVE_MS } from "../keepalive.js"
+import { ConnectorClosedError } from "../closed.js"
 import type { Socket } from "node:net"
 import { WriteWatchdog } from "../write-watchdog.js"
 import mysql from "mysql2/promise"
@@ -178,17 +179,23 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return pool
   }
 
+  /** Set by close(): pools are not opened again (see closed.ts). */
+  private closed = false
+
   getPool(): Pool {
+    if (this.closed) throw new ConnectorClosedError()
     this.pool ??= this.createPool()
     return this.pool
   }
 
   private getReaderPool(): Pool {
+    if (this.closed) throw new ConnectorClosedError()
     this.readerPool ??= this.createPool()
     return this.readerPool
   }
 
   async close(): Promise<void> {
+    this.closed = true
     const pools = [this.pool, this.readerPool]
     this.pool = null
     this.readerPool = null

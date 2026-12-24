@@ -1,4 +1,5 @@
 import pg from "pg"
+import { ConnectorClosedError } from "../closed.js"
 import type { Socket } from "node:net"
 import { WriteWatchdog } from "../write-watchdog.js"
 import { KEEPALIVE_MS } from "../keepalive.js"
@@ -152,7 +153,11 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     return this.registry
   }
 
+  /** Set by close(): pools are not opened again (see closed.ts). */
+  private closed = false
+
   async getPool(): Promise<pg.Pool> {
+    if (this.closed) throw new ConnectorClosedError()
     if (!this.pool) {
       const registry = await this.getRegistry()
       this.pool = new pg.Pool({
@@ -208,6 +213,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
   }
 
   async close(): Promise<void> {
+    this.closed = true
     const p = this.pool
     this.pool = null
     if (!p) return

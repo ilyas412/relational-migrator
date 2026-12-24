@@ -1,4 +1,5 @@
 import sql from "mssql"
+import { ConnectorClosedError } from "../closed.js"
 import type { Socket } from "node:net"
 import { WriteWatchdog } from "../write-watchdog.js"
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
@@ -144,7 +145,11 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     return pool.connect()
   }
 
+  /** Set by close(): pools are not opened again (see closed.ts). */
+  private closed = false
+
   async getPool(): Promise<Pool> {
+    if (this.closed) throw new ConnectorClosedError()
     this.poolPromise ??= this.connectPool(this.poolLimit)
     try {
       return await this.poolPromise
@@ -162,6 +167,11 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
   }
 
   async close(): Promise<void> {
+    this.closed = true
+    await this.closePools()
+  }
+
+  private async closePools(): Promise<void> {
     const main = this.poolPromise
     this.poolPromise = null
     const readers = [...this.readerPools]
@@ -170,8 +180,8 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
   }
 
   async cancelRunning(): Promise<void> {
-    // closing the pools ends their connections: running statements fail with an error
-    await this.close()
+    // closing the pools ends their connections: running statements fail with an error (the connector stays usable)
+    await this.closePools()
   }
 
   // ------------------------------------------------------------------ source

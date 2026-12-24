@@ -1,4 +1,5 @@
 import oracledb from "oracledb"
+import { ConnectorClosedError } from "../closed.js"
 import type { CanonicalType, ColumnDef, Row, TableSchema } from "../../core/canonical.js"
 import { normalizeForCompare } from "../../core/canonical.js"
 import { RowAccumulator, RowBudget } from "../batching.js"
@@ -155,7 +156,11 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     } as oracledb.PoolAttributes)
   }
 
+  /** Set by close(): pools are not opened again (see closed.ts). */
+  private closed = false
+
   async getPool(): Promise<Pool> {
+    if (this.closed) throw new ConnectorClosedError()
     if (this.pool) return this.pool
     this.poolPromise ??= this.createPool().then((p) => (this.pool = p))
     try {
@@ -167,6 +172,7 @@ export class OracleConnector implements SourceConnector, TargetConnector {
   }
 
   private async getReaderPool(): Promise<Pool> {
+    if (this.closed) throw new ConnectorClosedError()
     this.readerPool ??= this.createPool()
     try {
       return await this.readerPool
@@ -196,6 +202,7 @@ export class OracleConnector implements SourceConnector, TargetConnector {
   }
 
   async close(): Promise<void> {
+    this.closed = true
     const pools = [this.poolPromise, this.readerPool]
     this.pool = null
     this.poolPromise = null
