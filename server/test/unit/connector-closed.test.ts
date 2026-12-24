@@ -18,3 +18,14 @@ describe("connector after close()", () => {
     })
   }
 })
+
+describe("a write that races the job's cleanup", () => {
+  it("is rethrown as transient: no row goes to the error records (the batch is read again on resume)", async () => {
+    const { writeWithIsolation } = await import("../../src/engine/writer.js")
+    const target = { write: async () => { throw new ConnectorClosedError() } } as never
+    const failed: number[] = []
+    const ops = Array.from({ length: 4 }, (_, i) => ({ op: { kind: "insert" as const, table: "t", row: { id: i } }, eventIndex: i }))
+    await expect(writeWithIsolation(target, ops, (idx) => failed.push(...idx))).rejects.toBeInstanceOf(ConnectorClosedError)
+    expect(failed).toEqual([])
+  })
+})

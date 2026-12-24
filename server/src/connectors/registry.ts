@@ -1,4 +1,5 @@
 import type { ConnectionConfig, SourceConnector, TargetConnector } from "./types.js"
+import { ConnectorClosedError } from "./closed.js"
 import { PostgresConnector } from "./postgres/connector.js"
 import { MysqlConnector } from "./mysql/connector.js"
 import { MongoConnector } from "./mongodb/connector.js"
@@ -70,6 +71,9 @@ export function isPermissionError(err: unknown): boolean {
 }
 
 export function isTransientError(err: unknown): boolean {
+  // a write that raced the job's own cleanup (another reader failed and the job is ending): not the row's fault, and
+  // the batch was not checkpointed, so the resumed run reads it again
+  if (err instanceof ConnectorClosedError) return true
   const e = err as { code?: string; name?: string; message?: string; errno?: string; errorLabels?: string[] }
   const code = String(e?.code ?? e?.errno ?? "")
   const msg = String(e?.message ?? "")
