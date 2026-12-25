@@ -1,0 +1,40 @@
+LOLOS mg-pg:1-snapshot (3s): status=running openErrors=0; validasi passed; 
+LOLOS mg-pg:2-cdc (5s): status=running openErrors=0; validasi passed; 
+LOLOS mg-pg:3-jeda-lanjut (4s): status=running openErrors=0; 
+LOLOS mg-pg:4-koneksi-diputus (12s): 8 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS mg-pg:5-aplikasi-mati-paksa (6s): status=running openErrors=0; 
+LOLOS mg-pg:6-baris-gagal-coba-ulang (12s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS mg-pg:7-selesai-dan-siap-pindah (1s): status=completed openErrors=0; insert tanpa id tidak diuji (sumber MongoDB); kode ganda tidak diuji (sumber MongoDB); FK salah tidak diuji (sumber MongoDB); 
+LOLOS mg-pg:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS pg-mg:1-snapshot (9s): status=running openErrors=0; validasi passed; 
+LOLOS pg-mg:2-cdc (4s): status=running openErrors=0; validasi passed; 
+LOLOS pg-mg:3-jeda-lanjut (5s): status=running openErrors=0; 
+LOLOS pg-mg:4-koneksi-diputus (12s): 4 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS pg-mg:5-aplikasi-mati-paksa (6s): status=running openErrors=0; 
+INFO  pg-mg:6-baris-gagal-coba-ulang (0s): dilewati: target MongoDB
+INFO  pg-mg:7-selesai-dan-siap-pindah (1s): status=completed openErrors=0; skrip MongoDB: db.getCollection("p").createIndex({ "kode": 1 }, { name: "p_kode_key", unique: true })
+LOLOS pg-mg:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS my-mg:1-snapshot (5s): status=running openErrors=0; validasi passed; 
+LOLOS my-mg:2-cdc (7s): status=running openErrors=0; validasi passed; 
+LOLOS my-mg:3-jeda-lanjut (3s): status=running openErrors=0; 
+LOLOS my-mg:4-koneksi-diputus (13s): 6 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS my-mg:5-aplikasi-mati-paksa (6s): status=running openErrors=0; 
+INFO  my-mg:6-baris-gagal-coba-ulang (0s): dilewati: target MongoDB
+INFO  my-mg:7-selesai-dan-siap-pindah (1s): status=completed openErrors=0; skrip MongoDB: db.getCollection("c").createIndex({ "p_id": 1 }, { name: "p_id" }) ; db.getCollection("p").createIndex({ "kode": 1 }, { name: "kode", unique: true })
+LOLOS my-mg:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS mg-my:1-snapshot (8s): status=running openErrors=0; validasi passed; 
+LOLOS mg-my:2-cdc (4s): status=running openErrors=0; validasi passed; 
+LOLOS mg-my:3-jeda-lanjut (3s): status=running openErrors=0; 
+LOLOS mg-my:4-koneksi-diputus (12s): 8 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS mg-my:5-aplikasi-mati-paksa (6s): status=running openErrors=0; 
+LOLOS mg-my:6-baris-gagal-coba-ulang (17s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS mg-my:7-selesai-dan-siap-pindah (0s): status=completed openErrors=0; insert tanpa id tidak diuji (sumber MongoDB); kode ganda tidak diuji (sumber MongoDB); FK salah tidak diuji (sumber MongoDB); 
+LOLOS mg-my:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS mg-mg:1-snapshot (5s): status=running openErrors=0; validasi passed; 
+LOLOS mg-mg:2-cdc (5s): status=running openErrors=0; validasi passed; 
+LOLOS mg-mg:3-jeda-lanjut (3s): status=running openErrors=0; 
+LOLOS mg-mg:4-koneksi-diputus (13s): 0 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS mg-mg:5-aplikasi-mati-paksa (6s): status=running openErrors=0; 
+INFO  mg-mg:6-baris-gagal-coba-ulang (0s): dilewati: target MongoDB
+INFO  mg-mg:7-selesai-dan-siap-pindah (0s): status=completed openErrors=0; skrip MongoDB: 
+LOLOS mg-mg:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50

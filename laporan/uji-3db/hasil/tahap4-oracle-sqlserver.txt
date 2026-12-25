@@ -1,0 +1,16 @@
+LOLOS sql-ora:1-snapshot (15s): status=running openErrors=0; validasi passed; 
+LOLOS sql-ora:2-cdc (14s): status=running openErrors=0; validasi passed; 
+LOLOS sql-ora:3-jeda-lanjut (7s): status=running openErrors=0; 
+LOLOS sql-ora:4-koneksi-diputus (16s): 18 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS sql-ora:5-aplikasi-mati-paksa (13s): status=running openErrors=0; 
+LOLOS sql-ora:6-baris-gagal-coba-ulang (14s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS sql-ora:7-selesai-dan-siap-pindah (4s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS sql-ora:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS ora-sql:1-snapshot (15s): status=running openErrors=0; validasi passed; 
+LOLOS ora-sql:2-cdc (13s): status=running openErrors=0; validasi passed; 
+LOLOS ora-sql:3-jeda-lanjut (5s): status=running openErrors=0; 
+LOLOS ora-sql:4-koneksi-diputus (46s): 12 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS ora-sql:5-aplikasi-mati-paksa (10s): status=running openErrors=0; 
+LOLOS ora-sql:6-baris-gagal-coba-ulang (13s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS ora-sql:7-selesai-dan-siap-pindah (10s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS ora-sql:8-sumber-sama-dengan-target (1s): ditolak; baris sumber 50 → 50

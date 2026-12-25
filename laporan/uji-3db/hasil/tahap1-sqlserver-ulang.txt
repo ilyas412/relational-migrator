@@ -1,0 +1,40 @@
+LOLOS sql-pg:1-snapshot (4s): status=running openErrors=0; validasi passed; 
+LOLOS sql-pg:2-cdc (10s): status=running openErrors=0; validasi passed; 
+LOLOS sql-pg:3-jeda-lanjut (6s): status=running openErrors=0; 
+LOLOS sql-pg:4-koneksi-diputus (17s): 16 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS sql-pg:5-aplikasi-mati-paksa (6s): status=running openErrors=0; 
+LOLOS sql-pg:6-baris-gagal-coba-ulang (12s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS sql-pg:7-selesai-dan-siap-pindah (1s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS sql-pg:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS sql-my:1-snapshot (7s): status=running openErrors=0; validasi passed; 
+LOLOS sql-my:2-cdc (13s): status=running openErrors=0; validasi passed; 
+LOLOS sql-my:3-jeda-lanjut (6s): status=running openErrors=0; 
+LOLOS sql-my:4-koneksi-diputus (15s): 18 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS sql-my:5-aplikasi-mati-paksa (6s): status=running openErrors=0; 
+LOLOS sql-my:6-baris-gagal-coba-ulang (16s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS sql-my:7-selesai-dan-siap-pindah (6s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS sql-my:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS sql-mg:1-snapshot (28s): status=running openErrors=0; validasi passed; 
+LOLOS sql-mg:2-cdc (10s): status=running openErrors=0; validasi passed; 
+LOLOS sql-mg:3-jeda-lanjut (7s): status=running openErrors=0; 
+LOLOS sql-mg:4-koneksi-diputus (15s): 10 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS sql-mg:5-aplikasi-mati-paksa (6s): status=running openErrors=0; 
+INFO  sql-mg:6-baris-gagal-coba-ulang (0s): dilewati: target MongoDB
+INFO  sql-mg:7-selesai-dan-siap-pindah (1s): status=completed openErrors=0; skrip MongoDB: db.getCollection("p").createIndex({ "kode": 1 }, { name: "UQ__p__25A87492DF748F57", unique: true })
+LOLOS sql-mg:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS mg-sql:1-snapshot (7s): status=running openErrors=0; validasi passed; 
+LOLOS mg-sql:2-cdc (14s): status=running openErrors=0; validasi passed; 
+LOLOS mg-sql:3-jeda-lanjut (4s): status=running openErrors=0; 
+GAGAL mg-sql:4-koneksi-diputus (1216s): 4 soket diputus; proses hidup; status=running openErrors=0; t: sumber 6203 target 5903; hanya di sumber 300 (["20000","baris 20000",null,"20000.25","9000000000020000","2024-03-01 10:00:00.123","00ff10","teks 20000"]); hanya di target 0 ()
+GAGAL mg-sql:5-aplikasi-mati-paksa (2404s): status=running openErrors=0; t: sumber 7703 target 7403; hanya di sumber 300 (["20000","baris 20000",null,"20000.25","9000000000020000","2024-03-01 10:00:00.123","00ff10","teks 20000"]); hanya di target 0 ()
+GAGAL mg-sql:6-baris-gagal-coba-ulang (734s): baris gagal sebelum coba ulang=4; status=running openErrors=0; t: sumber 7702 target 7402; hanya di sumber 300 (["20000","baris 20000",null,"20000.25","9000000000020000","2024-03-01 10:00:00.123","00ff10","teks 20000"]); hanya di target 0 ()
+LOLOS mg-sql:7-selesai-dan-siap-pindah (0s): status=completed openErrors=0; insert tanpa id tidak diuji (sumber MongoDB); kode ganda tidak diuji (sumber MongoDB); FK salah tidak diuji (sumber MongoDB); 
+LOLOS mg-sql:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS sql-sql:1-snapshot (9s): status=running openErrors=0; validasi passed; 
+LOLOS sql-sql:2-cdc (10s): status=running openErrors=0; validasi passed; 
+LOLOS sql-sql:3-jeda-lanjut (7s): status=running openErrors=0; 
+LOLOS sql-sql:4-koneksi-diputus (15s): 14 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS sql-sql:5-aplikasi-mati-paksa (7s): status=running openErrors=0; 
+LOLOS sql-sql:6-baris-gagal-coba-ulang (13s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS sql-sql:7-selesai-dan-siap-pindah (2s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS sql-sql:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50

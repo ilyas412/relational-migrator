@@ -1,0 +1,8 @@
+LOLOS mg-ora:1-snapshot (7s): status=running openErrors=0; validasi passed; 
+LOLOS mg-ora:2-cdc (8s): status=running openErrors=0; validasi passed; 
+LOLOS mg-ora:3-jeda-lanjut (4s): status=running openErrors=0; 
+LOLOS mg-ora:4-koneksi-diputus (13s): 8 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS mg-ora:5-aplikasi-mati-paksa (7s): status=running openErrors=0; 
+LOLOS mg-ora:6-baris-gagal-coba-ulang (12s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS mg-ora:7-selesai-dan-siap-pindah (1s): status=completed openErrors=0; insert tanpa id tidak diuji (sumber MongoDB); kode ganda tidak diuji (sumber MongoDB); FK salah tidak diuji (sumber MongoDB); 
+LOLOS mg-ora:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50

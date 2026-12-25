@@ -1,0 +1,56 @@
+GAGAL sql-pg:penyiapan (0s): RequestError: Length of LOB data (200000) to be replicated exceeds configured maximum 65536. Use the stored procedure sp_configure to increase the configured maximum value for max text repl size option, which defaults to 65536. A configured value of -1 indicates no limit, other that the limit imposed by the data type.
+    at handleError (/home/dev/rm-qa/server/node_modules/mssql/lib/tedious/request.js:523:15)
+    at Connection.emit (node:events:519:28)
+    at Connection.emit (/home/dev/rm-qa/server/node_modules/tedious/src/connection.ts:2123:18)
+    at RequestTokenHandler.onErrorMessage (/home/dev/rm-qa/server/node_modules/tedious/src/token/handler.ts:461:21)
+    at Parser.run (/home/dev/rm-qa/server/node_modules/tedious/src/token/token-stream-parser.ts:62:35)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+LOLOS pg-sql:1-snapshot (10s): status=running openErrors=0; validasi passed; 
+LOLOS pg-sql:2-cdc (7s): status=running openErrors=0; validasi passed; 
+LOLOS pg-sql:3-jeda-lanjut (5s): status=running openErrors=0; 
+LOLOS pg-sql:4-koneksi-diputus (12s): 6 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS pg-sql:5-aplikasi-mati-paksa (6s): status=running openErrors=0; 
+LOLOS pg-sql:6-baris-gagal-coba-ulang (12s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS pg-sql:7-selesai-dan-siap-pindah (1s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS pg-sql:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+GAGAL sql-my:penyiapan (0s): RequestError: Length of LOB data (200000) to be replicated exceeds configured maximum 65536. Use the stored procedure sp_configure to increase the configured maximum value for max text repl size option, which defaults to 65536. A configured value of -1 indicates no limit, other that the limit imposed by the data type.
+    at handleError (/home/dev/rm-qa/server/node_modules/mssql/lib/tedious/request.js:523:15)
+    at Connection.emit (node:events:519:28)
+    at Connection.emit (/home/dev/rm-qa/server/node_modules/tedious/src/connection.ts:2123:18)
+    at RequestTokenHandler.onErrorMessage (/home/dev/rm-qa/server/node_modules/tedious/src/token/handler.ts:461:21)
+    at Parser.run (/home/dev/rm-qa/server/node_modules/tedious/src/token/token-stream-parser.ts:62:35)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+LOLOS my-sql:1-snapshot (8s): status=running openErrors=0; validasi passed; 
+LOLOS my-sql:2-cdc (8s): status=running openErrors=0; validasi passed; 
+LOLOS my-sql:3-jeda-lanjut (4s): status=running openErrors=0; 
+LOLOS my-sql:4-koneksi-diputus (13s): 8 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS my-sql:5-aplikasi-mati-paksa (6s): status=running openErrors=0; 
+LOLOS my-sql:6-baris-gagal-coba-ulang (12s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS my-sql:7-selesai-dan-siap-pindah (2s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS my-sql:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+GAGAL sql-mg:penyiapan (0s): RequestError: Length of LOB data (200000) to be replicated exceeds configured maximum 65536. Use the stored procedure sp_configure to increase the configured maximum value for max text repl size option, which defaults to 65536. A configured value of -1 indicates no limit, other that the limit imposed by the data type.
+    at handleError (/home/dev/rm-qa/server/node_modules/mssql/lib/tedious/request.js:523:15)
+    at Connection.emit (node:events:519:28)
+    at Connection.emit (/home/dev/rm-qa/server/node_modules/tedious/src/connection.ts:2123:18)
+    at RequestTokenHandler.onErrorMessage (/home/dev/rm-qa/server/node_modules/tedious/src/token/handler.ts:461:21)
+    at Parser.run (/home/dev/rm-qa/server/node_modules/tedious/src/token/token-stream-parser.ts:62:35)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+LOLOS mg-sql:1-snapshot (8s): status=running openErrors=0; validasi passed; 
+GAGAL mg-sql:2-cdc (1s): EXC MongoServerError: Performing an update on the path '_id' would modify the immutable field '_id'
+    at UpdateOneOperation.handleOk (/home/dev/rm-qa/server/node_modules/mongodb/src/operations/update.ts:159:32)
+    at executeOperationWithRetries (/home/dev/rm-qa/server/node_modules/mongodb/src/operations/execute_operation.ts:290:26)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async executeOperation (/home/dev/rm-qa/server/node_modules/mongodb/src/operations/execute_operation.ts:127:12)
+    at async Collection.updateOne (/home/dev/rm-qa/server/node_modules/mongodb/src/collection.ts:418:12)
+    at async Object.run (/home/dev/rm-qa/server/qa/x.ts:228:
+LOLOS mg-sql:3-jeda-lanjut (4s): status=running openErrors=0; 
+GAGAL mg-sql:4-koneksi-diputus (900s): EXC Error: KASUS TIMEOUT
+    at <anonymous> (/home/dev/rm-qa/server/qa/lib.ts:46:68)
+    at async kasus (/home/dev/rm-qa/server/qa/lib.ts:46:13)
+    at async direction (/home/dev/rm-qa/server/qa/x.ts:386:5)
+    at async <anonymous> (/home/dev/rm-qa/server/qa/x.ts:491:3)
+GAGAL mg-sql:5-aplikasi-mati-paksa (900s): EXC Error: KASUS TIMEOUT
+    at <anonymous> (/home/dev/rm-qa/server/qa/lib.ts:46:68)
+    at async kasus (/home/dev/rm-qa/server/qa/lib.ts:46:13)
+    at async direction (/home/dev/rm-qa/server/qa/x.ts:398:5)
+    at async <anonymous> (/home/dev/rm-qa/server/qa/x.ts:491:3)
