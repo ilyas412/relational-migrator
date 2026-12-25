@@ -68,7 +68,7 @@ function sel(e: Exclude<E, "mg">, kind: Kind, c: string): string {
   if (kind === "int") return e === "pg" ? `${c}::text` : e === "my" ? `CAST(${c} AS CHAR)` : e === "sql" ? `CONVERT(varchar(40), ${c})` : `TO_CHAR(${c})`
   if (kind === "dec") return e === "pg" ? `${c}::text` : e === "my" ? `CAST(${c} AS CHAR)` : e === "sql" ? `CONVERT(varchar(60), ${c})` : `TO_CHAR(${c}, 'FM99999999999999999990.0999999999')`
   if (kind === "ts") return e === "pg" ? `to_char(${c}, 'YYYY-MM-DD HH24:MI:SS.US')` : e === "my" ? `DATE_FORMAT(${c}, '%Y-%m-%d %H:%i:%s.%f')` : e === "sql" ? `CONVERT(varchar(34), ${c}, 121)` : `TO_CHAR(${c}, 'YYYY-MM-DD HH24:MI:SS.FF6')`
-  if (kind === "bin") return e === "pg" ? `encode(${c}, 'hex')` : e === "my" ? `HEX(${c})` : e === "sql" ? `CONVERT(varchar(max), ${c}, 2)` : `RAWTOHEX(${c})`
+  if (kind === "bin") return e === "pg" ? `encode(${c}, 'hex')` : e === "my" ? `HEX(${c})` : e === "sql" ? `CONVERT(varchar(max), ${c}, 2)` : `RAWTOHEX(DBMS_LOB.SUBSTR(TO_BLOB(${c}), 2000, 1))`
   return c
 }
 
