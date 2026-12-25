@@ -1,6 +1,6 @@
 import { Binary, Decimal128, Double, Int32, Long, ObjectId, UUID } from "bson"
 import type { CanonicalType, ColumnDef } from "../../core/canonical.js"
-import { isJsonNumber, normalizeNumeral } from "../../core/json.js"
+import { isJsonNull, isJsonNumber, normalizeNumeral } from "../../core/json.js"
 import { ConversionError, bsonType, coerce, decimalDigits, normalizeDecimalString, timestampToDate, type CoerceOptions } from "../../core/canonical.js"
 
 /** BSON type name of a value as the driver returns it (promoteValues: false). */
@@ -242,6 +242,7 @@ export function toBson(value: unknown, type: CanonicalType | undefined, opts: Co
  * Other values (BSON from MongoDB sources included) are kept.
  */
 export function jsonNumbersToBson(v: unknown): unknown {
+  if (isJsonNull(v)) return null
   if (isJsonNumber(v)) {
     if (/^-?\d+$/.test(v.text)) {
       const n = BigInt(v.text)

@@ -1,4 +1,4 @@
-import { JsonNumber, isJsonNumber, normalizeNumeral, parseJsonLossless } from "./json.js"
+import { JSON_NULL, JsonNumber, isJsonNull, isJsonNumber, normalizeNumeral, parseJsonLossless, rawJsonText } from "./json.js"
 /**
  * Canonical (database-neutral) type system and value conversions.
  *
@@ -219,6 +219,20 @@ export function normalizeDecimalString(input: string): string {
   return body === "0" ? "0" : sign + body
 }
 
+/**
+ * Normalized decimal text with the fraction digits of the source text put back: numeric 1.50 stays 1.50 in a
+ * numeric column without fixed scale (QA B2). Only for plain decimal text; comparisons still use the normalized value.
+ */
+function keepScale(normalized: string, original: unknown): string {
+  const u = unwrapBson(original)
+  if (typeof u !== "string" || !/^-?\d+(\.\d+)?$/.test(normalized)) return normalized
+  const m = /^\s*[+-]?\d*\.(\d+)\s*$/.exec(u)
+  if (!m) return normalized
+  const have = normalized.includes(".") ? normalized.length - normalized.indexOf(".") - 1 : 0
+  if (m[1].length <= have) return normalized
+  return (have ? normalized : normalized + ".") + "0".repeat(m[1].length - have)
+}
+
 /** Converts a JS number to exact decimal text without exponent. */
 export function numberToDecimalString(n: number): string {
   if (!Number.isFinite(n)) return Number.isNaN(n) ? "NaN" : n > 0 ? "Infinity" : "-Infinity"
@@ -433,7 +447,7 @@ function describe(v: unknown): string {
 /** Converts any value (incl. BSON, Date, Buffer) into plain JSON-compatible data. */
 export function toPlainJson(v: unknown): unknown {
   if (v === null || v === undefined) return null
-  if (isJsonNumber(v)) return v
+  if (isJsonNumber(v) || isJsonNull(v)) return v
   if (typeof v === "bigint") {
     // a big integer stays a number (QA Q9), not text
     return v >= BigInt(Number.MIN_SAFE_INTEGER) && v <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(v) : new JsonNumber(v.toString())
@@ -528,7 +542,7 @@ export function coerce(value: unknown, type: CanonicalType, opts: CoerceOptions 
       return n
     }
     case "decimal": {
-      let d = toDecimalText(value)
+      let d = keepScale(toDecimalText(value), value)
       // QA Rendah: PostgreSQL numeric (and MongoDB Decimal128) hold NaN and ±Infinity; a target that cannot store
       // them rejects that row itself, with its own message
       if (/^(NaN|[+-]?Infinity)$/i.test(d)) return d.replace(/^\+/, "").replace(/^nan$/i, "NaN").replace(/infinity/i, "Infinity")
@@ -586,6 +600,7 @@ export function coerce(value: unknown, type: CanonicalType, opts: CoerceOptions 
       if (typeof value === "string") s = value
       else if (value instanceof Date) s = toCanonicalTimestamptz(value)
       else if (Buffer.isBuffer(value)) s = value.toString("base64")
+      else if (rawJsonText(value) !== undefined) s = rawJsonText(value)!
       else {
         const u = unwrapBson(value)
         if (typeof u === "string") s = u
@@ -614,11 +629,14 @@ export function coerce(value: unknown, type: CanonicalType, opts: CoerceOptions 
     }
     case "json": {
       if (typeof value === "string") {
+        let parsed: unknown
         try {
-          return parseJsonLossless(value)
+          parsed = parseJsonLossless(value)
         } catch {
           throw new ConversionError("Teks bukan JSON yang valid")
         }
+        // the JSON text "null" is a value, not SQL NULL (QA B2)
+        return parsed === null ? JSON_NULL : parsed
       }
       return toPlainJson(value)
     }
@@ -680,6 +698,7 @@ export function stableStringify(v: unknown): string {
   if (v === undefined) return "null"
   // numbers by exact decimal value: 1.10 = 1.1, 12345678901234567890 ≠ 12345678901234567000 (QA Q9)
   if (isJsonNumber(v)) return normalizeNumeral(v.text)
+  if (isJsonNull(v)) return "null"
   if (v === null || typeof v !== "object") {
     if (typeof v === "bigint") return v.toString()
     if (typeof v === "number" && !Number.isFinite(v)) return JSON.stringify(String(v))

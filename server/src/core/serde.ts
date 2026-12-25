@@ -1,5 +1,6 @@
 import { EJSON } from "bson"
 import { bsonType } from "./canonical.js"
+import { JSON_NULL, JsonNumber, isJsonNull, isJsonNumber } from "./json.js"
 
 /**
  * Lossless JSON encoding for values stored in the metadata DB (error records, chunk keys,
@@ -12,12 +13,16 @@ export function encodeStorable(value: unknown): unknown {
   if (typeof value === "number") {
     if (Number.isNaN(value)) return { $rm: "number", v: "NaN" }
     if (!Number.isFinite(value)) return { $rm: "number", v: value > 0 ? "Infinity" : "-Infinity" }
+    if (Object.is(value, -0)) return { $rm: "number", v: "-0" }
     return value
   }
   // jsonb cannot hold U+0000 ("unsupported Unicode escape sequence"): such strings are stored base64-encoded
   if (typeof value === "string") return value.includes("\u0000") ? { $rm: "nulstr", v: Buffer.from(value, "utf8").toString("base64") } : value
   if (typeof value !== "object") return value
   if (Buffer.isBuffer(value)) return { $rm: "binary", v: value.toString("base64") }
+  // JSON null and exact JSON numbers (QA Q9, B2) would come back as {} and {"text": …}
+  if (isJsonNull(value)) return { $rm: "jsonnull" }
+  if (isJsonNumber(value)) return { $rm: "jsonnum", v: value.text }
   if (value instanceof Date) return { $rm: "date", v: Number.isNaN(value.getTime()) ? null : value.toISOString() }
   if (bsonType(value)) return { $rm: "bson", v: EJSON.serialize({ x: value }, { relaxed: false }).x }
   if (Array.isArray(value)) return value.map(encodeStorable)
@@ -43,6 +48,10 @@ export function decodeStorable(value: unknown): unknown {
         return BigInt(obj.v as string)
       case "number":
         return Number(obj.v)
+      case "jsonnull":
+        return JSON_NULL
+      case "jsonnum":
+        return new JsonNumber(obj.v as string)
       case "binary":
         return Buffer.from(obj.v as string, "base64")
       case "nulstr":
