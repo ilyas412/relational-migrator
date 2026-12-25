@@ -293,6 +293,8 @@ export function toMysqlParam(value: unknown, type?: CanonicalType): unknown {
   if (typeof value === "bigint") return value.toString()
   if (typeof value === "boolean") return value ? 1 : 0
   if (typeof value === "number" && !Number.isFinite(value)) throw nonFiniteError(value)
+  // mysql2 writes the number -0 as "0"; MySQL DOUBLE keeps the sign of the text '-0' (QA B2)
+  if (Object.is(value, -0)) return "-0"
   if (typeof value === "string" && (type === "float32" || type === "float64") && /^[+-]?(nan|inf(inity)?)$/i.test(value)) {
     throw nonFiniteError(Number(value.replace(/inf$/i, "Infinity")))
   }

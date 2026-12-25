@@ -98,6 +98,8 @@ export function toPgParam(value: unknown, type?: string, nativeType?: string): u
   if (typeof value === "number") {
     if (Number.isNaN(value)) return "NaN"
     if (!Number.isFinite(value)) return value > 0 ? "Infinity" : "-Infinity"
+    // node-pg sends String(-0), which is "0" (QA B2: float8 -0 arrived as 0)
+    if (Object.is(value, -0)) return "-0"
     return value
   }
   if (Buffer.isBuffer(value)) return value

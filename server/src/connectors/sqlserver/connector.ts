@@ -119,6 +119,15 @@ export function expressCdcMessage(edition: string): string {
   return `CDC butuh SQL Server Agent (Standard/Enterprise): ${edition || "edisi Express"} tidak punya SQL Server Agent maupun Change Data Capture. Mode Snapshot saja tetap bisa dipakai.`
 }
 
+/**
+ * Binds one parameter. SQL Server turns a float parameter -0 into 0 (tedious sends the sign; the server drops it), but
+ * keeps the sign when it converts the text '-0' (QA B2: float8 -0 arrived as 0).
+ */
+function inputParam(req: sql.Request, name: string, type: unknown, value: unknown): void {
+  if (Object.is(value, -0)) req.input(name, sql.VarChar(2), "-0")
+  else req.input(name, type as sql.ISqlType, value)
+}
+
 export class SqlServerConnector implements SourceConnector, TargetConnector {
   readonly type = "sqlserver" as const
   private poolPromise: Promise<Pool> | null = null
@@ -161,7 +170,7 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
 
   async query<T = Row>(text: string, params: { type: unknown; value: unknown }[] = []): Promise<T[]> {
     const req = (await this.getPool()).request()
-    params.forEach((p, i) => req.input(`p${i}`, p.type as sql.ISqlType, p.value))
+    params.forEach((p, i) => inputParam(req, `p${i}`, p.type, p.value))
     const r = await req.query(text)
     return (r.recordset ?? []) as T[]
   }
@@ -792,7 +801,7 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
             if (chunk.upper !== null) conds.push(`${first} < ${bind(String(chunk.upper), firstCol)}`)
             if (last) conds.push(keysetCondition(keyColumns, keyCols, last, bind))
             const where = conds.length ? ` WHERE ${conds.join(" AND ")}` : ""
-            params.forEach((p, i) => running!.input(`p${i}`, p.type as sql.ISqlType, p.value))
+            params.forEach((p, i) => inputParam(running!, `p${i}`, p.type, p.value))
             const res = await running.query<Row>(`SELECT TOP (${limit}) ${cols} FROM ${ref} AS t${where} ORDER BY ${order}`)
             const rows = res.recordset ?? []
             if (!rows.length) break
@@ -1311,7 +1320,7 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
 
   private async run(tx: sql.Transaction, text: string, params: { type: unknown; value: unknown }[]) {
     const req = new sql.Request(tx)
-    params.forEach((p, i) => req.input(`p${i}`, p.type as sql.ISqlType, p.value))
+    params.forEach((p, i) => inputParam(req, `p${i}`, p.type, p.value))
     await req.query(text)
   }
 

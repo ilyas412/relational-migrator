@@ -142,6 +142,38 @@ function mongoDecimalAdvice(col: ColumnDef, target: DbType): string {
   return `${head} Di sampel paling banyak ${col.sampleIntegerDigits} digit di depan dan ${scale} digit di belakang koma. Untuk skala tetap, isi tipe asli di pemetaan, mis. ${native}; nilai dengan lebih banyak digit di belakang koma akan dibulatkan oleh database.`
 }
 
+/**
+ * PostgreSQL → PostgreSQL: built-in types the canonical model does not hold exactly keep their own type. PostgreSQL
+ * writes and reads them in the same text form, so carried as text into a column of that type they arrive whole.
+ * - timetz: canonical "time" has no zone ("10:00:00+07" → "10:00:00", QA Rendah)
+ * - json: keeps its text as written (spacing, key order, duplicate keys); jsonb rewrites it (QA B2)
+ * - character(n): varchar(n) kept the padding as data and compared differently (QA B2)
+ * - inet, cidr, interval, ranges, geometric and others: as text their meaning (and inet's text form) changed (QA B2)
+ * Arrays, enums, domains and extension types are not covered: the target database may not have them.
+ */
+const PG_SAME_TYPE = new RegExp(
+  "^(" +
+    [
+      "inet", "cidr", "macaddr8?", "interval( (year|month|day|hour|minute|second)[a-z ]*)?(\\(\\d\\))?",
+      "bit( varying)?(\\(\\d+\\))?", "xml", "tsvector", "tsquery",
+      "point", "line", "lseg", "box", "path", "polygon", "circle",
+      "int4range", "int8range", "numrange", "daterange", "tsrange", "tstzrange",
+      "int4multirange", "int8multirange", "nummultirange", "datemultirange", "tsmultirange", "tstzmultirange",
+      "pg_lsn",
+    ].join("|") +
+    ")$",
+  "i"
+)
+
+export function pgSameType(col: Pick<ColumnDef, "sourceType" | "type" | "length">): { type: CanonicalType; nativeType: string } | null {
+  const st = (col.sourceType ?? "").trim()
+  if (/^timetz\b|^time(\(\d\))? with time zone$/i.test(st)) return { type: "text", nativeType: "timetz(6)" }
+  if (/^json$/i.test(st)) return { type: "text", nativeType: "json" }
+  if (/^character\(\d+\)$/i.test(st)) return { type: col.type, nativeType: st.toLowerCase() }
+  if (PG_SAME_TYPE.test(st)) return { type: "text", nativeType: st.toLowerCase() }
+  return null
+}
+
 export function compilePipeline(
   def: PipelineDefinition,
   schemas: TableSchema[],
@@ -166,12 +198,13 @@ export function compilePipeline(
     let type: CanonicalType | undefined
     if (targetIsMongo && sourceIsMongo) type = m.type
     else type = m.type ?? srcCol?.type ?? "text"
-    // QA Rendah: canonical "time" has no zone, so PostgreSQL timetz → PostgreSQL lost it ("10:00:00+07" → "10:00:00").
-    // PostgreSQL writes and reads timetz in the same text form: carried as text into a timetz column, it arrives whole.
     let nativeType = m.nativeType
-    if (!m.type && !nativeType && sourceType === "postgresql" && target.type === "postgresql" && /^timetz\b|^time(\(\d\))? with time zone/i.test(srcCol?.sourceType ?? "")) {
-      type = "text"
-      nativeType = "timetz(6)"
+    if (!m.type && !nativeType && sourceType === "postgresql" && target.type === "postgresql" && srcCol) {
+      const same = pgSameType(srcCol)
+      if (same) {
+        type = same.type
+        nativeType = same.nativeType
+      }
     }
     const sameType = srcCol && type === srcCol.type
     if (m.type && srcCol && m.type !== srcCol.type) {

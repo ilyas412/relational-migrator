@@ -24,6 +24,33 @@ export class JsonNumber {
 
 export const isJsonNumber = (v: unknown): v is JsonNumber => v instanceof JsonNumber
 
+/**
+ * The JSON value null held in a JSON column, as opposed to SQL NULL (no value). Both were JS null, so PostgreSQL
+ * jsonb 'null' arrived as SQL NULL (QA B2). Written back as the JSON text "null"; MongoDB has one null for both.
+ */
+export class JsonNull {
+  toJSON(): null {
+    return null
+  }
+  toString(): string {
+    return "null"
+  }
+}
+
+export const JSON_NULL: JsonNull = Object.freeze(new JsonNull())
+export const isJsonNull = (v: unknown): v is JsonNull => v instanceof JsonNull
+
+const RAW_JSON = Symbol("rawJson")
+
+/**
+ * Exact text of a JSON value read from a column. PostgreSQL json keeps its text as written (spacing, key order,
+ * duplicate keys); parsing and writing it again changes that (QA B2). The parsed value is what processors and
+ * expressions see; the text is used only when the value is written whole into a text or json column.
+ */
+export function rawJsonText(v: unknown): string | undefined {
+  return v !== null && typeof v === "object" ? ((v as Record<symbol, unknown>)[RAW_JSON] as string | undefined) : undefined
+}
+
 /** JSON.parse without losing digits: numbers a double cannot reproduce exactly become JsonNumber. */
 export function parseJsonLossless(text: string): unknown {
   return JSON.parse(text, function (this: unknown, _key: string, value: unknown, ctx?: { source?: string }) {
@@ -57,5 +84,8 @@ export function normalizeNumeral(text: string): string {
  */
 export function parseJsonColumn(text: string): unknown {
   const v = parseJsonLossless(text)
-  return typeof v === "string" ? text.trim() : v
+  if (typeof v === "string") return text.trim()
+  if (v === null) return JSON_NULL
+  if (typeof v === "object") Object.defineProperty(v, RAW_JSON, { value: text, enumerable: false })
+  return v
 }
