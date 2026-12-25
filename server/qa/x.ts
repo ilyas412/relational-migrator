@@ -226,7 +226,17 @@ async function mgSide(role: "src" | "tgt", tag: string): Promise<Side> {
     e: "mg", ns: db, conf, src,
     key: (t) => `${db}.${t}`,
     insert: (t, rows) => [() => d.collection(t).insertMany(rows.map((r) => doc(t === "s" ? { id: ++nextS, ...r } : r)) as any[])],
-    update: (t, id, set) => [() => d.collection(t).updateOne({ _id: id as any }, { $set: doc(set) })],
+    update: (t, id, set) => [
+      async () => {
+        const { id: newId, ...rest } = set
+        if (newId === undefined) return d.collection(t).updateOne({ _id: id as any }, { $set: doc(rest) })
+        // MongoDB cannot change _id: a key change is the same document under the new _id, the old one removed
+        const old = await d.collection(t).findOne({ _id: id as any })
+        if (!old) return
+        await d.collection(t).insertOne({ ...old, ...doc(rest), _id: newId as any })
+        await d.collection(t).deleteOne({ _id: id as any })
+      },
+    ],
     del: (t, id) => [() => d.collection(t).deleteOne({ _id: id as any })],
     run: async (ops) => { for (const op of ops.flat()) await op() },
     raw: async () => [],
