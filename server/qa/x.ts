@@ -422,7 +422,9 @@ async function direction(a: E, b: E) {
       if (b === "mg") return { ok: "info", note: "dilewati: target MongoDB" }
       const t = loc.t
       const full = `${Q[b](t.ns!)}.${Q[b](t.name)}`
-      await T.raw(`ALTER TABLE ${full} ADD CONSTRAINT qx_ck CHECK (${Q[b](t.col.name)} <> 'TOLAK')`)
+      // Oracle: a text column without length (e.g. from MongoDB) is a CLOB, which <> cannot compare (ORA-22848);
+      // NOT LIKE without wildcards is the same condition and works for CLOB and VARCHAR2
+      await T.raw(`ALTER TABLE ${full} ADD CONSTRAINT qx_ck CHECK (${Q[b](t.col.name)} ${b === "ora" ? "NOT LIKE" : "<>"} 'TOLAK')`)
       for (const id of [50, 51, 52, 53]) await S.run([S.update("t", id, { name: "TOLAK" })])
       await sleep(8000)
       const before = (await L.get(api, jobId)).openErrors
