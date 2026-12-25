@@ -1,0 +1,55 @@
+LOLOS pg-ora:1-snapshot (8s): status=running openErrors=0; validasi passed; 
+LOLOS pg-ora:2-cdc (5s): status=running openErrors=0; validasi passed; 
+LOLOS pg-ora:3-jeda-lanjut (4s): status=running openErrors=0; 
+LOLOS pg-ora:4-koneksi-diputus (12s): 6 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS pg-ora:5-aplikasi-mati-paksa (7s): status=running openErrors=0; 
+LOLOS pg-ora:6-baris-gagal-coba-ulang (12s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS pg-ora:7-selesai-dan-siap-pindah (2s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS pg-ora:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS ora-my:1-snapshot (7s): status=running openErrors=0; validasi passed; 
+LOLOS ora-my:2-cdc (13s): status=running openErrors=0; validasi passed; 
+LOLOS ora-my:3-jeda-lanjut (4s): status=running openErrors=0; 
+GAGAL ora-my:4-koneksi-diputus (1217s): 12 soket diputus; proses hidup; status=running openErrors=0; t: sumber 6203 target 5603; hanya di sumber 602 (["20000","baris 20000",null,"20000.25","9000000000020000","2024-03-01 10:00:00.123456","00ff10","teks 20000"]); hanya di target 2 (["30","baris 30",null,"30.25","9000000000000030","2024-03-01 10:00:00.123456","00ff10","teks 30"])
+GAGAL ora-my:5-aplikasi-mati-paksa (2410s): status=running openErrors=0; t: sumber 7703 target 7103; hanya di sumber 602 (["20000","baris 20000",null,"20000.25","9000000000020000","2024-03-01 10:00:00.123456","00ff10","teks 20000"]); hanya di target 2 (["30","baris 30",null,"30.25","9000000000000030","2024-03-01 10:00:00.123456","00ff10","teks 30"])
+GAGAL ora-my:6-baris-gagal-coba-ulang (737s): baris gagal sebelum coba ulang=4; status=running openErrors=0; t: sumber 7702 target 7102; hanya di sumber 602 (["20000","baris 20000",null,"20000.25","9000000000020000","2024-03-01 10:00:00.123456","00ff10","teks 20000"]); hanya di target 2 (["30","baris 30",null,"30.25","9000000000000030","2024-03-01 10:00:00.123456","00ff10","teks 30"])
+LOLOS ora-my:7-selesai-dan-siap-pindah (8s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS ora-my:8-sumber-sama-dengan-target (1s): ditolak; baris sumber 50 → 50
+LOLOS my-ora:1-snapshot (6s): status=running openErrors=0; validasi passed; 
+LOLOS my-ora:2-cdc (8s): status=running openErrors=0; validasi passed; 
+LOLOS my-ora:3-jeda-lanjut (4s): status=running openErrors=0; 
+LOLOS my-ora:4-koneksi-diputus (13s): 8 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS my-ora:5-aplikasi-mati-paksa (7s): status=running openErrors=0; 
+LOLOS my-ora:6-baris-gagal-coba-ulang (12s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS my-ora:7-selesai-dan-siap-pindah (2s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS my-ora:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS ora-mg:1-snapshot (6s): status=running openErrors=0; validasi passed; 
+LOLOS ora-mg:2-cdc (11s): status=running openErrors=0; validasi passed; 
+LOLOS ora-mg:3-jeda-lanjut (5s): status=running openErrors=0; 
+LOLOS ora-mg:4-koneksi-diputus (15s): 4 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS ora-mg:5-aplikasi-mati-paksa (9s): status=running openErrors=0; 
+INFO  ora-mg:6-baris-gagal-coba-ulang (0s): dilewati: target MongoDB
+INFO  ora-mg:7-selesai-dan-siap-pindah (5s): status=completed openErrors=0; skrip MongoDB: db.getCollection("p").createIndex({ "kode": 1 }, { name: "SYS_C0011783", unique: true })
+LOLOS ora-mg:8-sumber-sama-dengan-target (1s): ditolak; baris sumber 50 → 50
+LOLOS mg-ora:1-snapshot (7s): status=running openErrors=0; validasi passed; 
+LOLOS mg-ora:2-cdc (7s): status=running openErrors=0; validasi passed; 
+LOLOS mg-ora:3-jeda-lanjut (4s): status=running openErrors=0; 
+LOLOS mg-ora:4-koneksi-diputus (13s): 2 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS mg-ora:5-aplikasi-mati-paksa (7s): status=running openErrors=0; 
+GAGAL mg-ora:6-baris-gagal-coba-ulang (0s): EXC Error: ORA-22848: cannot use CLOB type as comparison key
+Help: https://docs.oracle.com/error-help/db/ora-22848/
+    at Protocol._processMessage (/home/dev/rm-qa/server/node_modules/oracledb/lib/thin/protocol/protocol.js:204:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async ThinConnectionImpl._execute (/home/dev/rm-qa/server/node_modules/oracledb/lib/thin/connection.js:225:7)
+    at async ThinConnectionImpl.execute (/home/dev/rm-qa/server/node_modules/oracledb/lib/thin/connection.js:1109:14)
+    at async Connection.execute (/home/dev/rm-qa/server/node_modules/oracledb/lib/connection.js:1002:16)
+    at async Connection.execute (/home/dev/rm-qa/
+LOLOS mg-ora:7-selesai-dan-siap-pindah (1s): status=completed openErrors=0; insert tanpa id tidak diuji (sumber MongoDB); kode ganda tidak diuji (sumber MongoDB); FK salah tidak diuji (sumber MongoDB); 
+LOLOS mg-ora:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS ora-ora:1-snapshot (9s): status=running openErrors=0; validasi passed; 
+LOLOS ora-ora:2-cdc (16s): status=running openErrors=0; validasi passed; 
+LOLOS ora-ora:3-jeda-lanjut (5s): status=running openErrors=0; 
+LOLOS ora-ora:4-koneksi-diputus (17s): 8 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS ora-ora:5-aplikasi-mati-paksa (10s): status=running openErrors=0; 
+LOLOS ora-ora:6-baris-gagal-coba-ulang (13s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS ora-ora:7-selesai-dan-siap-pindah (4s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS ora-ora:8-sumber-sama-dengan-target (1s): ditolak; baris sumber 50 → 50

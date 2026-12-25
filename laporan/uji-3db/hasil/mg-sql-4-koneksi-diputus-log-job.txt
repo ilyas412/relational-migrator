@@ -1,0 +1,40 @@
+18:03:28.568|info|Job dimulai di worker test-4587 (run ke-1)
+18:03:28.574|info|CDC disiapkan
+18:03:28.576|info|Snapshot 4 tabel (paralel 2)
+18:03:29.628|info|Snapshot rm_qx_mg_sql_src.c selesai: 200 baris ditulis dalam 412 ms
+18:03:29.628|info|Snapshot rm_qx_mg_sql_src.p selesai: 50 baris ditulis dalam 400 ms
+18:03:29.875|info|Snapshot rm_qx_mg_sql_src.s selesai: 30 baris ditulis dalam 244 ms
+18:03:32.562|info|Snapshot rm_qx_mg_sql_src.t selesai: 2.003 baris ditulis dalam 2,9 dtk
+18:03:32.563|info|Snapshot selesai untuk semua tabel
+18:03:32.564|info|Yang disalin hanya baris dan kunci utama: indeks, unik, foreign key, default, check, dan sequence/identity/AUTO_INCREMENT tidak dibuat di target. Ambil skrip SQL-nya di tab "Siap pindah" dan jalankan sendiri sebelum aplikasi dialihkan.
+18:03:32.566|info|CDC dimulai dari cluster time 2026-12-25 11:02:36Z #2
+18:03:32.572|warn|Jam server sumber tertinggal 43 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.
+18:03:34.576|info|CDC idle, sudah sinkron dengan sumber
+18:03:35.575|info|CDC mengalir · lag 2,5 dtk
+18:03:46.579|info|CDC idle, sudah sinkron dengan sumber
+18:03:48.581|info|Job dijeda
+18:03:50.049|info|Job dimulai di worker test-4587 (run ke-2)
+18:03:50.051|info|CDC dilanjutkan dari checkpoint resume token @ 2026-12-25 11:02:59Z #3
+18:03:50.054|warn|Jam server sumber tertinggal 43 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.
+18:03:52.057|info|CDC idle, sudah sinkron dengan sumber
+18:03:53.057|info|CDC mengalir · lag 1 dtk
+18:03:53.659|error|Job gagal: socket hang up
+18:03:53.665|warn|Koneksi terputus / gangguan sementara: socket hang up. Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut dari checkpoint terakhir
+18:04:03.817|info|Menyambung kembali setelah gangguan (percobaan ulang ke-1); melanjutkan dari checkpoint terakhir
+18:04:03.818|info|Job dimulai di worker test-4587 (run ke-3)
+18:04:03.819|info|CDC dilanjutkan dari checkpoint resume token @ 2026-12-25 11:03:09Z #2
+18:04:03.823|warn|Jam server sumber tertinggal 43 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.
+18:04:04.633|error|Job gagal: socket hang up
+18:04:04.641|warn|Koneksi terputus / gangguan sementara: socket hang up. Dicoba lagi otomatis dalam 30 detik (percobaan 2/5) dan lanjut dari checkpoint terakhir
+18:04:35.016|info|Menyambung kembali setelah gangguan (percobaan ulang ke-2); melanjutkan dari checkpoint terakhir
+18:04:35.018|info|Job dimulai di worker test-4587 (run ke-4)
+18:04:35.021|info|CDC dilanjutkan dari checkpoint resume token @ 2026-12-25 11:03:16Z #1
+18:04:35.026|warn|Jam server sumber tertinggal 43 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.
+18:04:36.028|info|CDC mengejar ketertinggalan · lag 37 dtk
+18:04:38.028|info|CDC idle, sudah sinkron dengan sumber
+18:19:35.352|info|Statistik CDC: 403 perubahan dalam 15 menit terakhir · lag 0 ms · checkpoint resume token @ 2026-12-25 11:18:40Z #1
+18:24:12.591|info|Menyambung kembali setelah gangguan (percobaan ulang ke-2); melanjutkan dari checkpoint terakhir
+18:24:12.592|info|Job dimulai di worker test-4587 (run ke-5)
+18:24:12.597|info|CDC dilanjutkan dari checkpoint resume token @ 2026-12-25 11:23:10Z #1
+18:24:12.614|warn|Jam server sumber tertinggal 43,1 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber.
+18:24:15.618|info|CDC idle, sudah sinkron dengan sumber
