@@ -2,7 +2,6 @@
 // jsonb 'null' became SQL NULL, numeric 1.50 became 1.5, float8 -0 became 0, inet '::1' (text '::1/128') became the
 // text '::1', char(5) became varchar(5) holding the padding, and json lost its own text (duplicate keys merged by
 // jsonb). The same roots were checked on the other targets: JSON null and -0 in MySQL, SQL Server and Oracle.
-import oracledb from "oracledb"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { Api, MY, PG, dropTestSlots, myAdmin, pgAdmin, recreateMyDb, recreatePgDb, runValidation, slow, startServer, waitFor, waitSnapshot, type Server } from "./helpers.js"
 import { dropOraSchema, hasOracle, oraAdmin, recreateOraSchema } from "./oracle-helpers.js"
@@ -134,11 +133,7 @@ describe("QA B2, same roots on the other targets: JSON null stays JSON null, -0 
       await completed(id)
       await noErrors(id)
       const rows = await oraAdmin(async (c) => {
-        const r = await c.execute<[number, string | null, string]>(
-          `SELECT "id", DBMS_LOB.SUBSTR("j", 100, 1), DUMP("f", 16) FROM ${S}."x" ORDER BY "id"`,
-          [],
-          { fetchInfo: {} as Record<string, oracledb.FetchInfo> }
-        )
+        const r = await c.execute<[number, string | null, string]>(`SELECT ID, DBMS_LOB.SUBSTR(J, 100, 1), DUMP(F, 16) FROM ${S}.X ORDER BY ID`)
         return r.rows ?? []
       })
       expect(rows.map(([i, j]) => [i, j])).toEqual([

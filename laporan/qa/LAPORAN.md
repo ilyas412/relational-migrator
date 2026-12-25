@@ -74,7 +74,7 @@ Suite integrasi lama (tanpa Oracle, SQL Server, MongoDB): 109 dari 110 lolos. Ya
 
 ## Perbaikan dan bukti ulang (tahap 1–4, 24–25 Desember 2026)
 
-Perbaikan ada di cabang `qa/kritis` (Q1–Q5), `qa/tinggi` (Q6–Q12), `qa/sedang` (Q13–Q20, Rendah), dan `qa/bukti` (temuan tahap 4 dan laporan ini). Belum di-merge ke `main`. **Keputusan di atas tidak diubah**: perbaikan belum dipakai di produksi, dan masih ada butir terbuka di bawah.
+Perbaikan ada di cabang `qa/kritis` (Q1–Q5), `qa/tinggi` (Q6–Q12), `qa/sedang` (Q13–Q20, Rendah), `qa/bukti` (temuan tahap 4 dan laporan ini; di-merge lewat PR #47), dan `qa/bentuk-nilai` (T5). **Keputusan di atas tidak diubah**: perbaikan belum terbukti pada job produksi sungguhan, dan masih ada butir terbuka di bawah.
 
 Bukti ulang dijalankan di VM (bukan sandbox), pada instance uji terpisah (API :4100, database metadata `st_qa_bukti_meta`). Produksi (:4000/:3000) tidak disentuh. Oracle dan SQL Server tidak dinyalakan bersamaan: fase A dengan SQL Server, fase B dengan Oracle.
 
@@ -95,14 +95,14 @@ Skrip `server/qa` yang masih GAGAL, dan alasannya:
 
 - **A1, A2** (cutover): skrip menulis ke target mentah tanpa menjalankan skrip "Siap pindah" (Q11). Bukti perbaikan: qa-cutover.
 - **A3**: skripnya sendiri gagal saat menyiapkan data ("Cannot delete or update a parent row"), sama seperti di run awal. Bukti Q3 ada di B3 (LOLOS).
-- **A5, B2** (tipe satu-satu): yang ditemukan laporan (generated NULL, nilai sebelum Masehi, NaN/Infinity, timetz) sudah tidak muncul, dan tidak ada baris gagal. Sisa perbedaan bentuk dicatat sebagai butir terbuka di bawah.
+- **A5, B2** (tipe satu-satu): di run tahap 4 tidak ada baris gagal, tetapi masih ada perbedaan bentuk (lihat T5). Setelah perbaikan T5, keduanya **LOLOS** (25 Desember 2026, cabang `qa/bentuk-nilai`).
 - **E6**: skrip mengharapkan 5.000 baris gagal lalu coba ulang. Kini job berhenti dengan 0 baris gagal (Q17) dan skrip tidak melanjutkannya. Bukti: qa-permission (berhenti, dilanjutkan, data sama).
 - **H1**: syarat lolos skrip adalah "validasi tidak boleh lolos". Data kini benar (POINT sebagai EWKT, angka JSON utuh), jadi validasi lolos.
 - **H2**: skrip mengharapkan job sumber = target bisa dibuat. Kini ditolak 400 (Q1).
 
 Kasus lain yang LOLOS di run akhir: A4, B1, B3, C1–C7, D1–D8 (D9 memperingatkan), E1–E5, E7, E8, F2–F5 (F1 informatif), H3, i.ts, K1, K2, g2 (gs, gt, gy pulih).
 
-### Temuan baru di tahap 4 (semua sudah diperbaiki)
+### Temuan baru di tahap 4 dan sesudahnya (semua sudah diperbaiki)
 
 | No | Temuan | Status |
 |---|---|---|
@@ -110,19 +110,11 @@ Kasus lain yang LOLOS di run akhir: A4, B1, B3, C1–C7, D1–D8 (D9 memperingat
 | T2 | Kueri metadata yang jawabannya hilang (blackhole) membuat tick penjadwal menunggu selamanya. Tidak ada slot dibagi lagi, dan semua job berikutnya "Antre" (qa/e.ts setelah E4). | Diperbaiki (e70e4dd): `query_timeout` pool metadata (`RM_META_QUERY_TIMEOUT_MS`, bawaan 120 dtk); pernyataan panjang memakai `longQuery()`. Tes: qa-meta-timeout (tanpa perbaikan, tes menggantung) |
 | T3 | Sequence tabel target yang dibuat lebih dulu tidak maju (E7, bagian dari Q11). | Diperbaiki (18f1033): PostgreSQL dan Oracle dimajukan otomatis; MySQL dan SQL Server memajukannya sendiri. Tes: qa-target-sequence (PostgreSQL, SQL Server, Oracle) |
 | T4 | Regresi dari T1: penulisan yang bersamaan dengan pembersihan job masuk Baris gagal (1.000 baris hilang setelah dilanjutkan; monitoring.test.ts). | Diperbaiki (cfa1618): dianggap gangguan sementara. Tes: unit connector-closed, monitoring 6/6 |
+| T5 | Bentuk nilai PostgreSQL → PostgreSQL berubah tanpa baris gagal (B2/A5): jsonb `null` → SQL NULL, `numeric` 1.50 → 1.5, float `-0` → 0, `inet` `::1/128` → `::1`, `char(5)` → `varchar(5)` berisi spasi, `json` → `jsonb` (kunci ganda digabung). JSON `null` dan `-0` juga hilang ke MySQL, SQL Server, dan Oracle. | Diperbaiki (cabang `qa/bentuk-nilai`): penanda JSON null, skala desimal dipertahankan, `-0` dikirim sebagai teks, tipe bawaan PostgreSQL yang tidak punya padanan kanonik dibuat sama di target. Tes: qa-bentuk-nilai, unit bentuk-nilai. A5 dan B2 LOLOS; suite penuh 0 gagal; matriks 23/23 LOLOS PENUH |
 
 ### Belum selesai
 
 - Matriks **sql-ora** dan **ora-sql** tidak dijalankan (lihat di atas).
-- Perbedaan bentuk nilai PostgreSQL → PostgreSQL di B2/A5. Tidak ada baris gagal, tetapi tidak identik:
-  - jsonb `null` menjadi SQL NULL (makna berubah);
-  - `numeric` 1.50 → 1.5 (skala hilang pada numeric tanpa batas);
-  - float `-0` → 0;
-  - `inet` `::1/128` → `::1`;
-  - `char(5)` menjadi `varchar(5)` berisi spasi;
-  - json dengan kunci ganda dirapikan oleh jsonb.
-
-  Belum diperbaiki: butir-butir ini tidak ada di daftar temuan, dan perlu keputusan pemetaan tipe.
 - Q14: sampel acak bersifat peluang. Kerusakan satu baris bisa lolos dari validasi sample; validasi **full** tetap disarankan setelah migrasi.
 - Q8: kolom spasial MySQL disalin sebagai teks EWKT, bukan tipe spasial target.
-- Perbaikan belum di-merge, di-deploy, atau diuji di produksi.
+- Perbaikan tahap 1–4 sudah di-merge (PR #47) dan dipasang di produksi pada 25 Desember 2026 (`laporan/deploy-qa/`). Saat pemasangan tidak ada job aktif, jadi perubahan perilaku CDC belum terlihat pada job produksi sungguhan.
