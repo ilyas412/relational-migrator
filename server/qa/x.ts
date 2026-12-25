@@ -128,6 +128,9 @@ async function sqlSide(e: Exclude<E, "mg">, role: "src" | "tgt", tag: string): P
     const H = await import("../test/integration/sqlserver-helpers.js")
     const d = `rm_qx_${tag}_${role}`
     const login = `rm_qx_w_${tag}`
+    // SQL Server rejects LOB values above 'max text repl size' (default 65536 bytes) in CDC-enabled tables; the test row
+    // with 100,000 characters needs the limit lifted on the test instance (a DBA setting, not something the app sets)
+    if (role === "src") await H.msAdmin((p) => p.request().query("EXEC sp_configure 'max text repl size', -1; RECONFIGURE"))
     const cfg = role === "src" ? (await H.recreateMsDb(d), H.sqlServerConfig(d)) : (await H.recreateMsDb(d, { cdc: false, targetLogin: login }))!
     conf = { ...cfg }
     ns = "dbo"
