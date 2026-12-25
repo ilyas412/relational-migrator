@@ -295,7 +295,8 @@ const EDGE: Row[] = [
 async function direction(a: E, b: E) {
   const tag = `${a}_${b}`
   const only = process.env.ONLY
-  const run = (name: string, fn: () => Promise<{ ok: boolean | "info"; note: string }>) => kasus(`${a}-${b}:${name}`, fn, 900_000)
+  // the case limit scales like converge() does (TEST_SLOW_FACTOR), or a slow convergence ends as a bare timeout without its diff
+  const run = (name: string, fn: () => Promise<{ ok: boolean | "info"; note: string }>) => kasus(`${a}-${b}:${name}`, fn, L.slow(900_000))
   if (only) delete process.env.ONLY
   let S: Side, T: Side
   try {
