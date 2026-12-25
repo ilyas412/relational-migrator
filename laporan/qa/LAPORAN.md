@@ -2,9 +2,25 @@
 
 Tanggal 24 Desember 2026, kode `main` 52a1695. Dijalankan di sandbox terpisah dari VM: PostgreSQL 16.15, MySQL 8.0.46, Node 22, 2 CPU, RAM 7 GB. Skrip: `server/qa/*.ts` (`cd server && npx tsx qa/<berkas>.ts`, pilih kasus dengan `ONLY=<id>`).
 
-## Keputusan: BELUM LAYAK untuk production
+## Keputusan (25 Desember 2026, `main` dbb83a6): LAYAK UNTUK PEMAKAIAN BERTAHAP
 
-Lima cacat kritis bisa merusak data atau mematikan semua job. Empat di antaranya tidak menampilkan peringatan. Layak dipakai untuk uji coba pada salinan data, dengan validasi **full** setelah migrasi.
+Peninjau menguji ulang di sandbox terpisah. Semua temuan kritis (Q1–Q5) dan tinggi (Q6–Q12) tertutup untuk PostgreSQL dan MySQL. Keputusan 24 Desember ("belum layak", `main` 52a1695) diganti.
+
+**Syarat:** mulai dari satu migrasi yang tidak kritis; cadangkan target; jalankan validasi **full** dan pastikan 0 baris gagal; periksa dan jalankan skrip "Siap pindah"; simpan database lama sampai aplikasi terbukti jalan.
+
+**Batas bukti peninjau:** MongoDB, Oracle, dan SQL Server hanya dibuktikan di VM, tidak diuji ulang oleh peninjau. Oracle ↔ SQL Server belum diuji ulang sejak perbaikan. Belum ada job production sungguhan. Uji beban besar dan 2PC tidak diulang.
+
+| Uji ulang peninjau | Hasil |
+|---|---|
+| Typecheck, lint, tes unit | bersih, 254/254 |
+| Integrasi tanpa Oracle, SQL Server, MongoDB | 161 lolos, 15 dilewati, 1 gagal (`mysql-rowsize`, asumsi tes tentang server MySQL; gagal juga pada 24 Desember) |
+| Skrip `server/qa` a–k | sama dengan laporan VM; A1, A2, A3, E6, H1, H2 "GAGAL" karena skrip mengharapkan perilaku lama atau gagal menyiapkan data |
+| `g2.ts` koneksi hilang diam-diam | pulih sendiri: 144, 146, dan 65 detik; proses tidak mati |
+| `r2.ts` kasus baru: skrip "Siap pindah" dijalankan sungguhan (4 arah), cascade berantai dan ke diri sendiri, sumber sama lewat `localhost`, ATTACH/subpartisi/pindah partisi, coba ulang 300 baris sambil CDC berjalan, 11 koneksi diputus saat snapshot, jalan ulang dengan constraint terpasang | semua lolos |
+
+Catatan:
+- Pada satu putaran suite yang terpotong, dua tes `monitoring.test.ts` gagal. Setelah itu berkasnya lolos 6/6 dua kali dan lolos di putaran penuh. Dugaan: tes pertama menganggap decode berlangsung lebih dari 12 detik, dan sisa datanya menggagalkan tes berikutnya.
+- MySQL `TINYINT(1)` berisi selain 0/1 masuk Baris gagal (R8). Ini terdokumentasi dan terlihat di UI; pilih `int16` di pemetaan bila kolomnya berisi angka.
 
 ## Cakupan
 
