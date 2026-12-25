@@ -1,5 +1,10 @@
 # Laporan QA independen: kesiapan production
 
+> **26 Desember 2026: keputusan "layak" di bawah DITARIK sampai perbaikan A1 terpasang.** Uji `laporan/uji-3db/LAPORAN.md`
+> menemukan perubahan CDC hilang tanpa tanda saat penulisan ke target putus (A1). Terulang di PostgreSQL → PostgreSQL
+> (300 dari 410 baris), jadi berlaku untuk semua database. Perbaikan: `server/src/engine/runner.ts`, tes
+> `server/test/integration/cdc-write-failure.test.ts` (gagal sebelum, lolos sesudah).
+
 Tanggal 24 Desember 2026, kode `main` 52a1695. Dijalankan di sandbox terpisah dari VM: PostgreSQL 16.15, MySQL 8.0.46, Node 22, 2 CPU, RAM 7 GB. Skrip: `server/qa/*.ts` (`cd server && npx tsx qa/<berkas>.ts`, pilih kasus dengan `ONLY=<id>`).
 
 ## Keputusan (25 Desember 2026, `main` dbb83a6): LAYAK UNTUK PEMAKAIAN BERTAHAP

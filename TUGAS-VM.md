@@ -1,45 +1,25 @@
-# Tugas: buktikan MongoDB, Oracle, dan SQL Server (termasuk Oracle ↔ SQL Server)
+# Tugas: buktikan perbaikan A1 (data CDC hilang saat koneksi putus), lalu pasang
 
-Ini UJI, bukan perbaikan. Jangan mengubah kode aplikasi (`src/`, `server/src/`). Temuan dilaporkan apa adanya.
-Kerjakan semua tahap berurutan tanpa berhenti bertanya; yang buntu dicatat lalu lanjut.
+Cabang `fix/a1-cdc-checkpoint` (= `main` + perbaikan di `server/src/engine/runner.ts` + hasil `tugas/uji-3db`).
+Sudah diuji peninjau di sandbox: tes baru gagal sebelum perbaikan (target 110 dari 410 baris) dan lolos sesudahnya;
+suite PostgreSQL/MySQL 384 lolos, 1 gagal lama (`mysql-rowsize`). SQL Server, Oracle, MongoDB belum diuji dengan perbaikan.
 
 ## Aturan
-- Cabang kerja: `tugas/uji-3db` ini (kodenya = `main` 31c01df + skrip uji). Jangan merge, jangan buka PR, jangan force-push.
-- Jangan mencetak rahasia atau isi `.env`, `~/rahasia.txt`, `~/mongo-rm.uri`, `~/*.env`.
-- Database uji hanya `st_*`/`mx_*`/`rm_*`, Oracle hanya schema `RM_*`. Cluster MongoDB dipakai bersama: jangan sentuh database lain atau konfigurasi replica set.
-- Produksi (:4000/:3000, `universal_migrator`, `migrasi_nyata`) tidak disentuh dan tidak di-restart. Bila ada job produksi aktif, jangan nyalakan Oracle dan SQL Server bersamaan; catat dan lewati tahap 4.
-- Catat `free -h` sebelum tiap tahap. Bila memori habis (OOM) atau produksi terganggu, matikan container uji dan catat.
+Sama dengan `tugas/uji-3db`: jangan mencetak rahasia; hanya database `st_*`/`mx_*`/`rm_*` dan schema `RM_*`;
+jangan force-push. Jangan mengubah kode atau melonggarkan tes supaya lolos; bila ada yang gagal, BERHENTI dan laporkan.
+Jangan merge atau memasang kecuali pengguna memintanya langsung di prompt.
 
-## Persiapan
-`cd server && npm ci` bila perlu. Tulis URL uji dengan `scripts/oracle-uji.sh url` dan `scripts/sqlserver-uji.sh url`.
-Skrip baru `server/qa/x.ts` memakai `QA_PG_*`/`QA_MY_*` (HOST, PORT, USER, PASSWORD; user superuser) dan `PGPASSWORD`
-dari lingkungan; ambil dari tempat rahasia yang biasa tanpa mencetaknya. Jalankan dengan
-`QA_HASIL=../laporan/uji-3db/hasil/<nama>.txt TEST_SLOW_FACTOR=4 npx tsx qa/x.ts <arah> ...` dari folder `server`.
+## Tahap 1: bukti (pada cabang ini, instance uji; produksi tidak disentuh)
+1. `npx vitest run test/integration/cdc-write-failure.test.ts`, lalu suite penuh.
+2. `server/qa/x.ts mg-sql ora-my`, TIGA kali masing-masing (A1 bergantung waktu), semua 8 kasus.
+3. `server/qa/x.ts` sekali untuk: pg-sql sql-pg sql-ora ora-sql ora-pg mg-pg pg-mg.
+4. `scripts/ketahanan.ts` semua skenario untuk pg-pg, mg-sql, ora-my.
+Oracle + SQL Server bersamaan boleh seperti tugas sebelumnya, hanya bila tidak ada job produksi aktif.
+Tulis `laporan/uji-3db/ULANG-A1.md` beserta hasil mentah, push ke cabang ini, verifikasi dengan `git ls-remote`.
 
-`x.ts` sudah dicoba di PostgreSQL ↔ MySQL (16/16 lolos, dan terbukti menangkap satu sel yang dirusak), tetapi bagian
-SQL Server, Oracle, dan MongoDB BELUM PERNAH dijalankan. Bila skripnya sendiri salah (sintaks dialek, hak akses,
-penyiapan), boleh diperbaiki: tiap perbaikan satu commit dengan alasan. DILARANG melonggarkan pembanding, menghapus
-kasus, atau menambah pengecualian supaya lolos. Bila ragu apakah salah skrip atau salah aplikasi, biarkan GAGAL dan
-tulis buktinya.
-
-## Tahap 1: SQL Server (Oracle mati)
-`x.ts sql-pg pg-sql sql-my my-sql sql-mg mg-sql sql-sql`
-Lalu tes integrasi `sqlserver*.test.ts` dan unit, serta `scripts/matrix.ts` ketujuh arah itu.
-
-## Tahap 2: Oracle (SQL Server mati)
-`x.ts ora-pg pg-ora ora-my my-ora ora-mg mg-ora ora-ora`
-Lalu tes integrasi `oracle.test.ts` dan matrix ketujuh arah itu.
-
-## Tahap 3: MongoDB tanpa Oracle/SQL Server
-`x.ts mg-pg pg-mg my-mg mg-my mg-mg`, lalu tes integrasi `mongo-cdc-bulk.test.ts` dan matrix kelima arah itu.
-
-## Tahap 4: Oracle ↔ SQL Server (keduanya hidup, seperti uji 19 Desember)
-Nyalakan SQL Server dulu (`sqlserver-uji.sh mulai` menolak bila Oracle hidup), lalu `oracle-uji.sh mulai`.
-`x.ts sql-ora ora-sql`, lalu matrix `sql-ora` dan `ora-sql`, lalu `scripts/ketahanan.ts` semua skenario untuk kedua arah.
-Matikan container uji setelahnya sesuai keadaan sebelum tugas.
-
-## Laporan
-`laporan/uji-3db/LAPORAN.md`: tabel semua arah × kasus (LOLOS/GAGAL/dilewati) dengan jumlah, hasil tes dan matrix,
-tiap GAGAL dengan kutipan hasil dan dugaan penyebab (aplikasi atau skrip), tiap perubahan pada `x.ts`, yang tidak
-dijalankan dan alasannya, serta versi database. Commit beserta `hasil/*.txt` (periksa dulu tidak ada rahasia), push ke
-`tugas/uji-3db`, verifikasi dengan `git ls-remote`. Bersihkan database/schema/slot uji. Lalu BERHENTI.
+## Tahap 2: pasang (hanya bila pengguna memintanya dan Tahap 1 bersih)
+Buat PR ke `main`, merge, lalu pasang seperti pemasangan sebelumnya (`laporan/deploy-qa/LAPORAN.md`): backup dulu,
+tidak ada job aktif, periksa health. Lalu periksa log semua job CDC produksi: job yang pernah mencatat
+"Koneksi terputus / gangguan sementara" saat CDC bisa sudah kehilangan data. Daftarkan job itu; untuk yang targetnya
+masih dipakai, jalankan validasi full dan laporkan selisihnya (jangan menghapus atau menyalin ulang apa pun).
+Akhiri dengan hash yang berjalan dan hasil pemeriksaan, lalu BERHENTI.
