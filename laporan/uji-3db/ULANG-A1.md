@@ -4,9 +4,10 @@ Dijalankan 26 Desember 2026 di VM, cabang `fix/a1-cdc-checkpoint` 9b744d4 (perba
 `server/src/engine/runner.ts`). Instance uji saja; produksi tidak disentuh. SQL Server dan Oracle hidup bersamaan
 (tidak ada job produksi aktif). Hasil mentah di `hasil-a1/`.
 
-**Status: Tahap 1 BERHENTI di langkah 4 (ketahanan mg-sql: 2 GAGAL).** Kedua kegagalan juga terjadi pada kode
-`main` tanpa perbaikan (pembanding di bawah), jadi bukan regresi dari perbaikan A1; tetapi Tahap 1 tidak bersih, maka
-ketahanan ora-my tidak dijalankan dan Tahap 2 (PR, merge, pasang) tidak dikerjakan.
+**Status: semua langkah Tahap 1 dijalankan; satu-satunya GAGAL adalah 2 skenario ketahanan mg-sql yang juga GAGAL
+pada kode `main` tanpa perbaikan (pembanding di bawah), jadi bukan regresi dari perbaikan A1.** Uji sempat berhenti di
+situ sesuai aturan; pengguna lalu meminta A1 diselesaikan, jadi ketahanan ora-my dijalankan dan Tahap 2 dikerjakan,
+dengan kedua GAGAL lama dicatat sebagai butir terbuka di luar A1.
 
 Semua kasus A1 (`x.ts` kasus 4 koneksi diputus) LOLOS: mg-sql 3/3 run, ora-my 3/3 run, plus tujuh arah lain.
 
@@ -21,7 +22,7 @@ Semua kasus A1 (`x.ts` kasus 4 koneksi diputus) LOLOS: mg-sql 3/3 run, ora-my 3/
 | 3 `x.ts` pg-sql sql-pg sql-ora ora-sql ora-pg mg-pg pg-mg | 54 LOLOS, 0 GAGAL, 2 INFO (pg-mg kasus 6/7, target MongoDB) | `langkah3-tujuh-arah.txt` |
 | 4 ketahanan pg-pg | 29 LOLOS, 4 TERTANGANI, 0 GAGAL | `langkah4-ketahanan-pg-pg.log`, `ketahanan/pg-pg.json` |
 | 4 ketahanan mg-sql | 26 LOLOS, 2 TERTANGANI, 3 LEWAT, **2 GAGAL** | `langkah4-ketahanan-mg-sql.log`, `ketahanan/mg-sql.json` |
-| 4 ketahanan ora-my | tidak dijalankan (berhenti) | |
+| 4 ketahanan ora-my | 30 LOLOS, 3 TERTANGANI, 0 GAGAL | `langkah4-ketahanan-ora-my.log`, `ketahanan/ora-my.json` |
 
 Langkah 2 run pertama dijalankan sebagai `x.ts mg-sql ora-my` dalam satu proses; ora-my gagal di penyiapan skrip
 (lihat "Cacat skrip x.ts"). Atas permintaan pengguna, langkah 2 lalu dijalankan per arah dalam proses terpisah
