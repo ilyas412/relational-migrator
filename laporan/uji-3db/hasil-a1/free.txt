@@ -4,3 +4,24 @@ Mem:           7.5Gi       4.5Gi       1.3Gi       1.3Gi       3.0Gi       3.0Gi
 == langkah 2 ke-1 2026-12-26 07:45:04
                total        used        free      shared  buff/cache   available
 Mem:           7.5Gi       4.8Gi       233Mi       1.1Gi       3.7Gi       2.7Gi
+== langkah 2 ke-1 ora-my 2026-12-26 12:45:10
+               total        used        free      shared  buff/cache   available
+Mem:           7.5Gi       4.9Gi       163Mi       1.3Gi       3.8Gi       2.6Gi
+== langkah 2 ke-2 mg-sql 2026-12-26 12:47:40
+               total        used        free      shared  buff/cache   available
+Mem:           7.5Gi       4.8Gi       484Mi       1.3Gi       3.6Gi       2.7Gi
+== langkah 2 ke-2 ora-my 2026-12-26 12:48:46
+               total        used        free      shared  buff/cache   available
+Mem:           7.5Gi       4.8Gi       567Mi       1.3Gi       3.5Gi       2.7Gi
+== langkah 2 ke-3 mg-sql 2026-12-26 12:50:53
+               total        used        free      shared  buff/cache   available
+Mem:           7.5Gi       4.8Gi       529Mi       1.3Gi       3.5Gi       2.7Gi
+== langkah 2 ke-3 ora-my 2026-12-26 12:52:14
+               total        used        free      shared  buff/cache   available
+Mem:           7.5Gi       4.8Gi       627Mi       1.3Gi       3.5Gi       2.7Gi
+== langkah 3 2026-12-26 12:54:20
+               total        used        free      shared  buff/cache   available
+Mem:           7.5Gi       4.8Gi       540Mi       1.3Gi       3.5Gi       2.7Gi
+== langkah 4 2026-12-26 13:04:16
+               total        used        free      shared  buff/cache   available
+Mem:           7.5Gi       5.0Gi       521Mi       1.3Gi       3.4Gi       2.5Gi

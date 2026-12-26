@@ -4,9 +4,11 @@ Dijalankan 26 Desember 2026 di VM, cabang `fix/a1-cdc-checkpoint` 9b744d4 (perba
 `server/src/engine/runner.ts`). Instance uji saja; produksi tidak disentuh. SQL Server dan Oracle hidup bersamaan
 (tidak ada job produksi aktif). Hasil mentah di `hasil-a1/`.
 
-**Status: Tahap 1 BERHENTI di langkah 2.** Satu kegagalan pada penyiapan skrip `x.ts` (bukan pada aplikasi, lihat
-di bawah). Sesuai tugas, uji dihentikan di situ; langkah 2 ke-2 dan ke-3, langkah 3, dan langkah 4 belum dijalankan,
-dan Tahap 2 (PR, merge, pasang) tidak dikerjakan.
+**Status: Tahap 1 BERHENTI di langkah 4 (ketahanan mg-sql: 2 GAGAL).** Kedua kegagalan juga terjadi pada kode
+`main` tanpa perbaikan (pembanding di bawah), jadi bukan regresi dari perbaikan A1; tetapi Tahap 1 tidak bersih, maka
+ketahanan ora-my tidak dijalankan dan Tahap 2 (PR, merge, pasang) tidak dikerjakan.
+
+Semua kasus A1 (`x.ts` kasus 4 koneksi diputus) LOLOS: mg-sql 3/3 run, ora-my 3/3 run, plus tujuh arah lain.
 
 ## Hasil
 
@@ -14,16 +16,39 @@ dan Tahap 2 (PR, merge, pasang) tidak dikerjakan.
 | --- | --- | --- |
 | 1a `cdc-write-failure.test.ts` | 1/1 lolos | `hasil-a1/langkah1-cdc-write-failure.txt` |
 | 1b suite penuh (`TEST_SLOW_FACTOR=4`, kelima DB hidup) | 79 berkas, 453 tes lolos, 0 gagal (`mysql-rowsize` juga lolos) | `hasil-a1/langkah1-suite-penuh.txt` |
-| 2 ke-1 `x.ts mg-sql ora-my` | mg-sql 8/8 LOLOS; ora-my **GAGAL di penyiapan** | `hasil-a1/langkah2-mg-sql-ora-my-ke1.txt` |
-| 2 ke-2, ke-3 | tidak dijalankan (berhenti) | |
-| 3 `x.ts` tujuh arah | tidak dijalankan (berhenti) | |
-| 4 ketahanan pg-pg, mg-sql, ora-my | tidak dijalankan (berhenti) | |
-| Diagnosis: `x.ts ora-my` sendiri | 8/8 LOLOS | `hasil-a1/diagnosa-ora-my-sendiri.txt` |
+| 2 `x.ts mg-sql`, 3 run | 8/8, 8/8, 8/8 LOLOS; kasus 4: 8, 2, 6 soket diputus | `langkah2-mg-sql-ora-my-ke1.txt`, `langkah2-mg-sql-ke2.txt`, `-ke3.txt` |
+| 2 `x.ts ora-my`, 3 run | 8/8, 8/8, 8/8 LOLOS; kasus 4: 12 soket diputus tiap run | `langkah2-ora-my-ke1..3.txt` |
+| 3 `x.ts` pg-sql sql-pg sql-ora ora-sql ora-pg mg-pg pg-mg | 54 LOLOS, 0 GAGAL, 2 INFO (pg-mg kasus 6/7, target MongoDB) | `langkah3-tujuh-arah.txt` |
+| 4 ketahanan pg-pg | 29 LOLOS, 4 TERTANGANI, 0 GAGAL | `langkah4-ketahanan-pg-pg.log`, `ketahanan/pg-pg.json` |
+| 4 ketahanan mg-sql | 26 LOLOS, 2 TERTANGANI, 3 LEWAT, **2 GAGAL** | `langkah4-ketahanan-mg-sql.log`, `ketahanan/mg-sql.json` |
+| 4 ketahanan ora-my | tidak dijalankan (berhenti) | |
 
-mg-sql kasus 4 (dua run sebelumnya di uji 3DB hilang 300 baris): kali ini LOLOS, 8 soket diputus, job sempat
-`queued` karena "socket hang up" lalu menyusul sampai sama.
+Langkah 2 run pertama dijalankan sebagai `x.ts mg-sql ora-my` dalam satu proses; ora-my gagal di penyiapan skrip
+(lihat "Cacat skrip x.ts"). Atas permintaan pengguna, langkah 2 lalu dijalankan per arah dalam proses terpisah
+(`x.ts mg-sql`, `x.ts ora-my`), tiga kali masing-masing; mg-sql run pertama diambil dari run gabungan itu (8/8).
 
-## Kegagalan
+## Ketahanan mg-sql: 2 GAGAL (juga di `main`)
+
+```
+[mg-sql target_bentrok_unik] GAGAL: skenario error: Incorrect syntax near '('.
+[mg-sql nilai_ekstrem] GAGAL: 0 sama, 0 error record, 14 beda/hilang tanpa error; 2000 baris normal ikut gagal; job running
+```
+
+- `target_bentrok_unik`: skenario sendiri gagal membuat indeks unik tambahan di target SQL Server (galat sintaks dari
+  pernyataan skenario), sebelum ada yang diuji. Dugaan: dialek SQL Server di `scripts/ketahanan.ts` (skrip).
+- `nilai_ekstrem`: koleksi MongoDB dengan tipe campuran (mis. `qty` berisi angka dan teks "tiga", `updated_at` berisi
+  tanggal dan teks "bukan tanggal"). Di target SQL Server nilainya tersimpan sebagai teks JSON: `item-700001` menjadi
+  `"item-700001"`, tanggal menjadi `"2021-06-09T02:26:41.000Z"`, termasuk 2000 baris normal, di snapshot maupun
+  CDC. Tidak ada baris hilang yang terlihat; perbedaannya bentuk nilai. Dugaan: kolom bertipe campuran dari MongoDB
+  dipetakan ke kolom JSON di SQL Server, dan apakah itu benar (aplikasi) atau pembanding skenario yang tidak membaca
+  JSON (skrip) belum dipastikan. Berbeda dari A1 (tidak ada hubungannya dengan checkpoint CDC).
+- **Pembanding `main`**: dua skenario yang sama dijalankan dengan `runner.ts` dari `main` (sisa `server/src` identik
+  dengan main; berkas dikembalikan sesudahnya): `target_bentrok_unik` GAGAL dengan pesan yang sama; `nilai_ekstrem`
+  GAGAL "0 sama, 2 error record, 12 beda/hilang tanpa error; 2000 baris normal ikut gagal". Jadi keduanya sudah ada
+  sebelum perbaikan. Selisih kecil (2 error record di main, 0 dengan perbaikan; 12 vs 14 beda) belum diselidiki;
+  skenario hanya berjalan ±34–48 detik. Berkas: `hasil-a1/pembanding-main-ketahanan-mg-sql.log`.
+
+## Cacat skrip x.ts (langkah 2 run pertama)
 
 ```
 GAGAL ora-my:penyiapan (0s): Error: ORA-00904: "kode": invalid identifier
@@ -42,4 +67,4 @@ GAGAL ora-my:penyiapan (0s): Error: ORA-00904: "kode": invalid identifier
 
 ## Lingkungan
 
-`free -h` (tersedia): langkah 1 3,0 GiB; langkah 2 2,7 GiB. Tidak ada OOM. Produksi tidak di-restart.
+`free -h` per langkah di `hasil-a1/free.txt` (tersedia terendah 2,5 GiB). Tidak ada OOM. Produksi tidak di-restart.
