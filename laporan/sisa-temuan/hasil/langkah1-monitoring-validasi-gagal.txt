@@ -1,0 +1,9 @@
+# Validasi full yang gagal di suite penuh 26-12-2026 (monitoring.test.ts), dibaca dari rm_meta_mon.validations
+# sebelum database itu dibuat ulang oleh run diagnosis; disalin dari keluaran psql saat itu (bukan ekspor utuh).
+status: failed, started_at 2026-12-26 20:48:15+07
+summary: {"failed": 1, "passed": 1, "tables": 2, "errored": 0, "compared": 150318, "mismatched": 141}
+public.big   failed  mismatched 141, missing 0, extra 0, compared 150000
+             notes: "CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah."
+             contoh (25 pertama): id 79..103 kolom n, target = id, sumber = id + 1 ("Nilai berbeda")
+public.small passed
+Sesudah tes: mon_src.big dan mon_tgt.big masing-masing 150000 baris, sum(n) 11250075218, 218 baris n<>id di keduanya.

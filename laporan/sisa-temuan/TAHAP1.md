@@ -39,6 +39,6 @@ contoh: id 79 kolom n target 79, sumber 80; id 80 target 80, sumber 81; … beru
   dipastikan. Bergantung waktu (1/4); suite penuh uji ulang A1 sebelumnya lolos.
 - Tidak berhubungan dengan perubahan di cabang ini (konektor SQL Server/Oracle, skenario ketahanan, README).
 
-Bukti: `hasil/langkah1-suite-penuh.txt`, `hasil/langkah1-monitoring-validasi-gagal.json` (hasil validasi lengkap dari
-database metadata tes), `hasil/langkah1-monitoring-ulang-{1,2,3}.txt`; langkah 2–4: `hasil/langkah2-prasyarat-sqlserver.txt`,
+Bukti: `hasil/langkah1-suite-penuh.txt`, `hasil/langkah1-monitoring-validasi-gagal.txt` (ringkasan validasi yang dibaca dari
+database metadata tes sebelum dibuat ulang), `hasil/langkah1-monitoring-ulang-{1,2,3}.txt`; langkah 2–4: `hasil/langkah2-prasyarat-sqlserver.txt`,
 `hasil/l3-*.log`, `hasil/l4-*.log`, `hasil/ketahanan/*.json`.
