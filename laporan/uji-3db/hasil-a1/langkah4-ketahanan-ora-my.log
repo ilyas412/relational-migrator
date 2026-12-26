@@ -1,0 +1,74 @@
+[ora-my ddl_tambah_kolom +0s] mulai: Kolom baru ditambahkan di sumber saat CDC (ADD COLUMN / field baru)
+[ora-my ddl_tambah_kolom +31s] LOLOS: kolom baru ikut tereplikasi
+[ora-my ddl_hapus_kolom +31s] mulai: Kolom dihapus di sumber saat CDC (DROP COLUMN / $unset)
+[ora-my ddl_hapus_kolom +46s] LOLOS: replikasi tetap jalan setelah kolom dihapus
+[ora-my ddl_ganti_nama_kolom +46s] mulai: Kolom diganti nama di sumber saat CDC (RENAME COLUMN / $rename)
+[ora-my ddl_ganti_nama_kolom +65s] LOLOS: nilai kolom yang diganti nama tetap sampai
+[ora-my ddl_ubah_tipe +65s] mulai: Tipe kolom diperbesar di sumber (int → bigint) lalu diisi nilai di luar int32
+[ora-my ddl_ubah_tipe +79s] LOLOS: nilai > int32 tersalin persis
+[ora-my ddl_perlebar_teks +79s] mulai: Panjang varchar diperbesar di sumber (100 → 400) lalu diisi teks 300 karakter
+[ora-my ddl_perlebar_teks +93s] LOLOS: teks panjang tersalin persis
+[ora-my ddl_truncate +93s] mulai: TRUNCATE tabel sumber saat CDC (Mongo: deleteMany semua dokumen)
+[ora-my ddl_truncate +107s] LOLOS: target ikut dikosongkan
+[ora-my ddl_hapus_tabel +107s] mulai: Tabel lain dalam pipeline di-DROP di sumber saat CDC
+[ora-my ddl_hapus_tabel +124s] LOLOS: tabel lain tetap tereplikasi; drop tidak ditandai di job
+[ora-my ddl_tabel_baru +124s] mulai: Tabel baru (di luar pipeline) dibuat dan diisi di sumber saat CDC
+[ora-my ddl_tabel_baru +140s] LOLOS: job tidak terganggu tabel baru
+[ora-my ddl_ganti_nama_tabel +140s] mulai: Tabel lain dalam pipeline diganti nama di sumber saat CDC
+[ora-my ddl_ganti_nama_tabel +156s] LOLOS: tabel lain tetap tereplikasi; rename tidak ditandai di job
+[ora-my ddl_saat_snapshot +156s] mulai: ADD COLUMN + DROP COLUMN di sumber saat snapshot masih berjalan
+[ora-my ddl_saat_snapshot +180s] LOLOS: snapshot+CDC benar, kolom baru ikut
+[ora-my throughput_cdc +180s] mulai: Throughput CDC: 3.000 transaksi kecil vs 1 transaksi berisi 3.000 baris
+[ora-my throughput_cdc +341s] LOLOS: 3.000 insert kecil: ~52 baris/dtk; 1 transaksi 3.000 insert: identik 5.3 dtk setelah commit (~548 baris/dtk); 1.500 update + 499 delete kecil: ditulis 80.5 dtk, identik 2.8 dtk kemudian (~24 op/dtk)
+[ora-my backlog_setelah_jeda +341s] mulai: Mengejar backlog: 6.000 transaksi kecil ditulis selama job dijeda, lalu dilanjutkan
+[ora-my backlog_setelah_jeda +461s] LOLOS: 6.000 transaksi tertunda diterapkan dalam 7.2 dtk (~832 transaksi/dtk)
+[ora-my target_kolom_dihapus +461s] mulai: DBA menghapus kolom di tabel target saat CDC
+[ora-my target_kolom_dihapus +540s] TERTANGANI: replikasi berhenti; ditandai: Unknown column 'note' in 'field list'
+[ora-my target_baris_dihapus +540s] mulai: Baris dihapus manual di target, lalu baris itu diubah di sumber
+[ora-my target_baris_dihapus +556s] LOLOS: baris yang hilang di target dipulihkan dari update
+[ora-my target_bentrok_unik +556s] mulai: Target punya indeks unik tambahan; sumber menyisipkan nilai yang bentrok
+[ora-my target_bentrok_unik +584s] LOLOS: hanya baris bentrok yang masuk error records; baris lain tersalin
+[ora-my target_terkunci +584s] mulai: Tabel target dikunci 30 dtk (LOCK) saat sumber terus ditulis
+[ora-my target_terkunci +630s] LOLOS: menyusul 3 dtk setelah kunci dilepas
+[ora-my target_mati +630s] mulai: Server target mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC
+[ora-my target_mati +752s] LOLOS: pulih dan identik 56 dtk setelah target kembali (gangguan 51 dtk)
+[ora-my ddl_saat_jeda +752s] mulai: DDL di sumber saat job dijeda (ADD + DROP COLUMN), lalu dilanjutkan
+[ora-my ddl_saat_jeda +772s] LOLOS: setelah dilanjutkan, perubahan struktur diikuti dan kolom baru terisi
+[ora-my target_tabel_dihapus +772s] mulai: DBA menghapus tabel/koleksi target saat CDC
+[ora-my target_tabel_dihapus +799s] TERTANGANI: ditandai: Tabel/koleksi target kt_items dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih "Ulangi snapshot" untuk menyalin ulang.
+[ora-my nama_aneh +799s] mulai: Nama tabel/kolom dengan spasi, huruf besar, kata kunci SQL, tanda minus; kunci gabungan
+[ora-my nama_aneh +815s] LOLOS: isi sama (target: "kt Pesanan-Ä")
+[ora-my dua_job_satu_sumber +815s] mulai: Dua job CDC membaca tabel sumber yang sama ke dua target berbeda
+[ora-my dua_job_satu_sumber +837s] LOLOS: kedua job tersinkron tanpa saling mengganggu
+[ora-my sumber_mati +837s] mulai: Server sumber mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC
+[ora-my sumber_mati +1407s] LOLOS: pulih dan identik 290 dtk setelah sumber kembali (gangguan 259 dtk)
+[ora-my putus_replikasi +1407s] mulai: Koneksi replikasi diputus paksa (terminate walsender / KILL binlog dump / jaringan 8 dtk)
+[ora-my putus_replikasi +1437s] LOLOS: pulih, identik 11 dtk kemudian
+[ora-my api_mati_cdc +1437s] mulai: Proses aplikasi dibunuh (kill -9) saat menerapkan transaksi besar CDC
+[ora-my api_mati_cdc +1463s] LOLOS: tanpa hilang/ganda, identik 3 dtk setelah restart
+[ora-my api_mati_snapshot +1463s] mulai: Proses aplikasi dibunuh (kill -9) di tengah snapshot
+[ora-my api_mati_snapshot +1484s] LOLOS: snapshot diulang/dilanjutkan tanpa hilang/ganda
+[ora-my tulis_saat_snapshot +1484s] mulai: Sumber terus ditulis (insert/update/delete) selama snapshot
+[ora-my tulis_saat_snapshot +1512s] LOLOS: 25 putaran tulis selama snapshot; hasil konsisten
+[ora-my transaksi_terbuka +1512s] mulai: Transaksi sumber terbuka lama saat job dimulai, di-commit 30 dtk kemudian
+[ora-my transaksi_terbuka +1548s] LOLOS: isi transaksi yang terbuka saat snapshot tidak hilang
+[ora-my transaksi_besar +1548s] mulai: Satu transaksi besar: 12.000 sisipan + 2.000 ubah
+[ora-my transaksi_besar +1571s] LOLOS: identik 8 dtk setelah commit
+[ora-my baris_panas +1571s] mulai: Baris panas: 300 update beruntun, hapus+sisip ulang kunci sama, ubah kunci, sisip+hapus dalam satu transaksi
+[ora-my baris_panas +1613s] LOLOS: urutan perubahan benar
+[ora-my kredensial_diganti +1613s] mulai: Password user sumber diganti saat CDC; koneksi diperbarui lalu job dilanjutkan
+[ora-my kredensial_diganti +1651s] LOLOS: masalah autentikasi ditandai jelas; setelah password diperbarui job menyusul tanpa hilang
+[ora-my log_hilang_saat_jeda +1651s] mulai: Saat job dijeda, log perubahan sumber hilang (slot di-drop / binlog di-purge); lalu job dilanjutkan
+[ora-my log_hilang_saat_jeda +1751s] TERTANGANI: job berhenti dengan pesan: ORA-01284: file /opt/oracle/oradata/FREE/arch/1_328_1249586010.dbf cannot be opened
+ORA-00308: cannot open archived log '/opt/oracle/oradata/FREE/arch/1_328_1249586010.dbf'
+ORA-27037: unable to obtain file status
+Linux-x86_64 Error: 2: No such file or directory
+Additional information: 7
+ORA-06512: at "SYS.DBMS_LOGMNR", line 78
+ORA-06512: at line 1
+Help: https://docs.orac
+[ora-my nilai_ekstrem +1751s] mulai: Nilai ekstrem/aneh khas mesin sumber (snapshot dan CDC)
+[ora-my nilai_ekstrem +1778s] LOLOS: 14 sama, 0 error record, 0 beda/hilang tanpa error; 0 baris normal ikut gagal; job running
+[ora-my tanpa_kunci_primer +1778s] mulai: Tabel tanpa primary key ikut dipilih; sumber melakukan UPDATE/DELETE saat CDC
+[ora-my tanpa_kunci_primer +1799s] LOLOS: isi tabel tanpa PK sama (multiset)
+[ora-my - +1799s] ringkasan ora-my: {"LOLOS":30,"TERTANGANI":3}

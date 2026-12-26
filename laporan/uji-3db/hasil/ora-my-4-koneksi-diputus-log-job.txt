@@ -1,0 +1,33 @@
+19:52:42.695|info|Job dimulai di worker test-4517 (run ke-1)
+19:52:42.760|info|CDC disiapkan
+19:52:42.761|info|Snapshot 4 tabel (paralel 2)
+19:52:43.295|info|Snapshot RM_QX_ORA_MY_SRC.C selesai: 200 baris ditulis dalam 238 ms
+19:52:43.343|info|Snapshot RM_QX_ORA_MY_SRC.P selesai: 50 baris ditulis dalam 286 ms
+19:52:43.366|info|Snapshot RM_QX_ORA_MY_SRC.S selesai: 30 baris ditulis dalam 44 ms
+19:52:45.534|info|Snapshot RM_QX_ORA_MY_SRC.T selesai: 2.003 baris ditulis dalam 2,2 dtk
+19:52:45.535|info|Snapshot selesai untuk semua tabel
+19:52:45.535|info|Yang disalin hanya baris dan kunci utama: indeks, unik, foreign key, default, check, dan sequence/identity/AUTO_INCREMENT tidak dibuat di target. Ambil skrip SQL-nya di tab "Siap pindah" dan jalankan sendiri sebelum aplikasi dialihkan.
+19:52:45.538|info|CDC dimulai dari SCN 25413299
+19:52:46.609|info|CDC idle, sudah sinkron dengan sumber
+19:52:49.611|info|CDC mengalir · lag 2,6 dtk
+19:52:51.613|info|CDC idle, sudah sinkron dengan sumber
+19:52:55.619|info|CDC mengalir · lag 3,6 dtk
+19:52:56.620|info|CDC idle, sudah sinkron dengan sumber
+19:53:00.713|info|Job dijeda
+19:53:01.354|info|Job dimulai di worker test-4517 (run ke-2)
+19:53:01.356|info|CDC dilanjutkan dari checkpoint SCN 25416781 · commit 25416733
+19:53:03.447|info|CDC idle, sudah sinkron dengan sumber
+19:53:05.028|error|Job gagal: NJS-500: connection to Oracle Database was closed or broken
+NJS-521: connection to host 127.0.0.1 port 33735 received end-of-file on communication channel. (CONNECTION_ID=SOLa3tbkN3dpVECyiVEfTA==)
+19:53:05.034|warn|Koneksi terputus / gangguan sementara: NJS-500: connection to Oracle Database was closed or broken
+NJS-521: connection to host 127.0.0.1 port 33735 received end-of-file on communication channel. (CONNECTION_ID=SOLa3tbkN3dpVECyiVEfTA==). Dicoba lagi otomatis dalam 10 detik (percobaan 1/5) dan lanjut 
+19:53:15.394|info|Menyambung kembali setelah gangguan (percobaan ulang ke-1); melanjutkan dari checkpoint terakhir
+19:53:15.394|info|Job dimulai di worker test-4517 (run ke-3)
+19:53:15.396|info|CDC dilanjutkan dari checkpoint SCN 25416941 · commit 25416896
+19:53:16.262|error|Job gagal: Connection lost: The server closed the connection.
+19:53:16.266|warn|Koneksi terputus / gangguan sementara: Connection lost: The server closed the connection.. Dicoba lagi otomatis dalam 30 detik (percobaan 2/5) dan lanjut dari checkpoint terakhir
+19:53:46.466|info|Menyambung kembali setelah gangguan (percobaan ulang ke-2); melanjutkan dari checkpoint terakhir
+19:53:46.467|info|Job dimulai di worker test-4517 (run ke-4)
+19:53:46.469|info|CDC dilanjutkan dari checkpoint SCN 25417055
+19:53:52.544|info|CDC idle, sudah sinkron dengan sumber
+20:08:47.117|info|Statistik CDC: 0 perubahan dalam 15 menit terakhir · lag 0 ms · checkpoint SCN 25431889 · commit 25417055

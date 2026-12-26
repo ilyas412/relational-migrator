@@ -1,0 +1,56 @@
+LOLOS pg-sql:1-snapshot (11s): status=running openErrors=0; validasi passed; 
+LOLOS pg-sql:2-cdc (6s): status=running openErrors=0; validasi passed; 
+LOLOS pg-sql:3-jeda-lanjut (3s): status=running openErrors=0; 
+LOLOS pg-sql:4-koneksi-diputus (12s): 6 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS pg-sql:5-aplikasi-mati-paksa (6s): status=running openErrors=0; 
+LOLOS pg-sql:6-baris-gagal-coba-ulang (12s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS pg-sql:7-selesai-dan-siap-pindah (1s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS pg-sql:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS sql-pg:1-snapshot (4s): status=running openErrors=0; validasi passed; 
+LOLOS sql-pg:2-cdc (11s): status=running openErrors=0; validasi passed; 
+LOLOS sql-pg:3-jeda-lanjut (4s): status=running openErrors=0; 
+LOLOS sql-pg:4-koneksi-diputus (15s): 14 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS sql-pg:5-aplikasi-mati-paksa (7s): status=running openErrors=0; 
+LOLOS sql-pg:6-baris-gagal-coba-ulang (12s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS sql-pg:7-selesai-dan-siap-pindah (2s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS sql-pg:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS sql-ora:1-snapshot (8s): status=running openErrors=0; validasi passed; 
+LOLOS sql-ora:2-cdc (9s): status=running openErrors=0; validasi passed; 
+LOLOS sql-ora:3-jeda-lanjut (4s): status=running openErrors=0; 
+LOLOS sql-ora:4-koneksi-diputus (16s): 14 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS sql-ora:5-aplikasi-mati-paksa (7s): status=running openErrors=0; 
+LOLOS sql-ora:6-baris-gagal-coba-ulang (13s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS sql-ora:7-selesai-dan-siap-pindah (2s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS sql-ora:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS ora-sql:1-snapshot (9s): status=running openErrors=0; validasi passed; 
+LOLOS ora-sql:2-cdc (13s): status=running openErrors=0; validasi passed; 
+LOLOS ora-sql:3-jeda-lanjut (5s): status=running openErrors=0; 
+LOLOS ora-sql:4-koneksi-diputus (46s): 12 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS ora-sql:5-aplikasi-mati-paksa (14s): status=running openErrors=0; 
+LOLOS ora-sql:6-baris-gagal-coba-ulang (14s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS ora-sql:7-selesai-dan-siap-pindah (5s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS ora-sql:8-sumber-sama-dengan-target (1s): ditolak; baris sumber 50 → 50
+LOLOS ora-pg:1-snapshot (6s): status=running openErrors=0; validasi passed; 
+LOLOS ora-pg:2-cdc (12s): status=running openErrors=0; validasi passed; 
+LOLOS ora-pg:3-jeda-lanjut (5s): status=running openErrors=0; 
+LOLOS ora-pg:4-koneksi-diputus (15s): 6 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS ora-pg:5-aplikasi-mati-paksa (10s): status=running openErrors=0; 
+LOLOS ora-pg:6-baris-gagal-coba-ulang (13s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS ora-pg:7-selesai-dan-siap-pindah (5s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS ora-pg:8-sumber-sama-dengan-target (1s): ditolak; baris sumber 50 → 50
+LOLOS mg-pg:1-snapshot (3s): status=running openErrors=0; validasi passed; 
+LOLOS mg-pg:2-cdc (5s): status=running openErrors=0; validasi passed; 
+LOLOS mg-pg:3-jeda-lanjut (3s): status=running openErrors=0; 
+LOLOS mg-pg:4-koneksi-diputus (12s): 8 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS mg-pg:5-aplikasi-mati-paksa (7s): status=running openErrors=0; 
+LOLOS mg-pg:6-baris-gagal-coba-ulang (12s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS mg-pg:7-selesai-dan-siap-pindah (1s): status=completed openErrors=0; insert tanpa id tidak diuji (sumber MongoDB); kode ganda tidak diuji (sumber MongoDB); FK salah tidak diuji (sumber MongoDB); 
+LOLOS mg-pg:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+LOLOS pg-mg:1-snapshot (15s): status=running openErrors=0; validasi passed; 
+LOLOS pg-mg:2-cdc (5s): status=running openErrors=0; validasi passed; 
+LOLOS pg-mg:3-jeda-lanjut (4s): status=running openErrors=0; 
+LOLOS pg-mg:4-koneksi-diputus (12s): 4 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS pg-mg:5-aplikasi-mati-paksa (9s): status=running openErrors=0; 
+INFO  pg-mg:6-baris-gagal-coba-ulang (0s): dilewati: target MongoDB
+INFO  pg-mg:7-selesai-dan-siap-pindah (0s): status=completed openErrors=0; skrip MongoDB: db.getCollection("p").createIndex({ "kode": 1 }, { name: "p_kode_key", unique: true })
+LOLOS pg-mg:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50

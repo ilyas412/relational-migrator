@@ -1,0 +1,10 @@
+LOLOS ora-pg:1-snapshot (9s): status=running openErrors=0; validasi passed; 
+LOLOS ora-pg:2-cdc (11s): status=running openErrors=0; validasi passed; 
+LOLOS ora-pg:3-jeda-lanjut (4s): status=running openErrors=0; 
+LOLOS ora-pg:4-koneksi-diputus (45s): 10 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS ora-pg:5-aplikasi-mati-paksa (9s): status=running openErrors=0; 
+LOLOS ora-pg:6-baris-gagal-coba-ulang (13s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS ora-pg:7-selesai-dan-siap-pindah (12s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS ora-pg:8-sumber-sama-dengan-target (2s): ditolak; baris sumber 50 → 50
+GAGAL pg-ora:1-snapshot (487s): status=running openErrors=0; validasi passed; baca gagal: ORA-22849: Type BLOB is not supported for this function or operator.
+Help: https://docs.oracle.com/error-help/db/ora-22849/

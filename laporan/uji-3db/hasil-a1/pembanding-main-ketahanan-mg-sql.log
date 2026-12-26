@@ -1,0 +1,5 @@
+[mg-sql target_bentrok_unik +0s] mulai: Target punya indeks unik tambahan; sumber menyisipkan nilai yang bentrok
+[mg-sql target_bentrok_unik +13s] GAGAL: skenario error: Incorrect syntax near '('.
+[mg-sql nilai_ekstrem +13s] mulai: Nilai ekstrem/aneh khas mesin sumber (snapshot dan CDC)
+[mg-sql nilai_ekstrem +48s] GAGAL: 0 sama, 2 error record, 12 beda/hilang tanpa error; 2000 baris normal ikut gagal; job running
+[mg-sql - +48s] ringkasan mg-sql: {"GAGAL":2}

@@ -1,0 +1,67 @@
+[pg-pg ddl_tambah_kolom +0s] mulai: Kolom baru ditambahkan di sumber saat CDC (ADD COLUMN / field baru)
+[pg-pg ddl_tambah_kolom +14s] LOLOS: kolom baru ikut tereplikasi
+[pg-pg ddl_hapus_kolom +14s] mulai: Kolom dihapus di sumber saat CDC (DROP COLUMN / $unset)
+[pg-pg ddl_hapus_kolom +27s] LOLOS: replikasi tetap jalan setelah kolom dihapus
+[pg-pg ddl_ganti_nama_kolom +27s] mulai: Kolom diganti nama di sumber saat CDC (RENAME COLUMN / $rename)
+[pg-pg ddl_ganti_nama_kolom +41s] LOLOS: nilai kolom yang diganti nama tetap sampai
+[pg-pg ddl_ubah_tipe +41s] mulai: Tipe kolom diperbesar di sumber (int → bigint) lalu diisi nilai di luar int32
+[pg-pg ddl_ubah_tipe +53s] LOLOS: nilai > int32 tersalin persis
+[pg-pg ddl_perlebar_teks +53s] mulai: Panjang varchar diperbesar di sumber (100 → 400) lalu diisi teks 300 karakter
+[pg-pg ddl_perlebar_teks +66s] LOLOS: teks panjang tersalin persis
+[pg-pg ddl_truncate +66s] mulai: TRUNCATE tabel sumber saat CDC (Mongo: deleteMany semua dokumen)
+[pg-pg ddl_truncate +78s] LOLOS: target ikut dikosongkan
+[pg-pg ddl_hapus_tabel +78s] mulai: Tabel lain dalam pipeline di-DROP di sumber saat CDC
+[pg-pg ddl_hapus_tabel +92s] LOLOS: tabel lain tetap tereplikasi; drop tidak ditandai di job
+[pg-pg ddl_tabel_baru +92s] mulai: Tabel baru (di luar pipeline) dibuat dan diisi di sumber saat CDC
+[pg-pg ddl_tabel_baru +102s] LOLOS: job tidak terganggu tabel baru
+[pg-pg ddl_ganti_nama_tabel +102s] mulai: Tabel lain dalam pipeline diganti nama di sumber saat CDC
+[pg-pg ddl_ganti_nama_tabel +115s] LOLOS: tabel lain tetap tereplikasi; rename tidak ditandai di job
+[pg-pg ddl_saat_snapshot +115s] mulai: ADD COLUMN + DROP COLUMN di sumber saat snapshot masih berjalan
+[pg-pg ddl_saat_snapshot +127s] LOLOS: snapshot+CDC benar, kolom baru ikut
+[pg-pg throughput_cdc +127s] mulai: Throughput CDC: 3.000 transaksi kecil vs 1 transaksi berisi 3.000 baris
+[pg-pg throughput_cdc +150s] LOLOS: 3.000 insert kecil: ~962 baris/dtk; 1 transaksi 3.000 insert: identik 2.2 dtk setelah commit (~1330 baris/dtk); 1.500 update + 499 delete kecil: ditulis 6.6 dtk, identik 2.2 dtk kemudian (~226 op/dtk)
+[pg-pg backlog_setelah_jeda +150s] mulai: Mengejar backlog: 6.000 transaksi kecil ditulis selama job dijeda, lalu dilanjutkan
+[pg-pg backlog_setelah_jeda +165s] LOLOS: 6.000 transaksi tertunda diterapkan dalam 2.1 dtk (~2808 transaksi/dtk)
+[pg-pg target_kolom_dihapus +165s] mulai: DBA menghapus kolom di tabel target saat CDC
+[pg-pg target_kolom_dihapus +241s] TERTANGANI: replikasi berhenti; ditandai: column "note" of relation "kt_items" does not exist
+[pg-pg target_baris_dihapus +241s] mulai: Baris dihapus manual di target, lalu baris itu diubah di sumber
+[pg-pg target_baris_dihapus +253s] LOLOS: baris yang hilang di target dipulihkan dari update
+[pg-pg target_bentrok_unik +253s] mulai: Target punya indeks unik tambahan; sumber menyisipkan nilai yang bentrok
+[pg-pg target_bentrok_unik +277s] LOLOS: hanya baris bentrok yang masuk error records; baris lain tersalin
+[pg-pg target_terkunci +277s] mulai: Tabel target dikunci 30 dtk (LOCK) saat sumber terus ditulis
+[pg-pg target_terkunci +317s] LOLOS: menyusul 0 dtk setelah kunci dilepas
+[pg-pg target_mati +317s] mulai: Server target mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC
+[pg-pg target_mati +345s] LOLOS: pulih dan identik 14 dtk setelah target kembali (gangguan 4 dtk)
+[pg-pg ddl_saat_jeda +345s] mulai: DDL di sumber saat job dijeda (ADD + DROP COLUMN), lalu dilanjutkan
+[pg-pg ddl_saat_jeda +366s] LOLOS: setelah dilanjutkan, perubahan struktur diikuti dan kolom baru terisi
+[pg-pg target_tabel_dihapus +366s] mulai: DBA menghapus tabel/koleksi target saat CDC
+[pg-pg target_tabel_dihapus +390s] TERTANGANI: ditandai: Tabel/koleksi target kt_items dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih "Ulangi snapshot" untuk menyalin ulang.
+[pg-pg nama_aneh +390s] mulai: Nama tabel/kolom dengan spasi, huruf besar, kata kunci SQL, tanda minus; kunci gabungan
+[pg-pg nama_aneh +403s] LOLOS: isi sama (target: "kt Pesanan-Ä")
+[pg-pg dua_job_satu_sumber +403s] mulai: Dua job CDC membaca tabel sumber yang sama ke dua target berbeda
+[pg-pg dua_job_satu_sumber +421s] LOLOS: kedua job tersinkron tanpa saling mengganggu
+[pg-pg sumber_mati +421s] mulai: Server sumber mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC
+[pg-pg sumber_mati +450s] LOLOS: pulih dan identik 16 dtk setelah sumber kembali (gangguan 3 dtk)
+[pg-pg putus_replikasi +450s] mulai: Koneksi replikasi diputus paksa (terminate walsender / KILL binlog dump / jaringan 8 dtk)
+[pg-pg putus_replikasi +473s] LOLOS: pulih, identik 12 dtk kemudian
+[pg-pg api_mati_cdc +473s] mulai: Proses aplikasi dibunuh (kill -9) saat menerapkan transaksi besar CDC
+[pg-pg api_mati_cdc +490s] LOLOS: tanpa hilang/ganda, identik 2 dtk setelah restart
+[pg-pg api_mati_snapshot +490s] mulai: Proses aplikasi dibunuh (kill -9) di tengah snapshot
+[pg-pg api_mati_snapshot +503s] LOLOS: snapshot diulang/dilanjutkan tanpa hilang/ganda
+[pg-pg tulis_saat_snapshot +503s] mulai: Sumber terus ditulis (insert/update/delete) selama snapshot
+[pg-pg tulis_saat_snapshot +532s] LOLOS: 474 putaran tulis selama snapshot; hasil konsisten
+[pg-pg transaksi_terbuka +532s] mulai: Transaksi sumber terbuka lama saat job dimulai, di-commit 30 dtk kemudian
+[pg-pg transaksi_terbuka +571s] LOLOS: isi transaksi yang terbuka saat snapshot tidak hilang
+[pg-pg transaksi_besar +571s] mulai: Satu transaksi besar: 12.000 sisipan + 2.000 ubah
+[pg-pg transaksi_besar +583s] LOLOS: identik 2 dtk setelah commit
+[pg-pg baris_panas +583s] mulai: Baris panas: 300 update beruntun, hapus+sisip ulang kunci sama, ubah kunci, sisip+hapus dalam satu transaksi
+[pg-pg baris_panas +598s] LOLOS: urutan perubahan benar
+[pg-pg kredensial_diganti +598s] mulai: Password user sumber diganti saat CDC; koneksi diperbarui lalu job dilanjutkan
+[pg-pg kredensial_diganti +622s] LOLOS: masalah autentikasi ditandai jelas; setelah password diperbarui job menyusul tanpa hilang
+[pg-pg log_hilang_saat_jeda +622s] mulai: Saat job dijeda, log perubahan sumber hilang (slot di-drop / binlog di-purge); lalu job dilanjutkan
+[pg-pg log_hilang_saat_jeda +714s] TERTANGANI: job berhenti dengan pesan: Slot replikasi rm_slot_32_bccbe8a99432 tidak ada lagi di sumber (mungkin dihapus manual). Perubahan sejak posisi terakhir tidak bisa diambil; pilih "Ulangi snapshot" agar slot baru dibuat dan data disalin ulang.
+[pg-pg nilai_ekstrem +714s] mulai: Nilai ekstrem/aneh khas mesin sumber (snapshot dan CDC)
+[pg-pg nilai_ekstrem +738s] LOLOS: 14 sama, 0 error record, 0 beda/hilang tanpa error; 0 baris normal ikut gagal; job running
+[pg-pg tanpa_kunci_primer +738s] mulai: Tabel tanpa primary key ikut dipilih; sumber melakukan UPDATE/DELETE saat CDC
+[pg-pg tanpa_kunci_primer +744s] TERTANGANI: job menolak dengan pesan jelas; UPDATE/DELETE di sumber tetap jalan. Pesan: job gagal: Tabel tanpa primary key harus diberi REPLICA IDENTITY FULL sebelum CDC (jika tidak, UPDATE/DELETE di aplikasi sumber akan gagal): ALTER TABLE "public"."kt_nopk" REPLICA IDENTITY FULL;
+[pg-pg - +744s] ringkasan pg-pg: {"LOLOS":29,"TERTANGANI":4}

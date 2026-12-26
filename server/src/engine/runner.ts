@@ -1090,7 +1090,9 @@ export class JobRunner {
     }
 
     const doFlush = async () => {
-      if (!buffer.length) return
+      // QA A1: after a failed batch nothing later may be written or checkpointed — the checkpoint would move past the
+      // failed changes and they would never be read again. What is buffered is read again from the checkpoint.
+      if (fatal || !buffer.length) return
       const txs = buffer
       buffer = []
       bufferedEvents = 0
@@ -1204,6 +1206,8 @@ export class JobRunner {
     }
 
     const onIdle = (info: { position?: CdcPosition }) => {
+      // after a failed batch the reader's position is ahead of what is applied
+      if (fatal) return
       const now = Date.now()
       if (info.position) readThrough = info.position
       // only meaningful when everything read so far has been applied
@@ -1290,7 +1294,7 @@ export class JobRunner {
       }
 
       // checkpoint the idle position so the source can free its log and a restart starts close to the head
-      if (idlePosition && !buffer.length && applyingOldestMs === null && now - lastIdleSaveMs > 10_000) {
+      if (!fatal && idlePosition && !buffer.length && applyingOldestMs === null && now - lastIdleSaveMs > 10_000) {
         const pos = idlePosition
         idlePosition = null
         lastIdleSaveMs = now

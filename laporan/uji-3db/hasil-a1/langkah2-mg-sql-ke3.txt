@@ -1,0 +1,8 @@
+LOLOS mg-sql:1-snapshot (8s): status=running openErrors=0; validasi passed; 
+LOLOS mg-sql:2-cdc (9s): status=running openErrors=0; validasi passed; 
+LOLOS mg-sql:3-jeda-lanjut (4s): status=running openErrors=0; 
+LOLOS mg-sql:4-koneksi-diputus (20s): 6 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS mg-sql:5-aplikasi-mati-paksa (7s): status=running openErrors=0; 
+LOLOS mg-sql:6-baris-gagal-coba-ulang (13s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS mg-sql:7-selesai-dan-siap-pindah (1s): status=completed openErrors=0; insert tanpa id tidak diuji (sumber MongoDB); kode ganda tidak diuji (sumber MongoDB); FK salah tidak diuji (sumber MongoDB); 
+LOLOS mg-sql:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
