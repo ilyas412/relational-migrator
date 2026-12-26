@@ -385,6 +385,8 @@ ALTER ROLE db_owner ADD MEMBER rm_app;            -- atau db_ddladmin + db_dataw
 EXEC sys.sp_cdc_change_job @job_type = N'cleanup', @retention = 4320;
 ```
 
+**Nilai besar di tabel ber-CDC:** SQL Server membatasi nilai LOB yang boleh ditulis ke tabel ber-CDC (`max text repl size`, bawaan 65.536 byte). Tanpa diubah, aplikasi sumber gagal menulis nilai `nvarchar(max)`/`varbinary(max)`/`xml` yang lebih besar. Ubah sebagai sysadmin sebelum mengaktifkan CDC: `EXEC sp_configure 'max text repl size', -1; RECONFIGURE;` (halaman Prasyarat CDC memberi peringatan).
+
 Aplikasi **tidak pernah** mengaktifkan CDC, snapshot isolation, atau grant sendiri: halaman **Prasyarat CDC** memeriksa semuanya (edisi dan versi, snapshot isolation, CDC database, CDC per tabel, kolom yang belum ditangkap, job capture berjalan, retensi, hak `VIEW DATABASE STATE`) dan menampilkan perintah di atas untuk DBA. Untuk VM uji, `server/scripts/sqlserver-uji.sh` memasang SQL Server 2022 Developer di podman dan menyiapkan semua ini; `SQLSERVER_VERSI=2019` dan `SQLSERVER_EDISI=Express` memasang varian lain (container sendiri, port 1433 yang sama, hanya satu yang boleh hidup). Hasil uji 2019 dan Express: `laporan/sqlserver-2019/LAPORAN.md`.
 
 **Mengubah struktur tabel sumber** (prosedur DBA):

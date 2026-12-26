@@ -1562,7 +1562,11 @@ const scenarios: Scenario[] = [
       else if (tgtEng === "ora")
         // kolom teks dari MongoDB jadi CLOB di Oracle, dan CLOB tidak bisa diindeks langsung: indeks unik berbasis fungsi
         await sql("ora", TGT_DB, `CREATE UNIQUE INDEX kt_name_uniq ON KT_ITEMS(NAME)`).catch(() => sql("ora", TGT_DB, `CREATE UNIQUE INDEX kt_name_uniq ON KT_ITEMS(DBMS_LOB.SUBSTR(NAME, 200, 1))`))
-      else await sql(tgtEng, TGT_DB, tgtEng === "pg" ? `CREATE UNIQUE INDEX kt_name_uniq ON public.kt_items(name)` : `CREATE UNIQUE INDEX kt_name_uniq ON kt_items(name)`).catch(() => sql(tgtEng, TGT_DB, `CREATE UNIQUE INDEX kt_name_uniq ON kt_items(name(191))`))
+      else if (tgtEng === "sql") {
+        // nvarchar(max) tidak bisa menjadi kunci indeks di SQL Server: indeks pada kolom computed yang dipersisten
+        await sql("sql", TGT_DB, `ALTER TABLE kt_items ADD name_k AS CAST(name AS nvarchar(400)) PERSISTED`)
+        await sql("sql", TGT_DB, `CREATE UNIQUE INDEX kt_name_uniq ON kt_items(name_k)`)
+      } else await sql(tgtEng, TGT_DB, tgtEng === "pg" ? `CREATE UNIQUE INDEX kt_name_uniq ON public.kt_items(name)` : `CREATE UNIQUE INDEX kt_name_uniq ON kt_items(name)`).catch(() => sql(tgtEng, TGT_DB, `CREATE UNIQUE INDEX kt_name_uniq ON kt_items(name(191))`))
       const dup = newIds(1)[0]
       await insertRows(srcEng, SRC_DB, "kt_items", [item(dup, { name: "item-7" })])
       const ok = newIds(20)

@@ -237,7 +237,16 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
   async function mine(from: bigint, to: bigint, onRecord: (r: Row) => void): Promise<void> {
     const files = await logsFor(from, to)
     for (let i = 0; i < files.length; i++) {
-      await conn.execute(`BEGIN DBMS_LOGMNR.ADD_LOGFILE(LOGFILENAME => :n, OPTIONS => :o); END;`, { n: files[i].name, o: i === 0 ? 1 : 3 })
+      try {
+        await conn.execute(`BEGIN DBMS_LOGMNR.ADD_LOGFILE(LOGFILENAME => :n, OPTIONS => :o); END;`, { n: files[i].name, o: i === 0 ? 1 : 3 })
+      } catch (err) {
+        // still listed in V$ARCHIVED_LOG but the file itself is gone (deleted outside RMAN) or unreadable
+        const message = (err as Error).message.split("\n")[0]
+        if (!/ORA-01284|ORA-00308|ORA-27037/.test(message)) throw err
+        throw new ArchiveGoneError(
+          `File redo/archived log ${files[i].name} untuk SCN ${from} tidak bisa dibuka (${message}). Bila file itu sudah dihapus (retensi arsip/RMAN atau dihapus manual), CDC tidak bisa melanjutkan tanpa kehilangan perubahan: pilih "Ulangi snapshot". Bila file masih ada, perbaiki hak bacanya lalu pilih "Lanjutkan dari checkpoint".`
+        )
+      }
     }
     // 16 = DICT_FROM_ONLINE_CATALOG
     await conn.execute(`BEGIN DBMS_LOGMNR.START_LOGMNR(STARTSCN => :s, ENDSCN => :e, OPTIONS => 16); END;`, { s: from.toString(), e: to.toString() })
