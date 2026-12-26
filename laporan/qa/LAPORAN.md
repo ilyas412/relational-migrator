@@ -1,9 +1,13 @@
 # Laporan QA independen: kesiapan production
 
-> **26 Desember 2026: keputusan "layak" di bawah DITARIK sampai perbaikan A1 terpasang.** Uji `laporan/uji-3db/LAPORAN.md`
-> menemukan perubahan CDC hilang tanpa tanda saat penulisan ke target putus (A1). Terulang di PostgreSQL → PostgreSQL
-> (300 dari 410 baris), jadi berlaku untuk semua database. Perbaikan: `server/src/engine/runner.ts`, tes
-> `server/test/integration/cdc-write-failure.test.ts` (gagal sebelum, lolos sesudah).
+> **26 Desember 2026, `main` 721b107: A1 terpasang; LAYAK UNTUK PEMAKAIAN BERTAHAP (syarat di bawah tetap berlaku).**
+> A1 (perubahan CDC hilang tanpa tanda saat penulisan ke target putus) ada di dbb83a6, versi yang dinyatakan layak pada
+> 25 Desember; keputusan itu keliru dan sempat ditarik. Bukti ulang: `laporan/uji-3db/ULANG-A1.md` (mg-sql dan ora-my
+> masing-masing 3 run 8/8). Masih terbuka: (1) kolom MongoDB bertipe campuran disimpan sebagai teks JSON di SQL Server
+> (teks ikut berkutip): periksa tipe kolom di pemetaan; belum diuji apakah memilih tipe teks menyelesaikannya;
+> (2) `max text repl size` SQL Server belum disebut di README; (3) pesan log arsip hilang di Oracle masih mentah;
+> (4) skenario `target_bentrok_unik` gagal untuk target SQL Server karena sintaks skripnya, jadi belum teruji.
+> Belum ada migrasi production sungguhan.
 
 Tanggal 24 Desember 2026, kode `main` 52a1695. Dijalankan di sandbox terpisah dari VM: PostgreSQL 16.15, MySQL 8.0.46, Node 22, 2 CPU, RAM 7 GB. Skrip: `server/qa/*.ts` (`cd server && npx tsx qa/<berkas>.ts`, pilih kasus dengan `ONLY=<id>`).
 
