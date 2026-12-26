@@ -1,0 +1,6 @@
+# suite penuh (rc=1)
+     × CDC under load with the walsender and the target cut: no change lost, lag is measured and recorded 39459ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  test/integration/monitoring.test.ts > resume after a connection drop + GoldenGate-style lag > CDC under load with the walsender and the target cut: no change lost, lag is measured and recorded
+ Test Files  1 failed | 78 passed (79)
+      Tests  1 failed | 452 passed (453)
