@@ -1,0 +1,3 @@
+[pg-sql target_bentrok_unik +0s] mulai: Target punya indeks unik tambahan; sumber menyisipkan nilai yang bentrok
+[pg-sql target_bentrok_unik +35s] LOLOS: hanya baris bentrok yang masuk error records; baris lain tersalin
+[pg-sql - +35s] ringkasan pg-sql: {"LOLOS":1}
