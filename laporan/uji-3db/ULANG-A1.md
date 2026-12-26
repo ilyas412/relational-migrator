@@ -69,3 +69,42 @@ GAGAL ora-my:penyiapan (0s): Error: ORA-00904: "kode": invalid identifier
 ## Lingkungan
 
 `free -h` per langkah di `hasil-a1/free.txt` (tersedia terendah 2,5 GiB). Tidak ada OOM. Produksi tidak di-restart.
+
+## Tahap 2: pemasangan (26 Desember 2026)
+
+Dikerjakan atas permintaan pengguna untuk menyelesaikan A1, dengan dua GAGAL ketahanan mg-sql di atas sebagai butir
+terbuka (sudah ada di `main` sebelumnya, di luar A1).
+
+| Langkah | Hasil |
+| --- | --- |
+| PR | #52 dari `pr/a1-cdc-checkpoint` (= cabang ini tanpa `TUGAS-VM.md`, yang tidak pernah masuk `main`), di-merge sebagai **721b107** |
+| Job aktif | tidak ada (6 dibatalkan, 1 selesai); dicek sebelum pembaruan dan tepat sebelum restart |
+| Cadangan | `rm-cadangan.service` berhasil: `~/cadangan/portage-20261226-191340` (1,3 MB). Titik kembali kode: dbb83a6 |
+| Kode | `~/rm` fast-forward dbb83a6 → 721b107; pohon kerja bersih |
+| Dependensi, migrasi, `server/.env`, unit systemd | tidak berubah (`npm ci` dan migrasi tidak perlu) |
+| Build | `npm run build:all` berhasil; `ƒ /api/[...path]` dan `ƒ Proxy (Middleware)` ada |
+| Restart | `rm-api` dan `rm-web` 19:15:54 WIB; `nginx` aktif; tidak ada galat di journal `rm-api` |
+| Verifikasi | health 200, `/login` 200; login admin dan `/api/auth/me`, `/api/jobs`, `/api/connections`, `/api/pipelines`, `/api/dashboard` 200 di `http://127.0.0.1:3000`, `http://192.168.0.62:3000`, `https://192.168.0.62:8443` |
+
+Kembali ke versi sebelumnya: `cd ~/rm && git checkout dbb83a6 && npm run build:all`, lalu
+`sudo systemctl restart rm-api rm-web`. Tidak ada migrasi, jadi database metadata tidak perlu dipulihkan.
+
+### Job CDC produksi yang pernah mencatat "Koneksi terputus / gangguan sementara"
+
+Ketujuh job produksi diperiksa. Empat pernah mencatat pesan itu saat CDC berjalan, semuanya bagian dari uji E2E
+29 November (MySQL dan PostgreSQL sengaja dimatikan/di-restart), dan semuanya dibatalkan hari itu pukul 11:57:
+
+| Job | Sumber → target | Pesan putus | Kapan |
+| --- | --- | --- | --- |
+| `c2214fff` m2my | MongoDB `rm_e2e_src` → MySQL `uji_mysql` | 5 | 10:28–10:48 |
+| `db841e18` my2m | MySQL `uji_mysql` → MongoDB `rm_e2e_from_my` | 5 | 10:28–10:48 |
+| `bc970c80` m2pg | MongoDB `rm_e2e_src` → PostgreSQL `uji_target` | 1 | 10:48 |
+| `7c4731c6` pg2m | PostgreSQL `uji_sumber` → MongoDB `rm_e2e_from_pg` | 4 | 10:48–11:35 |
+
+Target keempat job ini bisa sudah kehilangan perubahan (perilaku sebelum perbaikan A1). Tidak ada job yang masih
+memakai target-target itu (semua job ke target tersebut dibatalkan, tidak ada yang aktif), jadi menurut tugas tidak ada
+target "yang masih dipakai" dan validasi full tidak dijalankan. Tidak ada yang dihapus, disalin ulang, atau ditulis ke
+produksi. Bila salah satu target itu ternyata dipakai, job-nya perlu snapshot ulang atau validasi full dulu.
+Job `1d85b902` nyata (selesai), `2362d1e8` big, dan `334ca3b9` fo tidak pernah mencatat pemutusan.
+
+**Berjalan di produksi: `main` 721b107.**
