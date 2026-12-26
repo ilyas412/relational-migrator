@@ -1,0 +1,8 @@
+LOLOS ora-my:1-snapshot (11s): status=running openErrors=0; validasi passed; 
+LOLOS ora-my:2-cdc (18s): status=running openErrors=0; validasi passed; 
+LOLOS ora-my:3-jeda-lanjut (4s): status=running openErrors=0; 
+LOLOS ora-my:4-koneksi-diputus (46s): 12 soket diputus; proses hidup; status=running openErrors=0; 
+LOLOS ora-my:5-aplikasi-mati-paksa (9s): status=running openErrors=0; 
+LOLOS ora-my:6-baris-gagal-coba-ulang (22s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS ora-my:7-selesai-dan-siap-pindah (17s): status=completed openErrors=0; insert tanpa id diterima (id 30 → 31); kode ganda ditolak; FK salah ditolak; 
+LOLOS ora-my:8-sumber-sama-dengan-target (1s): ditolak; baris sumber 50 → 50

@@ -1,0 +1,19 @@
+LOLOS mg-sql:1-snapshot (9s): status=running openErrors=0; validasi passed; 
+LOLOS mg-sql:2-cdc (10s): status=running openErrors=0; validasi passed; 
+LOLOS mg-sql:3-jeda-lanjut (3s): status=running openErrors=0; 
+LOLOS mg-sql:4-koneksi-diputus (12s): 8 soket diputus; proses hidup; status=queued openErrors=0 err=socket hang up; 
+LOLOS mg-sql:5-aplikasi-mati-paksa (14s): status=running openErrors=0; 
+LOLOS mg-sql:6-baris-gagal-coba-ulang (13s): baris gagal sebelum coba ulang=4; status=running openErrors=0; 
+LOLOS mg-sql:7-selesai-dan-siap-pindah (0s): status=completed openErrors=0; insert tanpa id tidak diuji (sumber MongoDB); kode ganda tidak diuji (sumber MongoDB); FK salah tidak diuji (sumber MongoDB); 
+LOLOS mg-sql:8-sumber-sama-dengan-target (0s): ditolak; baris sumber 50 → 50
+GAGAL ora-my:penyiapan (0s): Error: ORA-00904: "kode": invalid identifier
+Help: https://docs.oracle.com/error-help/db/ora-00904/
+    at Protocol._processMessage (/home/dev/rm-qa/server/node_modules/oracledb/lib/thin/protocol/protocol.js:204:17)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async ThinConnectionImpl._execute (/home/dev/rm-qa/server/node_modules/oracledb/lib/thin/connection.js:225:7)
+    at async ThinConnectionImpl.execute (/home/dev/rm-qa/server/node_modules/oracledb/lib/thin/connection.js:1109:14)
+    at async Connection.execute (/home/dev/rm-qa/server/node_modules/oracledb/lib/connection.js:1002:16)
+    at async Connection.execute (/home/dev/rm-qa/server/node_modules/oracledb/lib/util.js:298:16)
+    at async Module.oraExec (/home/dev/rm-qa/server/test/integration/oracle-helpers.ts:90:34)
+    at async direction (/home/dev/rm-qa/server/qa/x.ts:306:5)
+    at 
