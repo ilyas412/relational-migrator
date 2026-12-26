@@ -540,6 +540,21 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     })
     if (!info.CDC) return out
 
+    // QA A2: the server limit on LOB values in CDC-enabled tables makes the SOURCE application's own writes fail
+    const lob = await this.query<{ V: number }>(
+      `SELECT CAST(value_in_use AS int) AS V FROM sys.configurations WHERE name LIKE 'max text repl size%'`
+    ).catch(() => [])
+    if (lob.length && lob[0].V !== -1 && lob[0].V < 2147483647) {
+      out.push({
+        key: "max_text_repl_size",
+        label: "Batas nilai besar di tabel ber-CDC",
+        ok: false,
+        severity: "warning",
+        detail: `max text repl size = ${lob[0].V} byte: aplikasi sumber akan gagal menulis nilai (n)varchar(max), varbinary(max), xml, atau teks besar lain yang melebihi batas ini ke tabel yang CDC-nya aktif.`,
+        fix: "EXEC sp_configure 'max text repl size', -1;  -- sebagai sysadmin; berlaku untuk seluruh instance\nRECONFIGURE;",
+      })
+    }
+
     // capture instances of the job's tables
     const instances = await this.query<{ S: string; T: string; CI: string; NET: boolean }>(
       `SELECT s.name AS S, t.name AS T, ct.capture_instance AS CI, ct.supports_net_changes AS NET

@@ -1,0 +1,15 @@
+== langkah 1 2026-12-26 20:46:30
+               total        used        free      shared  buff/cache   available
+Mem:           7.5Gi       5.1Gi       327Mi       1.3Gi       3.5Gi       2.4Gi
+== langkah 2 2026-12-27 06:26:56
+               total        used        free      shared  buff/cache   available
+Mem:           7.5Gi       4.5Gi       920Mi       1.3Gi       3.5Gi       3.0Gi
+== l3 mg-sql target_bentrok_unik 2026-12-27 06:28:13
+               total        used        free      shared  buff/cache   available
+Mem:           7.5Gi       4.6Gi       744Mi       1.3Gi       3.5Gi       2.9Gi
+== l3 pg-sql target_bentrok_unik 2026-12-27 06:28:52
+               total        used        free      shared  buff/cache   available
+Mem:           7.5Gi       4.7Gi       635Mi       1.3Gi       3.6Gi       2.8Gi
+== l4 ora-pg log_hilang_saat_jeda 2026-12-27 06:29:28
+               total        used        free      shared  buff/cache   available
+Mem:           7.5Gi       4.8Gi       597Mi       1.3Gi       3.5Gi       2.7Gi

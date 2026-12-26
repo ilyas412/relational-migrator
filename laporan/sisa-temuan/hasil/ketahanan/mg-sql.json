@@ -1,0 +1,52 @@
+{
+  "arah": "mg-sql",
+  "sumber": "MongoDB",
+  "target": "SQL Server",
+  "updatedAt": "2026-12-26T23:28:52.001Z",
+  "scenarios": {
+    "target_bentrok_unik": {
+      "title": "Target punya indeks unik tambahan; sumber menyisipkan nilai yang bentrok",
+      "verdict": "LOLOS",
+      "note": "hanya baris bentrok yang masuk error records; baris lain tersalin",
+      "seconds": 36,
+      "teardown": [],
+      "details": {
+        "cmp": {
+          "same": false,
+          "sourceCount": 2021,
+          "targetCount": 2020,
+          "missing": 1,
+          "extra": 0,
+          "diffs": 0,
+          "examples": [
+            {
+              "key": "101000",
+              "masalah": "tidak ada di target"
+            }
+          ]
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 1,
+          "errorSamples": [
+            {
+              "table": "rm_mx_kt_mg_sql_src.kt_items",
+              "stage": "writer",
+              "op": "insert",
+              "error": "Cannot insert duplicate key row in object 'dbo.kt_items' with unique index 'kt_name_uniq'. The duplicate key value is (item-7)."
+            }
+          ],
+          "warnLogs": [
+            "warn: 1 baris gagal dan masuk daftar Baris gagal",
+            "warn: Jam server sumber tertinggal 46 dtk dari jam worker; lag CDC dikoreksi otomatis. Sinkronkan jam (NTP) di server sumber."
+          ],
+          "cdc": "{\"start\":{\"at\":{\"i\":2,\"t\":1798327655}},\"position\":{\"token\":{\"_data\":\"826B304D74000000062B042C0100296E5A10042CE5A5ABDBDB4C609F77E0E8E4D7D647463C6F7065726174696F6E54797065003C7570646174650046646F63756D656E744B657900461E5F6964002B3A000004\"}},\"resources\":{},\"positionLabel\":\"resume token @ 2026-12-26 23:27:48Z #6\"}"
+        }
+      }
+    }
+  }
+}

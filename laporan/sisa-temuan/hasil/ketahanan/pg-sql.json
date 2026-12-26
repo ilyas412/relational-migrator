@@ -1,0 +1,51 @@
+{
+  "arah": "pg-sql",
+  "sumber": "PostgreSQL",
+  "target": "SQL Server",
+  "updatedAt": "2026-12-26T23:29:28.839Z",
+  "scenarios": {
+    "target_bentrok_unik": {
+      "title": "Target punya indeks unik tambahan; sumber menyisipkan nilai yang bentrok",
+      "verdict": "LOLOS",
+      "note": "hanya baris bentrok yang masuk error records; baris lain tersalin",
+      "seconds": 35,
+      "teardown": [],
+      "details": {
+        "cmp": {
+          "same": false,
+          "sourceCount": 2021,
+          "targetCount": 2020,
+          "missing": 1,
+          "extra": 0,
+          "diffs": 0,
+          "examples": [
+            {
+              "key": "101000",
+              "masalah": "tidak ada di target"
+            }
+          ]
+        },
+        "job": {
+          "status": "running",
+          "phase": "cdc",
+          "error": null,
+          "retryCount": 0,
+          "cdcState": null,
+          "errorRecords": 1,
+          "errorSamples": [
+            {
+              "table": "public.kt_items",
+              "stage": "writer",
+              "op": "insert",
+              "error": "Cannot insert duplicate key row in object 'dbo.kt_items' with unique index 'kt_name_uniq'. The duplicate key value is (item-7)."
+            }
+          ],
+          "warnLogs": [
+            "warn: 1 baris gagal dan masuk daftar Baris gagal"
+          ],
+          "cdc": "{\"start\":{\"lsn\":\"2B/BF32F740\",\"parts\":{}},\"position\":{\"lsn\":\"2B/BF340BD8\"},\"resources\":{\"slot\":\"rm_slot_2_fd04394d8472\",\"publication\":\"rm_pub_2_fd04394d8472\",\"publicationCreated\":true},\"positionLabel\":\"LSN 2B/BF340BD8\"}"
+        }
+      }
+    }
+  }
+}

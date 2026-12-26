@@ -1,0 +1,3 @@
+[ora-pg log_hilang_saat_jeda +0s] mulai: Saat job dijeda, log perubahan sumber hilang (slot di-drop / binlog di-purge); lalu job dilanjutkan
+[ora-pg log_hilang_saat_jeda +116s] TERTANGANI: job berhenti dengan pesan: File redo/archived log /opt/oracle/oradata/FREE/arch/1_334_1249586010.dbf untuk SCN 28871594 tidak bisa dibuka (ORA-01284: file /opt/oracle/oradata/FREE/arch/1_334_1249586010.dbf cannot be opened). Bila file itu sudah dihapus (retensi arsip/RMAN atau dihapus manual), CDC tidak bisa melanjutkan tanpa kehilangan perubahan: pilih "Ulangi snapshot". Bila file masih ada, perb
+[ora-pg - +116s] ringkasan ora-pg: {"TERTANGANI":1}

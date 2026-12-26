@@ -1,0 +1,7 @@
+max text repl size = 65536: peringatan MUNCUL (diharapkan muncul) → LOLOS
+  {"key":"max_text_repl_size","label":"Batas nilai besar di tabel ber-CDC","ok":false,"severity":"warning","detail":"max text repl size = 65536 byte: aplikasi sumber akan gagal menulis nilai (n)varchar(max), varbinary(max), xml, atau teks besar lain yang melebihi batas ini ke tabel yang CDC-nya aktif.","fix":"EXEC sp_configure 'max text repl size', -1;  -- sebagai sysadmin; berlaku untuk seluruh instance\nRECONFIGURE;"}
+  semua cek: version=ok, snapshot_isolation=ok, cdc_database=ok, max_text_repl_size=warning, cdc_tables=ok, capture_job=ok, cdc_retention=ok
+max text repl size = -1: peringatan tidak muncul (diharapkan tidak) → LOLOS
+  semua cek: version=ok, snapshot_isolation=ok, cdc_database=ok, cdc_tables=ok, capture_job=ok, cdc_retention=ok
+dikembalikan: max text repl size = -1
+HASIL LOLOS
