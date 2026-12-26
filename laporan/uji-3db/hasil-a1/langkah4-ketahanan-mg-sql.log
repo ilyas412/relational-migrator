@@ -1,0 +1,64 @@
+[mg-sql ddl_tambah_kolom +0s] mulai: Kolom baru ditambahkan di sumber saat CDC (ADD COLUMN / field baru)
+[mg-sql ddl_tambah_kolom +15s] LOLOS: kolom baru ikut tereplikasi
+[mg-sql ddl_hapus_kolom +15s] mulai: Kolom dihapus di sumber saat CDC (DROP COLUMN / $unset)
+[mg-sql ddl_hapus_kolom +32s] LOLOS: replikasi tetap jalan setelah kolom dihapus
+[mg-sql ddl_ganti_nama_kolom +32s] mulai: Kolom diganti nama di sumber saat CDC (RENAME COLUMN / $rename)
+[mg-sql ddl_ganti_nama_kolom +49s] LOLOS: nilai kolom yang diganti nama tetap sampai
+[mg-sql ddl_ubah_tipe +49s] mulai: Tipe kolom diperbesar di sumber (int → bigint) lalu diisi nilai di luar int32
+[mg-sql ddl_ubah_tipe +64s] LOLOS: nilai > int32 tersalin persis
+[mg-sql ddl_perlebar_teks +64s] mulai: Panjang varchar diperbesar di sumber (100 → 400) lalu diisi teks 300 karakter
+[mg-sql ddl_perlebar_teks +78s] LOLOS: teks panjang tersalin persis
+[mg-sql ddl_truncate +78s] mulai: TRUNCATE tabel sumber saat CDC (Mongo: deleteMany semua dokumen)
+[mg-sql ddl_truncate +95s] LOLOS: target ikut dikosongkan
+[mg-sql ddl_hapus_tabel +95s] mulai: Tabel lain dalam pipeline di-DROP di sumber saat CDC
+[mg-sql ddl_hapus_tabel +115s] LOLOS: tabel lain tetap tereplikasi; drop ditandai
+[mg-sql ddl_tabel_baru +115s] mulai: Tabel baru (di luar pipeline) dibuat dan diisi di sumber saat CDC
+[mg-sql ddl_tabel_baru +131s] LOLOS: job tidak terganggu tabel baru
+[mg-sql ddl_ganti_nama_tabel +131s] mulai: Tabel lain dalam pipeline diganti nama di sumber saat CDC
+[mg-sql ddl_ganti_nama_tabel +151s] LOLOS: tabel lain tetap tereplikasi; rename ditandai
+[mg-sql ddl_saat_snapshot +151s] mulai: ADD COLUMN + DROP COLUMN di sumber saat snapshot masih berjalan
+[mg-sql ddl_saat_snapshot +178s] LOLOS: snapshot+CDC benar, kolom baru ikut
+[mg-sql throughput_cdc +178s] mulai: Throughput CDC: 3.000 transaksi kecil vs 1 transaksi berisi 3.000 baris
+[mg-sql throughput_cdc +529s] LOLOS: 3.000 insert kecil: ~15 baris/dtk; 1 transaksi 3.000 insert: identik 3.2 dtk setelah commit (~823 baris/dtk); 1.500 update + 499 delete kecil: ditulis 134.7 dtk, identik 0.5 dtk kemudian (~15 op/dtk)
+[mg-sql backlog_setelah_jeda +529s] mulai: Mengejar backlog: 6.000 transaksi kecil ditulis selama job dijeda, lalu dilanjutkan
+[mg-sql backlog_setelah_jeda +959s] LOLOS: 6.000 transaksi tertunda diterapkan dalam 7.4 dtk (~814 transaksi/dtk)
+[mg-sql target_kolom_dihapus +959s] mulai: DBA menghapus kolom di tabel target saat CDC
+[mg-sql target_kolom_dihapus +1039s] TERTANGANI: replikasi berhenti; ditandai: Invalid column name 'note'.
+[mg-sql target_baris_dihapus +1039s] mulai: Baris dihapus manual di target, lalu baris itu diubah di sumber
+[mg-sql target_baris_dihapus +1054s] LOLOS: baris yang hilang di target dipulihkan dari update
+[mg-sql target_bentrok_unik +1054s] mulai: Target punya indeks unik tambahan; sumber menyisipkan nilai yang bentrok
+[mg-sql target_bentrok_unik +1066s] GAGAL: skenario error: Incorrect syntax near '('.
+[mg-sql target_terkunci +1066s] mulai: Tabel target dikunci 30 dtk (LOCK) saat sumber terus ditulis
+[mg-sql target_terkunci +1110s] LOLOS: menyusul 0 dtk setelah kunci dilepas
+[mg-sql target_mati +1110s] mulai: Server target mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC
+[mg-sql target_mati +1247s] LOLOS: pulih dan identik 57 dtk setelah target kembali (gangguan 62 dtk)
+[mg-sql ddl_saat_jeda +1247s] mulai: DDL di sumber saat job dijeda (ADD + DROP COLUMN), lalu dilanjutkan
+[mg-sql ddl_saat_jeda +1265s] LOLOS: setelah dilanjutkan, perubahan struktur diikuti dan kolom baru terisi
+[mg-sql target_tabel_dihapus +1265s] mulai: DBA menghapus tabel/koleksi target saat CDC
+[mg-sql target_tabel_dihapus +1294s] TERTANGANI: ditandai: Tabel/koleksi target kt_items dihapus atau dibuat ulang di luar aplikasi saat CDC berjalan. Data yang sudah disalin hilang; pilih "Ulangi snapshot" untuk menyalin ulang.
+[mg-sql nama_aneh +1294s] mulai: Nama tabel/kolom dengan spasi, huruf besar, kata kunci SQL, tanda minus; kunci gabungan
+[mg-sql nama_aneh +1306s] LOLOS: isi sama (target: "kt Pesanan-Ä")
+[mg-sql dua_job_satu_sumber +1306s] mulai: Dua job CDC membaca tabel sumber yang sama ke dua target berbeda
+[mg-sql dua_job_satu_sumber +1341s] LOLOS: kedua job tersinkron tanpa saling mengganggu
+[mg-sql sumber_mati +1341s] mulai: Server sumber mati/restart (Mongo: jaringan ke cluster diputus 45 dtk) saat CDC
+[mg-sql sumber_mati +1406s] LOLOS: pulih dan identik 3 dtk setelah sumber kembali (gangguan 45 dtk)
+[mg-sql putus_replikasi +1406s] mulai: Koneksi replikasi diputus paksa (terminate walsender / KILL binlog dump / jaringan 8 dtk)
+[mg-sql putus_replikasi +1431s] LOLOS: pulih, identik 0 dtk kemudian
+[mg-sql api_mati_cdc +1431s] mulai: Proses aplikasi dibunuh (kill -9) saat menerapkan transaksi besar CDC
+[mg-sql api_mati_cdc +1459s] LOLOS: tanpa hilang/ganda, identik 6 dtk setelah restart
+[mg-sql api_mati_snapshot +1459s] mulai: Proses aplikasi dibunuh (kill -9) di tengah snapshot
+[mg-sql api_mati_snapshot +1486s] LOLOS: snapshot diulang/dilanjutkan tanpa hilang/ganda
+[mg-sql tulis_saat_snapshot +1486s] mulai: Sumber terus ditulis (insert/update/delete) selama snapshot
+[mg-sql tulis_saat_snapshot +1517s] LOLOS: 15 putaran tulis selama snapshot; hasil konsisten
+[mg-sql transaksi_terbuka +1517s] mulai: Transaksi sumber terbuka lama saat job dimulai, di-commit 30 dtk kemudian
+[mg-sql transaksi_terbuka +1561s] LOLOS: isi transaksi yang terbuka saat snapshot tidak hilang
+[mg-sql transaksi_besar +1561s] mulai: Satu transaksi besar: 12.000 sisipan + 2.000 ubah
+[mg-sql transaksi_besar +1586s] LOLOS: identik 10 dtk setelah commit
+[mg-sql baris_panas +1586s] mulai: Baris panas: 300 update beruntun, hapus+sisip ulang kunci sama, ubah kunci, sisip+hapus dalam satu transaksi
+[mg-sql baris_panas +1621s] LOLOS: urutan perubahan benar
+[mg-sql kredensial_diganti +1621s] LEWAT: user MongoDB di cluster bersama tidak boleh diubah
+[mg-sql log_hilang_saat_jeda +1621s] LEWAT: oplog cluster bersama tidak boleh diperkecil/diubah
+[mg-sql nilai_ekstrem +1621s] mulai: Nilai ekstrem/aneh khas mesin sumber (snapshot dan CDC)
+[mg-sql nilai_ekstrem +1654s] GAGAL: 0 sama, 0 error record, 14 beda/hilang tanpa error; 2000 baris normal ikut gagal; job running
+[mg-sql tanpa_kunci_primer +1654s] LEWAT: koleksi MongoDB selalu punya _id
+[mg-sql - +1654s] ringkasan mg-sql: {"LOLOS":26,"TERTANGANI":2,"GAGAL":2,"LEWAT":3}
