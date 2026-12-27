@@ -1,0 +1,48 @@
+# monitoring.test.ts gagal (validasi 09:02:26.457 WIB = 02:02:26 UTC, 143 baris tertinggal); jejak runner job 54f5d3b7
+log 09:02:24.420|54f5d3b7|info|Menyambung kembali setelah gangguan (percobaan ulang ke-2); melanjutkan dari checkpoint terakhir
+log 09:02:24.421|54f5d3b7|info|Job dimulai di worker test-4013 (run ke-3)
+log 09:02:24.424|54f5d3b7|info|CDC dilanjutkan dari checkpoint LSN 2C/F30A9F50
+log 09:02:25.434|54f5d3b7|info|CDC idle, sudah sinkron dengan sumber
+log 09:02:26.437|54f5d3b7|info|CDC mengejar ketertinggalan · lag 32,5 dtk
+log 09:02:27.438|54f5d3b7|info|CDC idle, sudah sinkron dengan sumber
+02:02:24.444 onIdle buffer=0 applying=None unread=None lastReadMs=0 pos=0000002C/F30A9F50 info=2C/F30A9F90 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=streaming
+02:02:24.444 markIdle buffer=0 applying=None unread=None lastReadMs=0 pos=0000002C/F30A9F50 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=streaming
+02:02:25.433 tick->idle buffer=0 applying=None unread=None lastReadMs=0 pos=0000002C/F30A9F50 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=streaming
+02:02:26.594 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F313DD40 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=catching_up
+02:02:26.594 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=catching_up
+02:02:26.702 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F314DFD8 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=catching_up
+02:02:26.702 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=catching_up
+02:02:26.831 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F314FEC0 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=catching_up
+02:02:26.831 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=catching_up
+02:02:27.041 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F31504F0 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=catching_up
+02:02:27.041 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=catching_up
+02:02:27.252 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F3150B50 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=catching_up
+02:02:27.252 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=catching_up
+02:02:27.438 tick->idle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=catching_up
+02:02:27.463 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F3151320 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:27.463 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:27.673 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F3151938 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:27.673 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:28.087 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F3151F50 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:28.087 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:28.436 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F3151FF8 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:28.436 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:28.646 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F3153540 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:28.646 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:28.856 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F3153C00 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:28.856 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:29.150 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F3153CA8 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:29.150 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:29.358 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F3154230 backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:29.359 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=None checkedAt=2026-12-27T02:02:24.438Z state=idle
+02:02:29.437 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=True checkedAt=2026-12-27T02:02:29.437Z state=idle
+02:02:29.568 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F3154848 backlog.caughtUp=True checkedAt=2026-12-27T02:02:29.437Z state=idle
+02:02:29.568 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=True checkedAt=2026-12-27T02:02:29.437Z state=idle
+02:02:29.792 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F3154E60 backlog.caughtUp=True checkedAt=2026-12-27T02:02:29.437Z state=idle
+02:02:29.792 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=True checkedAt=2026-12-27T02:02:29.437Z state=idle
+02:02:30.199 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F31554C0 backlog.caughtUp=True checkedAt=2026-12-27T02:02:29.437Z state=idle
+02:02:30.200 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=True checkedAt=2026-12-27T02:02:29.437Z state=idle
+02:02:30.430 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F3155CC0 backlog.caughtUp=True checkedAt=2026-12-27T02:02:29.437Z state=idle
+02:02:30.430 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=True checkedAt=2026-12-27T02:02:29.437Z state=idle
+02:02:30.641 onIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=2C/F31577D0 backlog.caughtUp=True checkedAt=2026-12-27T02:02:29.437Z state=idle
+02:02:30.641 markIdle buffer=0 applying=None unread=None lastReadMs=1798336946049 pos=0000002C/F30C2718 info=None backlog.caughtUp=True checkedAt=2026-12-27T02:02:29.437Z state=idle

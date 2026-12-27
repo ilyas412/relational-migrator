@@ -1,20 +1,20 @@
-[gladi-1 1s] CATATAN: sisa run sebelumnya dihapus lewat API: 1 job, 1 pipeline, 2 koneksi
-[gladi-1 1s] mulai: 1-data-toko
-[gladi-1 42s] selesai: 1-data-toko {"baris":102000}
-[gladi-1 42s] mulai: 2-aplikasi-toko-mulai
-[gladi-1 47s] selesai: 2-aplikasi-toko-mulai {"ops":56}
-[gladi-1 47s] mulai: 3-prasyarat-dan-job
-[gladi-1 47s] CATATAN: prasyarat binlog_row_metadata (warning): binlog_row_metadata = MINIMAL. Dengan FULL, perubahan skema (ALTER TABLE) saat CDC berjalan terbaca lebih aman.
-[gladi-1 57s] selesai: 3-prasyarat-dan-job {"job":"b142fab2-2dc6-4aa5-8c77-261a3e69c180","snapshotSelesai":"2026-12-27T01:10:32.588Z","detikSampaiLagKecil":4,"prasyaratTidakOk":1}
-[gladi-1 57s] mulai: 4-putus-koneksi-target
-[gladi-1 72s] CATATAN: target tidak di-restart (server yang sama dengan database metadata produksi); 5 sesi database milik job di target diputus
-[gladi-1 92s] selesai: 4-putus-koneksi-target {"sesiDiputus":5,"pesanGangguan":[],"status":"running"}
-[gladi-1 92s] mulai: 5-selesai-dan-validasi-full
-[gladi-1 114s] selesai: 5-selesai-dan-validasi-full {"opsAplikasi":592,"galatAplikasi":0,"validasi":"passed","status":"completed"}
-[gladi-1 114s] mulai: 8-banding-langsung
-[gladi-1 115s] selesai: 8-banding-langsung {"tabel":["pelanggan 10147/10147 3405d9bb0bc8db54","produk 2000/2000 898c07e91ab6ef82","pesanan 30156/30156 55bfcb5605db55ac","item_pesanan 60278/60278 dcc37666fb7477d3"]}
-[gladi-1 115s] mulai: 6-siap-pindah
-[gladi-1 116s] selesai: 6-siap-pindah {"baris":27,"pernyataan":23}
-[gladi-1 116s] mulai: 7-aplikasi-di-target
-[gladi-1 177s] selesai: 7-aplikasi-di-target {"ops":719,"galat":0,"idBaru":{"pesanan":{"jumlah":248,"min":30205,"max":30452,"diAtasLama":true},"item_pesanan":{"jumlah":451,"min":60374,"max":60824,"diAtasLama":true},"pelanggan":{"jumlah":179,"min":10148,"max":10326,"diAtasLama":true}}}
-[gladi-1 179s] HASIL LOLOS (durasi 179s, lag tertinggi 716 ms)
+[gladi-1 0s] CATATAN: sisa run sebelumnya dihapus lewat API: 1 job, 1 pipeline, 2 koneksi
+[gladi-1 0s] mulai: 1-data-toko
+[gladi-1 24s] selesai: 1-data-toko {"baris":102000}
+[gladi-1 24s] mulai: 2-aplikasi-toko-mulai
+[gladi-1 29s] selesai: 2-aplikasi-toko-mulai {"ops":58}
+[gladi-1 29s] mulai: 3-prasyarat-dan-job
+[gladi-1 30s] CATATAN: prasyarat binlog_row_metadata (warning): binlog_row_metadata = MINIMAL. Dengan FULL, perubahan skema (ALTER TABLE) saat CDC berjalan terbaca lebih aman.
+[gladi-1 38s] selesai: 3-prasyarat-dan-job {"job":"aeab4b81-69d7-40cd-ac7b-212b462fafe3","snapshotSelesai":"2026-12-27T03:17:59.059Z","detikSampaiLagKecil":2,"prasyaratTidakOk":1}
+[gladi-1 38s] mulai: 4-putus-koneksi-target
+[gladi-1 53s] CATATAN: target tidak di-restart (server yang sama dengan database metadata produksi); 5 sesi database milik job di target diputus
+[gladi-1 73s] selesai: 4-putus-koneksi-target {"sesiDiputus":5,"pesanGangguan":[],"status":"running"}
+[gladi-1 73s] mulai: 5-selesai-dan-validasi-full
+[gladi-1 95s] selesai: 5-selesai-dan-validasi-full {"opsAplikasi":565,"galatAplikasi":0,"validasi":"passed","status":"completed"}
+[gladi-1 95s] mulai: 8-banding-langsung
+[gladi-1 96s] selesai: 8-banding-langsung {"tabel":["pelanggan 10125/10125 b9e0e4878dc1a35d","produk 2000/2000 84aad35b3856f873","pesanan 30145/30145 7b2fcc6d1583c1be","item_pesanan 60276/60276 2ba81fb6a18470d6"]}
+[gladi-1 96s] mulai: 6-siap-pindah
+[gladi-1 96s] selesai: 6-siap-pindah {"baris":27,"pernyataan":23}
+[gladi-1 96s] mulai: 7-aplikasi-di-target
+[gladi-1 158s] selesai: 7-aplikasi-di-target {"ops":719,"galat":0,"idBaru":{"pesanan":{"jumlah":280,"min":30206,"max":30485,"diAtasLama":true},"item_pesanan":{"jumlah":536,"min":60388,"max":60923,"diAtasLama":true},"pelanggan":{"jumlah":165,"min":10126,"max":10290,"diAtasLama":true}}}
+[gladi-1 159s] HASIL LOLOS (durasi 159s, lag tertinggi 1128 ms)

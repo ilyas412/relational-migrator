@@ -1,0 +1,29 @@
+# qa-cdc-idle-reconnect.test.ts di main (tanpa perbaikan): GAGAL
+   ❯ CDC idle after a reconnect (1)
+     × resumed with a small backlog behind a long decode: no 'CDC idle' before the backlog is in the target 24310ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  test/integration/qa-cdc-idle-reconnect.test.ts > CDC idle after a reconnect > resumed with a small backlog behind a long decode: no 'CDC idle' before the backlog is in the target
+AssertionError: 02:10:27.911 CDC mengalir · lag 3,1 dtk
+02:10:26.909 CDC idle, sudah sinkron dengan sumber
+02:10:25.901 CDC dilanjutkan dari checkpoint LSN 2D/2BEDFC60
++   "02:10:26.909 CDC idle, sudah sinkron dengan sumber",
+     75|       expect(logs.filter((l) => l.includes("CDC idle")), logs.join("\n…
+      Tests  1 failed (1)
+
+# ulang di main: GAGAL
+   ❯ CDC idle after a reconnect (1)
+     × resumed with a small backlog behind a long decode: no 'CDC idle' before the backlog is in the target 14242ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  test/integration/qa-cdc-idle-reconnect.test.ts > CDC idle after a reconnect > resumed with a small backlog behind a long decode: no 'CDC idle' before the backlog is in the target
+AssertionError: 02:13:27.097 CDC mengalir · lag 3 dtk
+02:13:26.097 CDC idle, sudah sinkron dengan sumber
+02:13:25.091 CDC dilanjutkan dari checkpoint LSN 2D/4128FF30
++   "02:13:26.097 CDC idle, sudah sinkron dengan sumber",
+     75|       expect(logs.filter((l) => l.includes("CDC idle")), logs.join("\n…
+      Tests  1 failed (1)
+
+# dengan perbaikan, run 1
+      Tests  1 passed (1)
+
+# dengan perbaikan, run 2
+      Tests  1 passed (1)

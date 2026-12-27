@@ -4,19 +4,24 @@
 data sintetis di database/schema baru `rm_gladi_<n>`. Koneksi, pipeline, dan job bernama `gladi-<n>…`. Oracle dan
 SQL Server tidak pernah hidup bersamaan selama gladi.
 
-Versi Portage: gladi 2 berjalan di **6d1106f**. Gladi 4 gagal di 6d1106f, lalu diperbaiki (PR #55, terpasang
-**6519c19** pukul 08:02:49 WIB). Gladi 1, 3, 4, dan 5 dijalankan atau diulang di 6519c19. Gladi 2 tidak diulang:
-targetnya MySQL dengan kunci bilangan bulat, dan untuk itu skrip Siap pindah tidak berubah di 6519c19.
+Versi Portage: **hasil di tabel ini dari b3e4b18**, versi terpasang terakhir; kelima gladi diulang 10:17–10:38 WIB.
+Riwayat versi:
+
+- Gladi 2 pertama kali berjalan di 6d1106f.
+- Gladi 4 gagal di 6d1106f, lalu diperbaiki (PR #55, terpasang 6519c19 pukul 08:02:49 WIB). Di 6519c19 kelima gladi
+  LOLOS; hasilnya ada di `hasil/6519c19/`.
+- Perbaikan status CDC "idle" (PR #56, terpasang b3e4b18 pukul 10:16:43 WIB) mengubah perilaku CDC semua sumber,
+  jadi kelima gladi diulang lagi di b3e4b18.
 
 ## Hasil
 
 | # | Arah | Hasil | Durasi | Lag tertinggi | Data awal | Aplikasi di sumber | Validasi full | Banding langsung (4 tabel) | Siap pindah | Aplikasi di target 1 menit |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | MySQL → PostgreSQL | **LOLOS** | 179 dtk | 0,7 dtk | 102.000 baris | 592 operasi, 0 galat | passed | jumlah + checksum sama | 23 pernyataan, berhasil | 719 operasi, 0 galat, id baru > id lama |
-| 2 | PostgreSQL → MySQL | **LOLOS** | 197 dtk | 6,2 dtk | 102.000 | 797, 0 galat | passed | sama | 14 pernyataan, berhasil (41 dtk) | 702, 0 galat, id tidak bentrok |
-| 3 | SQL Server → PostgreSQL | **LOLOS** | 205 dtk | 6,8 dtk | 102.000 | 295, 0 galat | passed | sama | 26 pernyataan, berhasil | 719, 0 galat, id tidak bentrok |
-| 4 | Oracle → PostgreSQL | **LOLOS** (percobaan 2) | 168 dtk | 2,4 dtk | 102.000 | 642, 0 galat | passed | sama | 30 pernyataan, berhasil | 719, 0 galat, id tidak bentrok |
-| 5 | MongoDB → PostgreSQL | **LOLOS** | 147 dtk | 1,3 dtk | 102.000 dokumen | 295, 0 galat | passed | sama | tanpa pernyataan (lihat catatan) | 723, 0 galat, id tidak bentrok |
+| 1 | MySQL → PostgreSQL | **LOLOS** | 159 dtk | 1,1 dtk | 102.000 baris | 565 operasi, 0 galat | passed | jumlah + checksum sama | 23 pernyataan, berhasil | 719 operasi, 0 galat, id baru > id lama |
+| 2 | PostgreSQL → MySQL | **LOLOS** | 201 dtk | 8,4 dtk | 102.000 | 773, 0 galat | passed | sama | 14 pernyataan, berhasil (43 dtk) | 708, 0 galat, id tidak bentrok |
+| 3 | SQL Server → PostgreSQL | **LOLOS** | 282 dtk | 7,5 dtk | 102.000 | 288, 0 galat | passed | sama | 26 pernyataan, berhasil | 719, 0 galat, id tidak bentrok |
+| 4 | Oracle → PostgreSQL | **LOLOS** | 166 dtk | 2,1 dtk | 102.000 | 590, 0 galat | passed | sama | 30 pernyataan, berhasil (13 dtk) | 719, 0 galat, id tidak bentrok |
+| 5 | MongoDB → PostgreSQL | **LOLOS** | 184 dtk | 0,9 dtk | 102.000 dokumen | 52, 0 galat (cluster MongoDB bersama sedang lambat; di 6519c19: 295) | passed | sama | tanpa pernyataan (lihat catatan) | 722, 0 galat, id tidak bentrok |
 
 Durasi dihitung dari pembuatan data sampai aplikasi selesai 1 menit di target. Lag tertinggi diambil dari
 `lagMs` job yang dipantau tiap 2 detik, termasuk saat koneksi target diputus. Angka rinci, pemetaan kolom,
@@ -72,7 +77,7 @@ IDENTITY. Target MySQL punya celah yang sama: kunci `DECIMAL` ditolak untuk AUTO
 4. **Siap pindah dari MongoDB tidak berisi pernyataan.** MongoDB tidak punya identity/FK/default, jadi skripnya
    hanya berisi komentar. Aplikasi toko versi MongoDB memberi id sendiri (max+1), dan tetap begitu saat diarahkan
    ke target. Untuk aplikasi sungguhan yang pindah dari MongoDB, pembuatan id di target harus diputuskan sendiri.
-5. **Gladi 2: Siap pindah di MySQL butuh 41 detik.** Pembuatan foreign key dan indeks unik pada 60 rb baris
+5. **Gladi 2: Siap pindah di MySQL butuh 41–43 detik.** Pembuatan foreign key dan indeks unik pada 60 rb baris
    memakan waktu, dan selama itu tabel terkunci. Ini perlu diperhitungkan di jendela pindah.
 6. **Bug di skrip gladi sendiri, bukan aplikasi.** Run pertama gladi 1 gagal karena skrip memanggil `POST /stop`
    tanpa isi, sementara API menolak body kosong dengan content-type JSON (400). Job yang tertinggal aktif
@@ -82,12 +87,15 @@ IDENTITY. Target MySQL punya celah yang sama: kunci `DECIMAL` ditolak untuk AUTO
    bila SQL Server dinyalakan lebih dulu. Satu run suite penuh sempat berjalan tanpa SQL Server karena urutannya
    terbalik; 13 berkas SQL Server-nya diulang.
 8. **CDC SQL Server gladi 3.** CDC database/tabel `rm_gladi_3` diaktifkan oleh skrip gladi sebagai penyiapan.
-   Sesudah gladi, CDC itu dimatikan (`sp_cdc_disable_db`) agar tidak ada job capture yang tertinggal.
+   Sesudah gladi terakhir, CDC itu dimatikan (`sp_cdc_disable_db`) agar tidak ada job capture yang tertinggal.
+9. **Lag tertinggi 6–8 detik di gladi 2 dan 3.** Puncaknya tepat setelah sesi target diputus. Di luar itu lag di
+   bawah 1–2 detik.
 
 ## Keadaan sesudah gladi
 
 - Job `gladi-1` … `gladi-5`: `completed`. Tidak ada job aktif di Portage.
-- Tidak ada slot replikasi di database `rm_gladi_*`. CDC SQL Server `rm_gladi_3` mati, tanpa job capture/cleanup.
+- Tidak ada slot replikasi sama sekali di server PostgreSQL (slot sisa suite tes di `rm_qa_*` juga dihapus). CDC SQL
+  Server `rm_gladi_3` mati, tanpa job capture/cleanup.
 - Database dan job gladi dibiarkan.
 - Container: SQL Server hidup, Oracle mati (seperti sebelum tugas).
 
@@ -106,5 +114,44 @@ IDENTITY. Target MySQL punya celah yang sama: kunci `DECIMAL` ditolak untuk AUTO
 
 ## Penyelidikan status CDC "idle" terlalu dini
 
-Butir terbuka dari Tahap 1 sisa temuan (`monitoring.test.ts` gagal 1 dari 4 run). Dikerjakan sesudah kelima gladi;
-hasilnya ada di bagian akhir laporan ini.
+Butir terbuka dari Tahap 1 sisa temuan: `monitoring.test.ts` gagal 1 dari 4 run. Sesudah walsender dan target
+diputus, job menampilkan CDC "idle" padahal satu batch belum masuk target, dan validasi full saat itu menemukan
+141 baris tertinggal satu update.
+
+**Akar masalah, dibuktikan dengan jejak runner.** Jejak dibuat dengan instrumentasi sementara yang tidak di-commit;
+`monitoring.test.ts` diulang sampai gagal lagi (143 baris):
+
+| Waktu (UTC) | Kejadian |
+| --- | --- |
+| 02:02:24.424 | Run ke-3 sesudah gangguan: "CDC dilanjutkan dari checkpoint LSN 2C/F30A9F50" |
+| 02:02:24.444 | Keepalive pertama walsender membawa posisi awal (2C/F30A9F90), sebelum apa pun didekode. Belum ada yang terbaca, dan probe log sumber pertama belum melihat walsender (`caughtUp: null`). Tidak ada yang menahan, dan job menandai idle. |
+| 02:02:25.433 | Status "idle", log "CDC idle, sudah sinkron dengan sumber" |
+| 02:02:26.049 | Backlog (143 update) baru terbaca; "CDC mengejar ketertinggalan · lag 32,5 dtk" |
+| 02:02:26.457 | Validasi tes dimulai: 143 baris tertinggal |
+
+Datanya tidak hilang: perubahan itu masuk sedetik kemudian. Yang salah adalah tanda "sudah sinkron", yaitu tanda
+yang ditunggu operator sebelum validasi atau pindah. Kegagalan hanya 1 dari 4 karena status yang dibaca API
+disimpan tiap 2 detik, sedangkan jendela idle palsu sekitar 1 detik.
+
+**Perbaikan** (PR #56, c7083bc, merge b3e4b18, terpasang 10:16:43 WIB):
+
+- Runner: sumber yang punya probe log baru boleh "idle" sesudah probe dari stream ini selesai. Hasil probe
+  sambungan sebelumnya tidak dihitung.
+- Konektor PostgreSQL: slot yang belum dipegang walsender (`active_pid` kosong) berarti pembaca belum mulai, jadi
+  `caughtUp` bernilai `false`. Nilai `null` (tidak diketahui) hanya bila walsender ada tetapi posisinya tidak
+  terlihat oleh akun koneksi.
+
+**Tes** `server/test/integration/qa-cdc-idle-reconnect.test.ts` membuat jendela itu dengan sengaja: transaksi
+terbuka menahan `restart_lsn`, ada noise WAL di luar pipeline, backlog kecil dibuat saat job dijeda, lalu job
+dilanjutkan. Tidak boleh ada log "CDC idle" sebelum backlog sampai di target. Tes ini gagal 2/2 di main dan lolos
+2/2 dengan perbaikan. Suite penuh dengan kelima DB hidup lolos 81/81 berkas, 459/459 tes. Kelima gladi diulang
+di b3e4b18 dan LOLOS (tabel di atas).
+
+Dua upaya reproduksi sebelumnya tidak memunculkan kegagalan, dan dicatat apa adanya:
+
+- 8 putaran putus walsender+target: jendelanya terlalu sempit untuk snapshot 2 detikan.
+- Jeda + transaksi besar: backlog di atas 1 MB sudah ditahan aturan "jauh tertinggal" milik probe.
+
+**Temuan sampingan, tidak diperbaiki.** Di jejak yang sama, job yang diam di server dengan WAL dari database lain
+bergantian menampilkan "stalled" dan "idle" setiap 15–20 detik. Ini kosmetik selama datanya benar, tetapi "stalled"
+(macet) yang muncul di job sehat bisa membingungkan operator. Dicatat untuk ditangani terpisah.

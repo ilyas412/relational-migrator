@@ -1,0 +1,4 @@
+# suite penuh cabang fix/cdc-idle-reconnect (c7083bc), kelima DB hidup, 27-12-2026
+ Test Files  81 passed (81)
+      Tests  459 passed (459)
+   Duration  3325.43s (tests 99%, import 1%)

@@ -1,0 +1,279 @@
+{
+  "gladi": 1,
+  "arah": "my→pg",
+  "langkah": {
+    "1-data-toko": {
+      "detik": 41,
+      "baris": 102000
+    },
+    "2-aplikasi-toko-mulai": {
+      "detik": 5,
+      "ops": 56
+    },
+    "3-prasyarat-dan-job": {
+      "detik": 11,
+      "job": "b142fab2-2dc6-4aa5-8c77-261a3e69c180",
+      "snapshotSelesai": "2026-12-27T01:10:32.588Z",
+      "detikSampaiLagKecil": 4,
+      "prasyaratTidakOk": 1
+    },
+    "4-putus-koneksi-target": {
+      "detik": 35,
+      "sesiDiputus": 5,
+      "pesanGangguan": [],
+      "status": "running"
+    },
+    "5-selesai-dan-validasi-full": {
+      "detik": 22,
+      "opsAplikasi": 592,
+      "galatAplikasi": 0,
+      "validasi": "passed",
+      "status": "completed"
+    },
+    "8-banding-langsung": {
+      "detik": 1,
+      "tabel": [
+        "pelanggan 10147/10147 3405d9bb0bc8db54",
+        "produk 2000/2000 898c07e91ab6ef82",
+        "pesanan 30156/30156 55bfcb5605db55ac",
+        "item_pesanan 60278/60278 dcc37666fb7477d3"
+      ]
+    },
+    "6-siap-pindah": {
+      "detik": 0,
+      "baris": 27,
+      "pernyataan": 23
+    },
+    "7-aplikasi-di-target": {
+      "detik": 62,
+      "ops": 719,
+      "galat": 0,
+      "idBaru": {
+        "pesanan": {
+          "jumlah": 248,
+          "min": 30205,
+          "max": 30452,
+          "diAtasLama": true
+        },
+        "item_pesanan": {
+          "jumlah": 451,
+          "min": 60374,
+          "max": 60824,
+          "diAtasLama": true
+        },
+        "pelanggan": {
+          "jumlah": 179,
+          "min": 10148,
+          "max": 10326,
+          "diAtasLama": true
+        }
+      }
+    }
+  },
+  "catatan": [
+    "sisa run sebelumnya dihapus lewat API: 1 job, 1 pipeline, 2 koneksi",
+    "prasyarat binlog_row_metadata (warning): binlog_row_metadata = MINIMAL. Dengan FULL, perubahan skema (ALTER TABLE) saat CDC berjalan terbaca lebih aman.",
+    "target tidak di-restart (server yang sama dengan database metadata produksi); 5 sesi database milik job di target diputus"
+  ],
+  "mulai": "2026-12-27T01:09:39.716Z",
+  "prasyarat": [
+    {
+      "key": "version",
+      "ok": true,
+      "severity": "error",
+      "detail": "Versi 8.0.46"
+    },
+    {
+      "key": "log_bin",
+      "ok": true,
+      "severity": "error",
+      "detail": "log_bin = ON"
+    },
+    {
+      "key": "binlog_format",
+      "ok": true,
+      "severity": "error",
+      "detail": "binlog_format = ROW"
+    },
+    {
+      "key": "binlog_row_image",
+      "ok": true,
+      "severity": "error",
+      "detail": "binlog_row_image = FULL (dibutuhkan untuk tabel tanpa primary key dan validasi)"
+    },
+    {
+      "key": "binlog_compression",
+      "ok": true,
+      "severity": "error",
+      "detail": "OK"
+    },
+    {
+      "key": "partial_json",
+      "ok": true,
+      "severity": "error",
+      "detail": "OK"
+    },
+    {
+      "key": "binlog_row_metadata",
+      "ok": false,
+      "severity": "warning",
+      "detail": "binlog_row_metadata = MINIMAL. Dengan FULL, perubahan skema (ALTER TABLE) saat CDC berjalan terbaca lebih aman."
+    },
+    {
+      "key": "replication_grants",
+      "ok": true,
+      "severity": "error",
+      "detail": "User root@127.0.0.1 boleh membaca binlog"
+    },
+    {
+      "key": "lock_tables",
+      "ok": true,
+      "severity": "warning",
+      "detail": "Snapshot tiap tabel bisa dikunci sesaat untuk mendapat titik binlog yang tepat"
+    },
+    {
+      "key": "binlog_retention",
+      "ok": true,
+      "severity": "warning",
+      "detail": "Binlog dihapus setelah 48 jam. Job yang berhenti lebih lama dari itu harus snapshot ulang."
+    },
+    {
+      "key": "server_id",
+      "ok": true,
+      "severity": "info",
+      "detail": "server_id sumber = 1. Setiap job memakai server id 1000000 + nomor job."
+    }
+  ],
+  "pemetaan": [
+    {
+      "sumber": "rm_gladi_1.item_pesanan",
+      "target": "public.item_pesanan",
+      "kolom": [
+        "id→id:",
+        "pesanan_id→pesanan_id:",
+        "produk_id→produk_id:",
+        "qty→qty:",
+        "harga→harga:"
+      ]
+    },
+    {
+      "sumber": "rm_gladi_1.pelanggan",
+      "target": "public.pelanggan",
+      "kolom": [
+        "id→id:",
+        "email→email:",
+        "nama→nama:",
+        "kota→kota:",
+        "dibuat→dibuat:"
+      ]
+    },
+    {
+      "sumber": "rm_gladi_1.pesanan",
+      "target": "public.pesanan",
+      "kolom": [
+        "id→id:",
+        "pelanggan_id→pelanggan_id:",
+        "tanggal→tanggal:",
+        "status→status:",
+        "total→total:"
+      ]
+    },
+    {
+      "sumber": "rm_gladi_1.produk",
+      "target": "public.produk",
+      "kolom": [
+        "id→id:",
+        "sku→sku:",
+        "nama→nama:",
+        "harga→harga:",
+        "stok→stok:"
+      ]
+    }
+  ],
+  "jobId": "b142fab2-2dc6-4aa5-8c77-261a3e69c180",
+  "aplikasiSumber": {
+    "ops": 592,
+    "galat": 0,
+    "contohGalat": []
+  },
+  "validasi": {
+    "status": "passed",
+    "ringkas": "{\"failed\":0,\"passed\":4,\"tables\":4,\"errored\":0,\"compared\":102581,\"mismatched\":0}"
+  },
+  "banding": [
+    {
+      "tabel": "pelanggan",
+      "sumber": 10147,
+      "target": 10147,
+      "checksumSumber": "3405d9bb0bc8db54",
+      "checksumTarget": "3405d9bb0bc8db54",
+      "sama": true,
+      "selisih": 0,
+      "contoh": []
+    },
+    {
+      "tabel": "produk",
+      "sumber": 2000,
+      "target": 2000,
+      "checksumSumber": "898c07e91ab6ef82",
+      "checksumTarget": "898c07e91ab6ef82",
+      "sama": true,
+      "selisih": 0,
+      "contoh": []
+    },
+    {
+      "tabel": "pesanan",
+      "sumber": 30156,
+      "target": 30156,
+      "checksumSumber": "55bfcb5605db55ac",
+      "checksumTarget": "55bfcb5605db55ac",
+      "sama": true,
+      "selisih": 0,
+      "contoh": []
+    },
+    {
+      "tabel": "item_pesanan",
+      "sumber": 60278,
+      "target": 60278,
+      "checksumSumber": "dcc37666fb7477d3",
+      "checksumTarget": "dcc37666fb7477d3",
+      "sama": true,
+      "selisih": 0,
+      "contoh": []
+    }
+  ],
+  "aplikasiTarget": {
+    "ops": 719,
+    "galat": 0,
+    "contohGalat": [],
+    "idBaru": {
+      "pesanan": {
+        "jumlah": 248,
+        "min": 30205,
+        "max": 30452,
+        "diAtasLama": true
+      },
+      "item_pesanan": {
+        "jumlah": 451,
+        "min": 60374,
+        "max": 60824,
+        "diAtasLama": true
+      },
+      "pelanggan": {
+        "jumlah": 179,
+        "min": 10148,
+        "max": 10326,
+        "diAtasLama": true
+      }
+    },
+    "idMaksSebelum": {
+      "pelanggan": 10147,
+      "produk": 2000,
+      "pesanan": 30204,
+      "item_pesanan": 60373
+    }
+  },
+  "lagTertinggiMs": 716,
+  "durasiDetik": 179,
+  "hasil": "LOLOS"
+}

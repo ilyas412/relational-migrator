@@ -1,19 +1,20 @@
+[gladi-5 0s] CATATAN: sisa run sebelumnya dihapus lewat API: 1 job, 1 pipeline, 2 koneksi
 [gladi-5 0s] mulai: 1-data-toko
-[gladi-5 10s] selesai: 1-data-toko {"baris":102000}
-[gladi-5 10s] mulai: 2-aplikasi-toko-mulai
-[gladi-5 15s] selesai: 2-aplikasi-toko-mulai {"ops":32}
-[gladi-5 15s] mulai: 3-prasyarat-dan-job
-[gladi-5 24s] selesai: 3-prasyarat-dan-job {"job":"d4e7a16d-3884-4db5-9c6b-d70b822cb895","snapshotSelesai":"2026-12-27T01:06:56.356Z","detikSampaiLagKecil":2,"prasyaratTidakOk":0}
-[gladi-5 24s] mulai: 4-putus-koneksi-target
-[gladi-5 40s] CATATAN: target tidak di-restart (server yang sama dengan database metadata produksi); 2 sesi database milik job di target diputus
-[gladi-5 60s] selesai: 4-putus-koneksi-target {"sesiDiputus":2,"pesanGangguan":[],"status":"running"}
-[gladi-5 60s] mulai: 5-selesai-dan-validasi-full
-[gladi-5 81s] selesai: 5-selesai-dan-validasi-full {"opsAplikasi":295,"galatAplikasi":0,"validasi":"passed","status":"completed"}
-[gladi-5 81s] mulai: 8-banding-langsung
-[gladi-5 84s] selesai: 8-banding-langsung {"tabel":["pelanggan 10073/10073 df4c4568c99836cb","produk 2000/2000 d0f07c45d368cbee","pesanan 30075/30075 4957759828345e3a","item_pesanan 60132/60132 8ee9673987fee892"]}
-[gladi-5 84s] mulai: 6-siap-pindah
-[gladi-5 84s] selesai: 6-siap-pindah {"baris":14,"pernyataan":0}
-[gladi-5 84s] mulai: 7-aplikasi-di-target
-[gladi-5 145s] CATATAN: sumber MongoDB tidak punya identity: aplikasi toko (versi MongoDB) memberi id sendiri (max+1), juga saat diarahkan ke target
-[gladi-5 145s] selesai: 7-aplikasi-di-target {"ops":723,"galat":0,"idBaru":{"pesanan":{"jumlah":247,"min":30102,"max":30348,"diAtasLama":true},"item_pesanan":{"jumlah":462,"min":60183,"max":60644,"diAtasLama":true},"pelanggan":{"jumlah":191,"min":10074,"max":10264,"diAtasLama":true}}}
-[gladi-5 147s] HASIL LOLOS (durasi 147s, lag tertinggi 1273 ms)
+[gladi-5 49s] selesai: 1-data-toko {"baris":102000}
+[gladi-5 49s] mulai: 2-aplikasi-toko-mulai
+[gladi-5 54s] selesai: 2-aplikasi-toko-mulai {"ops":2}
+[gladi-5 54s] mulai: 3-prasyarat-dan-job
+[gladi-5 62s] selesai: 3-prasyarat-dan-job {"job":"1012396a-42e7-4b66-91ca-7dab5a67eacf","snapshotSelesai":"2026-12-27T03:36:12.162Z","detikSampaiLagKecil":2,"prasyaratTidakOk":0}
+[gladi-5 62s] mulai: 4-putus-koneksi-target
+[gladi-5 77s] CATATAN: target tidak di-restart (server yang sama dengan database metadata produksi); 2 sesi database milik job di target diputus
+[gladi-5 97s] selesai: 4-putus-koneksi-target {"sesiDiputus":2,"pesanGangguan":[],"status":"running"}
+[gladi-5 97s] mulai: 5-selesai-dan-validasi-full
+[gladi-5 119s] selesai: 5-selesai-dan-validasi-full {"opsAplikasi":52,"galatAplikasi":0,"validasi":"passed","status":"completed"}
+[gladi-5 119s] mulai: 8-banding-langsung
+[gladi-5 121s] selesai: 8-banding-langsung {"tabel":["pelanggan 10007/10007 b4b520c4f6a59b4b","produk 2000/2000 5b4e6ee398dc8d89","pesanan 30013/30013 79eee96679159340","item_pesanan 60027/60027 05246fa7df0f1d90"]}
+[gladi-5 121s] mulai: 6-siap-pindah
+[gladi-5 121s] selesai: 6-siap-pindah {"baris":14,"pernyataan":0}
+[gladi-5 121s] mulai: 7-aplikasi-di-target
+[gladi-5 182s] CATATAN: sumber MongoDB tidak punya identity: aplikasi toko (versi MongoDB) memberi id sendiri (max+1), juga saat diarahkan ke target
+[gladi-5 182s] selesai: 7-aplikasi-di-target {"ops":722,"galat":0,"idBaru":{"pelanggan":{"jumlah":159,"min":10008,"max":10166,"diAtasLama":true},"pesanan":{"jumlah":267,"min":30022,"max":30288,"diAtasLama":true},"item_pesanan":{"jumlah":496,"min":60045,"max":60540,"diAtasLama":true}}}
+[gladi-5 184s] HASIL LOLOS (durasi 184s, lag tertinggi 876 ms)
