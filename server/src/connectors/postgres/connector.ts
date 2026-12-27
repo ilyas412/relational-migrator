@@ -1102,6 +1102,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       retained: string | null
       wal_status: string | null
       found: boolean
+      reading: boolean
       sent_caught_up: boolean | null
       sent: string | null
       confirmed: string | null
@@ -1111,7 +1112,7 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
        SELECT h.head::text AS head,
               pg_wal_lsn_diff(h.head, GREATEST($2::pg_lsn, s.confirmed_flush_lsn))::bigint::text AS behind,
               pg_wal_lsn_diff(h.head, s.restart_lsn)::bigint::text AS retained,
-              s.wal_status, s.slot_name IS NOT NULL AS found,
+              s.wal_status, s.slot_name IS NOT NULL AS found, s.active_pid IS NOT NULL AS reading,
               -- the walsender decodes all WAL (also other databases): when it has sent up to the head, nothing is unread
               (SELECT r.sent_lsn >= h.head FROM pg_stat_replication r WHERE r.pid = s.active_pid) AS sent_caught_up,
               -- how far the walsender has decoded: a big transaction is decoded for a long time before it is sent
@@ -1133,7 +1134,9 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       head: `LSN ${r.head}`,
       bytes: r.behind === null ? null : Math.max(0, Number(r.behind)),
       retainedBytes: r.retained === null ? null : Math.max(0, Number(r.retained)),
-      caughtUp: r.sent_caught_up ?? null,
+      // no walsender holds the slot yet (just (re)connected): nothing has been read, so it is not caught up. Unknown
+      // (null) only when a walsender reads but its position is not visible to this account
+      caughtUp: r.found && !r.reading ? false : (r.sent_caught_up ?? null),
       warning,
       headPoint: { lsn: r.head },
       readPoint: r.sent ? { lsn: r.sent } : r.confirmed ? { lsn: r.confirmed } : null,
