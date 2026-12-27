@@ -155,6 +155,13 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     return Math.max(4, (this.cfg.maxParallelReaders ?? 4) + 2)
   }
 
+  private lostListener: ((err: Error) => void) | null = null
+
+  /** Fatal errors of pooled connections (the server closed them); the pool replaces them by itself. */
+  onConnectionLost(listener: ((err: Error) => void) | null): void {
+    this.lostListener = listener
+  }
+
   private createPool(): Pool {
     const pool = mysql.createPool({
       ...mysqlOptions(this.cfg),
@@ -167,7 +174,7 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
       (conn) => {
         // a fatal error on a checked-out connection without a listener would be an unhandled 'error' event and
         // kill the process (QA Q4; the PostgreSQL target did): the query in progress still fails and is retried
-        conn.on("error", () => {})
+        conn.on("error", (err) => this.lostListener?.(err))
         conn.query("SET time_zone = '+00:00'")
         const id = conn.threadId
         if (id) {
