@@ -1082,6 +1082,8 @@ export class JobRunner {
     let readThrough: CdcPosition | null = null
     /** Unread changes in the source log, from the log head at each backlog probe (B2). */
     const progress = new SourceProgress((a, b) => this.source.comparePoints(a, b))
+    /** Unread bytes the latest source probe measured (sources that can tell, e.g. PostgreSQL); null/undefined: unknown. */
+    let probeUnreadBytes: number | null | undefined
 
     const markIdle = (at: number) => {
       lastIdleMs = at
@@ -1247,7 +1249,15 @@ export class JobRunner {
       const now = Date.now()
       const pendingOldest = applyingOldestMs ?? localTs(buffer.find((t) => t.timestampMs))
       const idleFresh = lastIdleMs > 0 && lastIdleMs >= lastReadMs && now - lastIdleMs < IDLE_FRESH_MS
-      const behindKnown = cdc.backlog && cdc.backlog.caughtUp === false && now - Date.parse(cdc.backlog.checkedAt) < 15_000
+      // Gladi 27-12-2026: a reader that is only a few bytes behind the head is the usual picture of a busy server
+      // (other databases keep writing WAL, the walsender decodes it all) and says nothing on its own; whether such a
+      // gap lasts is what SourceProgress (unreadSince) measures over two probes. Only a gap the source cannot size
+      // (no walsender yet) or a large one counts as "behind" here.
+      const behindKnown =
+        cdc.backlog &&
+        cdc.backlog.caughtUp === false &&
+        now - Date.parse(cdc.backlog.checkedAt) < 15_000 &&
+        !(typeof probeUnreadBytes === "number" && probeUnreadBytes < 1024 * 1024)
       // monitoring.test 26-12-2026: right after a (re)connect the source's first keepalive looks like "caught up"
       // (PostgreSQL sends the start position before decoding anything) and the job showed "idle" while the
       // changes after the checkpoint were still to come. A source that can be probed is idle only once a probe of
@@ -1269,7 +1279,8 @@ export class JobRunner {
         cdc.state = behindKnown ? "catching_up" : "streaming"
       } else {
         cdc.lagMs = Math.max(0, now - watermarkMs)
-        cdc.state = behindKnown && now - Math.max(lastReadMs, streamStartMs) > 60_000 ? "stalled" : cdc.lagMs > 30_000 ? "catching_up" : "streaming"
+        // a reader whose position keeps moving (keepalives, other tables' WAL) is not stalled, even with nothing to apply
+        cdc.state = behindKnown && now - Math.max(lastReadMs, progress.readMovedAt, streamStartMs) > 60_000 ? "stalled" : cdc.lagMs > 30_000 ? "catching_up" : "streaming"
       }
       cdc.writer.pendingEvents = bufferedEvents
       this.metrics.sampleCdc()
@@ -1403,6 +1414,7 @@ export class JobRunner {
           const { headPoint, readPoint, unreadBytes, ...shown } = b
           // a reader more than 1 MB behind is not the usual few bytes of a busy server: no need to wait one more probe
           progress.record(at, headPoint, readPoint, (unreadBytes ?? 0) >= 1024 * 1024)
+          probeUnreadBytes = unreadBytes
           cdc.backlog = { ...shown, checkedAt: new Date(at).toISOString(), error: null }
           if (b.caughtUp === true && progress.unreadSince() === null && !buffer.length && applyingOldestMs === null && lastReadMs < at) markIdle(at)
           if (b.warning && b.warning !== lastWarning) await this.log("warn", b.warning)
