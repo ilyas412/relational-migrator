@@ -1,0 +1,22 @@
+# suite penuh cabang fix/cutover-numeric-identity (a10972c), 27-12-2026
+## run penuh: SQL Server mati tanpa sengaja (skrip sqlserver-uji menolak hidup bersama Oracle), 13 berkas SQL Server gagal/terlewat
+ Test Files  13 failed | 67 passed (80)
+      Tests  10 failed | 435 passed | 13 skipped (458)
+   Duration  2422.82s (tests 99%, import 1%)
+## 13 berkas itu diulang dengan SQL Server + Oracle hidup
+test/integration/qa-bentuk-nilai.test.ts
+test/integration/qa-connection-loss.test.ts
+test/integration/qa-cutover.test.ts
+test/integration/qa-fk-order.test.ts
+test/integration/qa-identity.test.ts
+test/integration/qa-key-collation.test.ts
+test/integration/qa-permission.test.ts
+test/integration/qa-target-sequence.test.ts
+test/integration/qa-toast-key.test.ts
+test/integration/qa-validation.test.ts
+test/integration/sqlserver-cdc.test.ts
+test/integration/sqlserver-pool.test.ts
+test/integration/sqlserver.test.ts
+ Test Files  13 passed (13)
+      Tests  46 passed (46)
+   Duration  893.13s (tests 99%, import 1%)

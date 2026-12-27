@@ -1,0 +1,19 @@
+[gladi-3 0s] CATATAN: sisa run sebelumnya dihapus lewat API: 1 job, 1 pipeline, 2 koneksi
+[gladi-3 0s] mulai: 1-data-toko
+[gladi-3 56s] selesai: 1-data-toko {"baris":102000}
+[gladi-3 56s] mulai: 2-aplikasi-toko-mulai
+[gladi-3 61s] selesai: 2-aplikasi-toko-mulai {"ops":25}
+[gladi-3 61s] mulai: 3-prasyarat-dan-job
+[gladi-3 76s] selesai: 3-prasyarat-dan-job {"job":"0bee388a-03ea-4fb1-9804-fc09e1c5bd3a","snapshotSelesai":"2026-12-27T01:13:49.103Z","detikSampaiLagKecil":6,"prasyaratTidakOk":0}
+[gladi-3 76s] mulai: 4-putus-koneksi-target
+[gladi-3 91s] CATATAN: target tidak di-restart (server yang sama dengan database metadata produksi); 1 sesi database milik job di target diputus
+[gladi-3 111s] selesai: 4-putus-koneksi-target {"sesiDiputus":1,"pesanGangguan":[],"status":"running"}
+[gladi-3 111s] mulai: 5-selesai-dan-validasi-full
+[gladi-3 140s] selesai: 5-selesai-dan-validasi-full {"opsAplikasi":295,"galatAplikasi":0,"validasi":"passed","status":"completed"}
+[gladi-3 140s] mulai: 8-banding-langsung
+[gladi-3 141s] selesai: 8-banding-langsung {"tabel":["pelanggan 10062/10062 24595d6cbc6065d7","produk 2000/2000 dc1765f557dea7f4","pesanan 30078/30078 eb1c75418189edb3","item_pesanan 60145/60145 6bf46b5069d31c08"]}
+[gladi-3 141s] mulai: 6-siap-pindah
+[gladi-3 142s] selesai: 6-siap-pindah {"baris":32,"pernyataan":26}
+[gladi-3 142s] mulai: 7-aplikasi-di-target
+[gladi-3 203s] selesai: 7-aplikasi-di-target {"ops":719,"galat":0,"idBaru":{"pesanan":{"jumlah":240,"min":30108,"max":30347,"diAtasLama":true},"item_pesanan":{"jumlah":461,"min":60202,"max":60662,"diAtasLama":true},"pelanggan":{"jumlah":181,"min":10063,"max":10243,"diAtasLama":true}}}
+[gladi-3 205s] HASIL LOLOS (durasi 205s, lag tertinggi 6825 ms)

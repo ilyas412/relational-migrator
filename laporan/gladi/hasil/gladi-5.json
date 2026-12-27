@@ -1,0 +1,230 @@
+{
+  "gladi": 5,
+  "arah": "mg→pg",
+  "langkah": {
+    "1-data-toko": {
+      "detik": 10,
+      "baris": 102000
+    },
+    "2-aplikasi-toko-mulai": {
+      "detik": 5,
+      "ops": 32
+    },
+    "3-prasyarat-dan-job": {
+      "detik": 9,
+      "job": "d4e7a16d-3884-4db5-9c6b-d70b822cb895",
+      "snapshotSelesai": "2026-12-27T01:06:56.356Z",
+      "detikSampaiLagKecil": 2,
+      "prasyaratTidakOk": 0
+    },
+    "4-putus-koneksi-target": {
+      "detik": 36,
+      "sesiDiputus": 2,
+      "pesanGangguan": [],
+      "status": "running"
+    },
+    "5-selesai-dan-validasi-full": {
+      "detik": 22,
+      "opsAplikasi": 295,
+      "galatAplikasi": 0,
+      "validasi": "passed",
+      "status": "completed"
+    },
+    "8-banding-langsung": {
+      "detik": 2,
+      "tabel": [
+        "pelanggan 10073/10073 df4c4568c99836cb",
+        "produk 2000/2000 d0f07c45d368cbee",
+        "pesanan 30075/30075 4957759828345e3a",
+        "item_pesanan 60132/60132 8ee9673987fee892"
+      ]
+    },
+    "6-siap-pindah": {
+      "detik": 0,
+      "baris": 14,
+      "pernyataan": 0
+    },
+    "7-aplikasi-di-target": {
+      "detik": 62,
+      "ops": 723,
+      "galat": 0,
+      "idBaru": {
+        "pesanan": {
+          "jumlah": 247,
+          "min": 30102,
+          "max": 30348,
+          "diAtasLama": true
+        },
+        "item_pesanan": {
+          "jumlah": 462,
+          "min": 60183,
+          "max": 60644,
+          "diAtasLama": true
+        },
+        "pelanggan": {
+          "jumlah": 191,
+          "min": 10074,
+          "max": 10264,
+          "diAtasLama": true
+        }
+      }
+    }
+  },
+  "catatan": [
+    "target tidak di-restart (server yang sama dengan database metadata produksi); 2 sesi database milik job di target diputus",
+    "sumber MongoDB tidak punya identity: aplikasi toko (versi MongoDB) memberi id sendiri (max+1), juga saat diarahkan ke target"
+  ],
+  "mulai": "2026-12-27T01:06:35.804Z",
+  "prasyarat": [
+    {
+      "key": "version",
+      "ok": true,
+      "severity": "error",
+      "detail": "Versi 8.0.13"
+    },
+    {
+      "key": "replica_set",
+      "ok": true,
+      "severity": "error",
+      "detail": "Replica set: myReplicaSet"
+    },
+    {
+      "key": "change_stream",
+      "ok": true,
+      "severity": "error",
+      "detail": "Change stream bisa dibuka"
+    }
+  ],
+  "pemetaan": [
+    {
+      "sumber": "rm_gladi_5.item_pesanan",
+      "target": "public.item_pesanan",
+      "kolom": [
+        "_id→_id:",
+        "harga→harga:",
+        "pesanan_id→pesanan_id:",
+        "produk_id→produk_id:",
+        "qty→qty:"
+      ]
+    },
+    {
+      "sumber": "rm_gladi_5.pelanggan",
+      "target": "public.pelanggan",
+      "kolom": [
+        "_id→_id:",
+        "dibuat→dibuat:",
+        "email→email:",
+        "kota→kota:",
+        "nama→nama:"
+      ]
+    },
+    {
+      "sumber": "rm_gladi_5.pesanan",
+      "target": "public.pesanan",
+      "kolom": [
+        "_id→_id:",
+        "pelanggan_id→pelanggan_id:",
+        "status→status:",
+        "tanggal→tanggal:",
+        "total→total:"
+      ]
+    },
+    {
+      "sumber": "rm_gladi_5.produk",
+      "target": "public.produk",
+      "kolom": [
+        "_id→_id:",
+        "harga→harga:",
+        "nama→nama:",
+        "sku→sku:",
+        "stok→stok:"
+      ]
+    }
+  ],
+  "jobId": "d4e7a16d-3884-4db5-9c6b-d70b822cb895",
+  "aplikasiSumber": {
+    "ops": 295,
+    "galat": 0,
+    "contohGalat": []
+  },
+  "validasi": {
+    "status": "passed",
+    "ringkas": "{\"failed\":0,\"passed\":4,\"tables\":4,\"errored\":0,\"compared\":102280,\"mismatched\":0}"
+  },
+  "banding": [
+    {
+      "tabel": "pelanggan",
+      "sumber": 10073,
+      "target": 10073,
+      "checksumSumber": "df4c4568c99836cb",
+      "checksumTarget": "df4c4568c99836cb",
+      "sama": true,
+      "selisih": 0,
+      "contoh": []
+    },
+    {
+      "tabel": "produk",
+      "sumber": 2000,
+      "target": 2000,
+      "checksumSumber": "d0f07c45d368cbee",
+      "checksumTarget": "d0f07c45d368cbee",
+      "sama": true,
+      "selisih": 0,
+      "contoh": []
+    },
+    {
+      "tabel": "pesanan",
+      "sumber": 30075,
+      "target": 30075,
+      "checksumSumber": "4957759828345e3a",
+      "checksumTarget": "4957759828345e3a",
+      "sama": true,
+      "selisih": 0,
+      "contoh": []
+    },
+    {
+      "tabel": "item_pesanan",
+      "sumber": 60132,
+      "target": 60132,
+      "checksumSumber": "8ee9673987fee892",
+      "checksumTarget": "8ee9673987fee892",
+      "sama": true,
+      "selisih": 0,
+      "contoh": []
+    }
+  ],
+  "aplikasiTarget": {
+    "ops": 723,
+    "galat": 0,
+    "contohGalat": [],
+    "idBaru": {
+      "pesanan": {
+        "jumlah": 247,
+        "min": 30102,
+        "max": 30348,
+        "diAtasLama": true
+      },
+      "item_pesanan": {
+        "jumlah": 462,
+        "min": 60183,
+        "max": 60644,
+        "diAtasLama": true
+      },
+      "pelanggan": {
+        "jumlah": 191,
+        "min": 10074,
+        "max": 10264,
+        "diAtasLama": true
+      }
+    },
+    "idMaksSebelum": {
+      "pelanggan": 10073,
+      "produk": 2000,
+      "pesanan": 30101,
+      "item_pesanan": 60182
+    }
+  },
+  "lagTertinggiMs": 1273,
+  "durasiDetik": 147,
+  "hasil": "LOLOS"
+}

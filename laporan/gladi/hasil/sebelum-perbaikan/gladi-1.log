@@ -1,0 +1,21 @@
+[gladi-1 2s] CATATAN: job gladi-1 dari run sebelumnya masih aktif: dihentikan
+[gladi-1 2s] CATATAN: sisa run sebelumnya dihapus lewat API: 1 job, 1 pipeline, 2 koneksi
+[gladi-1 2s] mulai: 1-data-toko
+[gladi-1 23s] selesai: 1-data-toko {"baris":102000}
+[gladi-1 23s] mulai: 2-aplikasi-toko-mulai
+[gladi-1 28s] selesai: 2-aplikasi-toko-mulai {"ops":60}
+[gladi-1 28s] mulai: 3-prasyarat-dan-job
+[gladi-1 28s] CATATAN: prasyarat binlog_row_metadata (warning): binlog_row_metadata = MINIMAL. Dengan FULL, perubahan skema (ALTER TABLE) saat CDC berjalan terbaca lebih aman.
+[gladi-1 34s] selesai: 3-prasyarat-dan-job {"job":"0df3f81c-79e7-4446-868f-8bc7adee0966","snapshotSelesai":"2026-12-26T23:39:22.112Z","detikSampaiLagKecil":0,"prasyaratTidakOk":1}
+[gladi-1 34s] mulai: 4-putus-koneksi-target
+[gladi-1 49s] CATATAN: target tidak di-restart (server yang sama dengan database metadata produksi); 5 sesi database milik job di target diputus
+[gladi-1 69s] selesai: 4-putus-koneksi-target {"sesiDiputus":5,"pesanGangguan":[],"status":"running"}
+[gladi-1 69s] mulai: 5-selesai-dan-validasi-full
+[gladi-1 91s] selesai: 5-selesai-dan-validasi-full {"opsAplikasi":551,"galatAplikasi":0,"validasi":"passed","status":"completed"}
+[gladi-1 91s] mulai: 8-banding-langsung
+[gladi-1 92s] selesai: 8-banding-langsung {"tabel":["pelanggan 10135/10135 dd1f88b0658cebb9","produk 2000/2000 debf915e74317a77","pesanan 30154/30154 0d66833856383665","item_pesanan 60275/60275 12db677ec30a2e32"]}
+[gladi-1 92s] mulai: 6-siap-pindah
+[gladi-1 92s] selesai: 6-siap-pindah {"baris":27,"pernyataan":23}
+[gladi-1 92s] mulai: 7-aplikasi-di-target
+[gladi-1 154s] selesai: 7-aplikasi-di-target {"ops":719,"galat":0,"idBaru":{"pesanan":{"jumlah":265,"min":30202,"max":30466,"diAtasLama":true},"item_pesanan":{"jumlah":497,"min":60356,"max":60852,"diAtasLama":true},"pelanggan":{"jumlah":176,"min":10136,"max":10311,"diAtasLama":true}}}
+[gladi-1 155s] HASIL LOLOS (durasi 155s, lag tertinggi 1144 ms)
