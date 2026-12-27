@@ -291,6 +291,11 @@ export interface WriteOpMeta {
 
 export interface TargetConnector {
   readonly type: DbType
+  /**
+   * Called when the database server closes one of the connector's connections (restart, failover, a killed session).
+   * The pool opens a new connection by itself; the job reports it (gladi 27-12-2026: a short cut left no trace).
+   */
+  onConnectionLost?(listener: ((err: Error) => void) | null): void
   /** Native type for a canonical column + warnings about precision/range loss. */
   nativeTypeFor(col: {
     type: CanonicalType

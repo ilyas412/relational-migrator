@@ -267,6 +267,33 @@ export class JobRunner {
     }
   }
 
+  /** Connections the target server closed since the last report, and the first reason given. */
+  private targetLost: { count: number; reason: string } | null = null
+
+  /**
+   * Gladi 27-12-2026: target sessions killed while CDC ran left nothing in the job log (the pool silently opened new
+   * connections), so the operator never saw the cut. One warning per burst, a couple of seconds after it starts.
+   */
+  private targetConnectionLost(err: Error) {
+    if (this.finished || this.stop.signal.aborted) return
+    if (this.targetLost) {
+      this.targetLost.count++
+      return
+    }
+    this.targetLost = { count: 1, reason: err.message }
+    const t = setTimeout(() => {
+      const lost = this.targetLost
+      this.targetLost = null
+      if (!lost || this.finished) return
+      void this.log(
+        "warn",
+        `Koneksi ke database target diputus server (${lost.count} koneksi: ${lost.reason}). Koneksi baru dibuka otomatis; penulisan yang terkena gangguan dicoba ulang.`,
+        { connections: lost.count, reason: lost.reason }
+      )
+    }, 2000)
+    this.timers.push(t)
+  }
+
   // ------------------------------------------------------------------ setup
 
   private async setup() {
@@ -276,6 +303,7 @@ export class JobRunner {
     this.sourceMaxReaders = sourceRow.max_parallel_readers
     this.source = createConnector(toConfig(sourceRow))
     this.target = createConnector(toConfig(targetRow))
+    this.target.onConnectionLost?.((err) => this.targetConnectionLost(err))
     this.metrics.phase = "introspecting"
     let schema: TableSchema[]
     // Only the pipeline's own tables: reading a whole source database at every start/restart can take very long

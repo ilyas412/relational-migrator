@@ -168,19 +168,26 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
         idleTimeoutMillis: 20_000,
         types: registry.pgTypes,
       })
-      this.pool.on("error", () => {
-        // idle client errors are surfaced on the next query
+      this.pool.on("error", (err) => {
+        // an idle client lost its connection: the next query gets a new one; the job is told (onConnectionLost)
+        this.lostListener?.(err)
       })
       // A client checked out of the pool has no 'error' listener of pg's own: a connection terminated while a write
       // runs (target restart, failover, pg_terminate_backend) emitted an unhandled 'error' and killed the whole
       // process with every job in it (QA Q4). The listener goes on every client when it is created; the query in
       // progress still fails and the job retries.
       this.pool.on("connect", (c) => {
-        c.on("error", () => {})
+        c.on("error", (err) => this.lostListener?.(err))
         this.track(c)
       })
     }
     return this.pool
+  }
+
+  private lostListener: ((err: Error) => void) | null = null
+
+  onConnectionLost(listener: ((err: Error) => void) | null): void {
+    this.lostListener = listener
   }
 
   async newClient(): Promise<pg.Client> {
