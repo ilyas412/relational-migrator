@@ -1248,6 +1248,11 @@ export class JobRunner {
       const pendingOldest = applyingOldestMs ?? localTs(buffer.find((t) => t.timestampMs))
       const idleFresh = lastIdleMs > 0 && lastIdleMs >= lastReadMs && now - lastIdleMs < IDLE_FRESH_MS
       const behindKnown = cdc.backlog && cdc.backlog.caughtUp === false && now - Date.parse(cdc.backlog.checkedAt) < 15_000
+      // monitoring.test 26-12-2026: right after a (re)connect the source's first keepalive looks like "caught up"
+      // (PostgreSQL sends the start position before decoding anything) and the job showed "idle" while the
+      // changes after the checkpoint were still to come. A source that can be probed is idle only once a probe of
+      // this stream has run: the previous stream's result says nothing about this one.
+      const probedThisStream = !this.source.cdcBacklog || (!!cdc.backlog && Date.parse(cdc.backlog.checkedAt) >= streamStartMs)
       const unreadSince = progress.unreadSince()
       if (pendingOldest !== null) {
         cdc.lagMs = Math.max(0, now - Math.min(pendingOldest, unreadSince ?? pendingOldest))
@@ -1256,7 +1261,7 @@ export class JobRunner {
         // nothing received, but the source log has changes the reader has not reached yet
         cdc.lagMs = Math.max(0, now - unreadSince, watermarkMs === null ? 0 : now - watermarkMs)
         cdc.state = now - Math.max(lastReadMs, progress.readMovedAt, streamStartMs) > 60_000 ? "stalled" : "reading"
-      } else if (idleFresh && !behindKnown) {
+      } else if (idleFresh && !behindKnown && probedThisStream) {
         cdc.lagMs = 0
         cdc.state = "idle"
       } else if (watermarkMs === null) {
