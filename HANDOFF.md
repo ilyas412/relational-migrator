@@ -79,9 +79,9 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
   - Menjalankan `deploy/cadangkan.sh -d /home/dev/cadangan -n 14` lewat drop-in `/etc/systemd/system/rm-cadangan.service.d/folder.conf`; unit dari repo tidak diubah.
   - Isi tiap folder `~/cadangan/portage-YYYYmmdd-HHMMSS/`: `metadata.dump`, `env`, `INFO`. 14 cadangan terakhir disimpan.
   - Cek: `systemctl list-timers rm-cadangan.timer` dan `journalctl -u rm-cadangan.service -n 5`.
-  - Cadangan manual: `deploy/cadangkan.sh -d ~/cadangan`.
-  - Pemulihan: `deploy/pulihkan.sh -d ~/cadangan terbaru`, dengan `rm-api` dimatikan dulu.
-  - Crontab lama `~/bin/rm-backup.sh` (ke `~/backup`, tanpa `server/.env`) masih aktif berdampingan; keputusan pemilik: cabut sekitar 29 Desember 2026 setelah timer baru terbukti seminggu.
+  - Cadangan manual dan sebelum pemasangan: `deploy/cadangkan.sh -d ~/cadangan-pasang -n 30` (folder terpisah sejak 28 Desember 2026, supaya tidak memangkas cadangan harian; jangan jalankan `cadangkan.sh -d ~/cadangan` manual, `-n` bawaannya 7).
+  - Pemulihan: `deploy/pulihkan.sh -d ~/cadangan terbaru` (atau `-d ~/cadangan-pasang` untuk cadangan sebelum pemasangan), dengan `rm-api` dimatikan dulu.
+  - Crontab lama `~/bin/rm-backup.sh` (ke `~/backup`, tanpa `server/.env`) masih aktif berdampingan. Keputusan pemilik: cabut 29 Desember 2026 setelah timer terbukti. Terjadwal lewat `rm-cabut-crontab-lama.timer` (29 Des 09:00, `~/bin/cabut-crontab-lama.sh`): hanya mencabut bila cadangan timer malam itu ada dan `rm-cadangan.service` sukses; hasil di `/var/log/messages` (tag `rm-cabut-crontab`).
 - `API_URL` web dibaca dari unit `rm-web` saat start (sejak Fase 4).
 
 ## VM uji (RHEL 9.5, user `dev`, 2 CPU, 7,8 GB RAM, disk lambat)
@@ -91,7 +91,7 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
   ```
   git pull && npm ci && npm ci --prefix server && npm run build:all && sudo systemctl restart rm-api rm-web
   ```
-  Migrasi database metadata diterapkan otomatis saat `rm-api` start. Pastikan tidak ada job `running`, lalu cadangkan dulu dengan `deploy/cadangkan.sh -d ~/cadangan`.
+  Migrasi database metadata diterapkan otomatis saat `rm-api` start. Pastikan tidak ada job `running`, lalu cadangkan dulu dengan `deploy/cadangkan.sh -d ~/cadangan-pasang -n 30`.
 - Oracle uji: Oracle Free 23ai di podman (user `dev`, layanan systemd user `oracle-rm`, 127.0.0.1:1521, PDB `FREEPDB1`, CDB `FREE`), dikelola `server/scripts/oracle-uji.sh` (`status`, `mulai`, `henti`, `sql root|pdb`, `url`, `bersihkan-arsip`, `redo <MB>`). Hentikan saat tidak dipakai (`oracle-uji.sh henti`). Oracle XE 21c (`ORA_VERSI=21`, container `oracle-rm-21`) sudah diuji; volume datanya dihapus 19 Desember 2026 untuk ruang disk, image-nya masih ada. Untuk memakainya lagi: `ORA_VERSI=21 oracle-uji.sh pasang && ORA_VERSI=21 oracle-uji.sh konfigurasi && ORA_VERSI=21 oracle-uji.sh tls`. Password di `~/oracle-rm.env` (chmod 600); `oracle-uji.sh url` menulis `ORACLE_TEST_URL`/`ORACLE_ADMIN_URL` ke `server/.env` untuk `oracle.test.ts`.
 - SQL Server uji: SQL Server 2022 Developer di podman (user `dev`, layanan systemd user `sqlserver-rm`, 127.0.0.1:1433, Agent aktif, `MSSQL_MEMORY_LIMIT_MB=2048`, `--memory=3g`), dikelola `server/scripts/sqlserver-uji.sh` (`status`, `mulai`, `henti`, `sql`, `db`, `url`). `mulai` menolak bila Oracle sedang hidup (RAM VM tidak cukup untuk keduanya). Untuk arah Oracle↔SQL Server, nyalakan Oracle dulu lalu `systemctl --user start sqlserver-rm` langsung; sisa RAM saat keduanya hidup ±2,5 GB. Varian lain lewat `SQLSERVER_VERSI=2019` / `SQLSERVER_EDISI=Express` (container terpisah; sudah dihapus setelah uji Fase 3). Hentikan saat tidak dipakai. Password `sa`, `rm_cdc`, `rm_app` di `~/sqlserver-rm.env` (chmod 600); `sqlserver-uji.sh url` menulis `SQLSERVER_TEST_URL`/`SQLSERVER_ADMIN_URL` ke `server/.env` untuk tes integrasi SQL Server.
 - `rm-api` dan `rm-web` di VM menjalankan `main` **bfe47f5** (Fase 5 lengkap), dipasang 23 Desember 2026 pukul 14:11 WIB. Migrasi sampai `008_sqlserver.sql` terpasang (Fase 3–5 tidak menambah migrasi). Cadangan sebelum pemasangan: `~/cadangan/portage-20261223-140850/`.
@@ -127,7 +127,6 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
 - `COOKIE_SECURE`: tetap `false` karena port 3000 (HTTP) harus jalan. Pilihan: biarkan; `true` + hanya HTTPS (`rm-web` di 127.0.0.1); atau mode otomatis per permintaan (perlu kode). `laporan/tls/LAPORAN.md` bagian 4.
 - HSTS `max-age=86400` selama port 3000 dibuka dengan nama host yang sama; port 8443 atau 443; domain untuk Let's Encrypt (petunjuk di `docs/PEMASANGAN.md` 7.2, belum dijalankan).
 - Database uji lama yang tidak berawalan `st_`/`mx_`/`rm_` (PostgreSQL: `bool_tgt cancel_src cancel_tgt mon_other mon_src mon_tgt mywait_tgt notif_src notif_tgt readers_src readers_tgt rec_pg_tgt rec_src slot_release src_pg tgt_pg uji_sumber uji_target`; MySQL: `uji_mysql mon_my rec_my_src rec_tgt src_my tgt_my mywait_src cancel_my bool_src bool_tgt_my`) dan image Oracle XE 21c (5,14 GB) dibiarkan.
-- Crontab cadangan lama: cabut sekitar 29 Desember 2026.
 
 **Dari Fase 3, masih berlaku** (yang sudah diselesaikan Fase 4 dihapus dari daftar: viewer dan contoh baris, driver MongoDB, CSP `'unsafe-inline'`, TLS/Nginx, proxy di mesin lain):
 
