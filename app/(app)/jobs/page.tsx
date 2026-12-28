@@ -20,7 +20,7 @@ import {
   formatDuration,
   formatNumber,
   formatPercent,
-  formatRelative,
+  scheduleText,
 } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { PageHeader } from "@/components/app-shell"
@@ -122,10 +122,9 @@ function JobRow({
           {job.scheduleCron && (
             <span className="inline-flex items-center gap-1">
               <CalendarClockIcon className="size-3" />{" "}
-              <code className="font-mono">{job.scheduleCron}</code>
-              {job.nextRunAt
-                ? ` · berikutnya ${formatRelative(job.nextRunAt)}`
-                : ""}
+              <span title={`cron: ${job.scheduleCron}`}>
+                {scheduleText(job.scheduleCron, job.nextRunAt, job.scheduleTimezone)}
+              </span>
             </span>
           )}
         </div>

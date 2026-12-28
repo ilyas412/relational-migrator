@@ -13,7 +13,7 @@ import { jobSettingsSchema, type PipelineDefinition } from "../core/definition.j
 import { decodeStorable, toDisplay } from "../core/serde.js"
 import { getCheckpoint, getJob, type JobRow } from "./repo.js"
 import { cronProblem, nextCronRun, streamingSql, streamsFromStart } from "../scheduler/scheduler.js"
-import { refreshAppSettings } from "../settings/app-settings.js"
+import { refreshAppSettings, scheduleTimezone } from "../settings/app-settings.js"
 import { compileFor } from "../pipelines/service.js"
 import { retryErrorRecords } from "../engine/retry.js"
 import { runValidation } from "../validation/validator.js"
@@ -117,6 +117,8 @@ async function summarize(jobs: JobRow[], user: SessionUser) {
       hiddenDependencies: (j.depends_on ?? []).filter((id) => !canSee(id)).length,
       scheduleCron: j.schedule_cron,
       nextRunAt: j.next_run_at,
+      // the zone the cron is read in, so the next run is shown at the time the schedule names
+      scheduleTimezone: j.schedule_cron ? scheduleTimezone() : null,
       workerId: j.worker_id,
       queuedAt: j.queued_at,
       startedAt: j.started_at,
@@ -489,9 +491,11 @@ export async function jobRoutes(app: FastifyInstance) {
       cond += ` AND level = ANY($${values.length})`
     }
     // viewer: cari di pesan yang sudah disamarkan, supaya pencarian tidak bisa dipakai menebak nilai
+    // operator/admin: juga di details; details::text adalah JSON, jadi kata juga dicari dalam bentuk JSON-nya (kutip, \)
     if (q.search?.trim() && seeValues) {
-      values.push(`%${q.search.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
-      cond += ` AND message ILIKE $${values.length}`
+      const like = (t: string) => `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+      values.push(like(q.search.trim()), like(JSON.stringify(q.search.trim()).slice(1, -1)))
+      cond += ` AND (message ILIKE $${values.length - 1} OR details::text ILIKE $${values.length})`
     }
     if (q.search?.trim() && !seeValues) values[1] = 1000
     const { rows } = await pool.query(

@@ -18,6 +18,7 @@ import {
   formatNumber,
   formatPercent,
   formatRelative,
+  scheduleText,
   snapshotDoneNote,
 } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -445,7 +446,7 @@ export function JobOverview({
             [
               "Jadwal",
               job.scheduleCron
-                ? `${job.scheduleCron}${job.nextRunAt ? ` · berikutnya ${formatDateTime(job.nextRunAt)}` : ""}`
+                ? `${scheduleText(job.scheduleCron, job.nextRunAt, job.scheduleTimezone)} (cron ${job.scheduleCron})`
                 : "—",
             ],
             [

@@ -196,3 +196,89 @@ export function greeting(date = new Date()) {
   if (h < 18) return "Selamat sore"
   return "Selamat malam"
 }
+
+/** A run time shown in the schedule's own time zone (the zone the server reads cron in), not the browser's. */
+export function formatInZone(iso: string, timeZone: string) {
+  try {
+    return new Date(iso).toLocaleString("id-ID", {
+      timeZone,
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+  } catch {
+    return new Date(iso).toLocaleString("id-ID")
+  }
+}
+
+const DAY_NAMES = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"]
+
+/**
+ * A cron expression in plain words ("Setiap hari 02.00", "Senin–Jumat 06.00"), or null when it is not one of the
+ * common shapes; the caller then shows the expression itself.
+ */
+export function describeCron(expr: string): string | null {
+  const f = expr.trim().split(/\s+/)
+  if (f.length !== 5) return null
+  const [m, h, dom, mon, dow] = f
+  const num = (s: string, max: number) => (/^\d+$/.test(s) && Number(s) <= max ? Number(s) : null)
+  const step = (s: string) => /^\*\/(\d+)$/.exec(s)?.[1]
+  if (mon !== "*") return null
+  const minute = num(m, 59)
+  const hour = num(h, 23)
+  if (dom === "*" && dow === "*") {
+    if (m === "*" && h === "*") return "Setiap menit"
+    if (step(m) && h === "*") return `Setiap ${Number(step(m))} menit`
+    if (minute !== null && h === "*") return minute === 0 ? "Setiap jam" : `Setiap jam, menit ke-${minute}`
+    if (minute === 0 && step(h)) return `Setiap ${Number(step(h))} jam`
+  }
+  if (minute === null || hour === null) return null
+  const at = `${String(hour).padStart(2, "0")}.${String(minute).padStart(2, "0")}`
+  if (dom === "*" && dow === "*") return `Setiap hari ${at}`
+  if (dow === "*") {
+    const day = num(dom, 31)
+    return day && day >= 1 ? `Setiap tanggal ${day} ${at}` : null
+  }
+  if (dom !== "*") return null
+  // day-of-week: single days, lists and ranges of 0–7 (0 and 7 are both Sunday)
+  const days = new Set<number>()
+  for (const part of dow.split(",")) {
+    const r = /^(\d)(?:-(\d))?$/.exec(part)
+    if (!r) return null
+    const a = Number(r[1]), b = Number(r[2] ?? r[1])
+    if (a > 7 || b > 7 || a > b) return null
+    for (let d = a; d <= b; d++) days.add(d % 7)
+  }
+  const sorted = [...days].sort((x, y) => ((x + 6) % 7) - ((y + 6) % 7)) // Monday first
+  const key = sorted.join(",")
+  if (key === "1,2,3,4,5,6,0") return `Setiap hari ${at}`
+  if (key === "1,2,3,4,5") return `Senin–Jumat ${at}`
+  if (key === "6,0") return `Sabtu dan Minggu ${at}`
+  const names = sorted.map((d) => DAY_NAMES[d])
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} dan ${names.at(-1)}` : names[0]
+  return `Setiap ${list} ${at}`
+}
+
+/** A job's schedule for lists and summaries: plain words when possible, then the next run in the schedule's zone. */
+export function scheduleText(cron: string, nextRunAt: string | null, timeZone: string | null) {
+  const when = describeCron(cron) ?? cron
+  if (!nextRunAt) return when
+  return `${when} · berikutnya ${timeZone ? formatInZone(nextRunAt, timeZone) : formatDateTime(nextRunAt)}`
+}
+
+/**
+ * Why a validation of a CDC job may report differences that are not errors: changes captured at the source but not
+ * yet written to the target count as differences (QA panduan: a paused job with 25 new orders reported "25 tidak ada
+ * di target").
+ */
+export function cdcNote(cdc: { status: JobStatus; lagMs: number | null } | null): string | null {
+  if (!cdc) return null
+  if (cdc.status === "paused")
+    return "Job dijeda: perubahan di sumber sejak jeda belum diterapkan ke target dan akan terhitung sebagai selisih. Lanjutkan job, tunggu lag 0, lalu jalankan validasi."
+  if (cdc.status !== "running") return null
+  if (cdc.lagMs !== null && cdc.lagMs > 0)
+    return `Lag CDC ${formatDuration(cdc.lagMs)}: perubahan yang belum diterapkan ke target akan terhitung sebagai selisih. Untuk hasil yang pasti, jalankan validasi saat lag 0.`
+  return "CDC sedang berjalan: baris yang berubah selama validasi bisa muncul sebagai selisih kecil. Hasil paling pasti saat lag 0 dan sumber sedang sepi."
+}

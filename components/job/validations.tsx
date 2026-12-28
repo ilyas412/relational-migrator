@@ -4,8 +4,8 @@ import * as React from "react"
 import useSWR from "swr"
 import { ShieldCheckIcon } from "lucide-react"
 import { api, errorMessage } from "@/lib/api"
-import type { Validation } from "@/lib/types"
-import { formatDateTime, formatDuration, formatNumber } from "@/lib/format"
+import type { JobStatus, Validation } from "@/lib/types"
+import { cdcNote, formatDateTime, formatDuration, formatNumber } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -52,11 +52,12 @@ const detailRefresh = (d?: { validation: Validation }) => (!d || d.validation.st
 export function JobValidations({
   jobId,
   canOperate,
-  cdcRunning,
+  cdc,
 }: {
   jobId: string
   canOperate: boolean
-  cdcRunning: boolean
+  /** CDC jobs only: changes not yet applied to the target show up as differences */
+  cdc: { status: JobStatus; lagMs: number | null } | null
 }) {
   const toast = useToast()
   const { data, error, mutate } = useSWR<{ validations: ListItem[] }>(
@@ -160,11 +161,9 @@ export function JobValidations({
                 />
               </Field>
             )}
-            {cdcRunning && (
-              <p className="mt-3 text-xs text-warning">
-                CDC sedang berjalan: data masih berubah, jadi selisih kecil bisa
-                muncul. Untuk hasil yang pasti, jeda job dulu lalu jalankan
-                validasi.
+            {cdcNote(cdc) && (
+              <p className="mt-3 text-xs text-warning" role="status">
+                {cdcNote(cdc)}
               </p>
             )}
             <Button

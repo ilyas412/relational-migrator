@@ -282,6 +282,8 @@ export interface JobSummary {
   hiddenDependencies: number
   scheduleCron: string | null
   nextRunAt: string | null
+  /** the zone the server reads scheduleCron in; null without a schedule */
+  scheduleTimezone: string | null
   workerId: string | null
   queuedAt: string | null
   startedAt: string | null
