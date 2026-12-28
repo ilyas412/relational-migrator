@@ -196,7 +196,7 @@ Hal yang perlu diketahui:
 
 ![Validasi penuh lolos setelah sinkron](gambar/19b-validasi-lolos.png)
 
-Job **Snapshot sekali** bisa memvalidasi otomatis setelah selesai (pilihan **Validasi otomatis** di Pengaturan lanjutan). Untuk mode dengan CDC, data terus berubah, jadi validasi dijalankan manual dari tab ini.
+Job **Snapshot sekali** bisa memvalidasi otomatis setelah selesai (pilihan **Validasi otomatis** di Pengaturan lanjutan). Job **Snapshot + CDC** menghitung jumlah baris otomatis sekali, saat CDC pertama kali sinkron (lag 0) setelah snapshot; menjeda dan melanjutkan job tidak mengulanginya, mengulang snapshot ya. Pilih **Tidak ada** untuk mematikannya. Job **CDC saja** tidak punya snapshot pembanding, jadi validasinya dijalankan manual dari tab ini.
 
 ### Sebelum aplikasi dialihkan: tab Siap pindah
 
