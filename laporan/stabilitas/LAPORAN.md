@@ -13,6 +13,7 @@ SQL Server 2022 Developer). Nomor temuan melanjutkan `laporan/stres/LAPORAN.md` 
 | Suite integrasi penuh 3× berturut-turut (sesudah perbaikan + tes baru) | **111/111, 111/111, 111/111** (1.826 / 1.795 / 1.830 dtk, `TEST_SLOW_FACTOR=4`) |
 | `ketahanan.ts <arah> throughput_cdc` 15× untuk 7 arah | **105/105 LOLOS**, 0 baris hilang, 0 baris beda |
 | Kebocoran 60 mnt pg-pg ±200 op/dtk + 20 siklus jeda/lanjut | **Tidak ada kebocoran**: koneksi dan fd kembali ke dasar, slot dibersihkan, data identik |
+| Kebocoran 180 mnt, 5 sumber sekaligus (pg, my, mg, ora, sql → PG) + 5 siklus jeda/lanjut + beban `rm-web` (2026-12-28) | **Tidak ada kebocoran**: RSS `rm-api` +0,9 MB/jam, `rm-web` +2,7 MB/jam, fd dan koneksi kembali ke dasar, data 5 arah identik |
 
 ## Temuan
 
@@ -113,10 +114,49 @@ tanpa celah) dan hilang setelah job dihapus.
 
 **Data:** setelah penulisan berhenti, sumber dan target sama: 410.413 baris, hash isi sama.
 
+## Kebocoran sumber daya, 5 sumber sekaligus (180 menit)
+
+Tanggal uji 2026-12-28, `rm-api`/`rm-web` produksi build `origin/main` f7ae2db. Perintah (dari `server/`):
+`npx tsx scripts/uji-bocor-semua.ts 180 30`. Lima job Snapshot + CDC berjalan bersamaan, semua ke
+PostgreSQL: pg (`st_bocor5_pg_src`, 50 op/dtk), my (`st_bocor5_my_src`, 50 op/dtk), mg (`rm_mx_bocor5_src`,
+2 op/dtk), ora (`RM_BOCOR5_SRC`, 20 op/dtk), sql (`rm_bocor5_src`, 20 op/dtk). Total **1.270.695 operasi**
+(pg 540.012, my 538.143, ora 112.899, sql 58.044, mg 21.597). Selama uji, halaman `rm-web` (`/jobs`,
+detail job, log, dasbor) dan API job diminta tiap 10 dtk: **5.365 permintaan, 0 galat**. Sampel tiap 10 dtk
+(1.080 sampel): RSS dan fd `rm-api`, RSS `rm-web` (proses utama + anak), socket `rm-api` per port tujuan,
+koneksi per database dari `pg_stat_activity` (termasuk metadata `universal_migrator`), slot replikasi.
+Bukti: `hasil/bocor-semua.json`, `hasil/bocor-semua.log`.
+
+| Menit | Keadaan | RSS api (MB) | fd api | RSS web (MB) | Socket api ke sumber/target | Slot |
+|---|---|---|---|---|---|---|
+| 0 | dasar, sebelum job | 257 | 25 | 143 | 5432:4 | 0 |
+| 1 | CDC berjalan | 258 | 62 | 143 | 1433:2 1521:7 3306:8 5432:15 27017:8 | 1/1 |
+| 60 | CDC | 261 | 54 | 150 | 1433:2 1521:2 3306:4 5432:15 27017:9 | 1/1 |
+| 120 | CDC | 262 | 53 | 153 | 1433:2 1521:2 3306:4 5432:15 27017:8 | 1/1 |
+| 180 | sebelum job dihapus | 262 | 53 | 156 | 1433:1 1521:2 3306:4 5432:16 27017:8 | 1/1 |
+| 180 | 15 dtk setelah job dihapus | 262 | 31 | 156 | 5432:9 | **0** |
+| 181 | 60 dtk setelah job dihapus | 262 | **22** | 156 | **5432:1** | **0** |
+
+- RSS `rm-api` 258–262 MB, kemiringan paruh kedua **+0,9 MB/jam**: datar selama 1,27 juta operasi.
+- RSS `rm-web` 143–160 MB, akhir 156 MB, kemiringan paruh kedua **+2,7 MB/jam** (naik pelan, bukan
+  kebocoran yang jelas; perlu uji lebih lama untuk memastikan, lihat "Yang tidak diuji").
+- fd `rm-api` 52–69 selama CDC, tanpa tren (−0,6/jam); 60 dtk setelah job dihapus 22 (dasar 25).
+- Setelah job dihapus, socket ke 1433/1521/3306/27017 dan koneksi ke database uji langsung 0. Koneksi
+  `universal_migrator` turun 9 → 1 dalam 60 dtk (pool metadata, `max: 20`, koneksi menganggur ditutup sendiri).
+
+**5 siklus jeda/lanjut semua job** (tiap 30 mnt): jeda 1.163–2.216 ms, lanjut 544–2.178 ms. Saat dijeda di
+semua siklus: socket ke 1433/1521/3306/27017 = 0 dan tidak ada koneksi ke database uji. Yang tersisa hanya
+koneksi pool metadata (`universal_migrator` 13–20, semuanya port 5432; fd 39–46) yang terpakai oleh
+permintaan jeda/lanjut dan beban `rm-web`, lalu ditutup sendiri saat menganggur. Slot PG tetap 1 selama dijeda
+(dipertahankan agar CDC lanjut tanpa celah) dan hilang setelah job dihapus.
+
+**Data:** setelah penulisan berhenti, sumber dan target sama untuk kelima arah (jumlah baris, `sum(id)`,
+`sum(qty)`): pg 290.036, my 288.369, ora 76.910, sql 49.138, mg 4.275 baris. Tidak ada job gagal.
+Database uji dihapus oleh skrip di akhir uji.
+
 ## Yang tidak diuji
 
-- Kebocoran untuk arah selain pg-pg (MySQL, MongoDB, Oracle, SQL Server sebagai sumber) dan durasi lebih dari
-  60 menit; RSS diukur untuk proses `rm-api` saja (`rm-web` tidak).
+- Kebocoran lebih dari 180 menit (mis. 24 jam). `rm-web` naik +2,7 MB/jam selama 180 menit; belum
+  diketahui apakah berhenti di titik tertentu. Target selain PostgreSQL tidak diuji untuk kebocoran.
 - Throughput berulang hanya skenario `throughput_cdc`; 12 skenario ketahanan lain tidak diulang 15×.
 - Arah throughput di luar 7 arah yang diminta (mis. my-my, sql-ora, ora-sql).
 - Suite integrasi dijalankan di VM ini saja; perilaku di mesin lain dengan disk cepat tidak diukur.
