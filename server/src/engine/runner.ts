@@ -19,6 +19,7 @@ import { TargetPermissionError, writeWithIsolation } from "./writer.js"
 import { approxRowBytes, batchMaxBytes } from "../connectors/batching.js"
 import { diffColumns, evolveMapping, isEmptyDiff, observedDrift, widenFromDocuments, type SchemaDiff } from "./schema-evolution.js"
 import { targetName } from "../core/draft.js"
+import { runValidation } from "../validation/validator.js"
 
 export type RunOutcome =
   | { status: "completed" }
@@ -90,6 +91,8 @@ export class JobRunner {
   private compiled!: CompiledPipeline
   private readonly settings: JobSettings
   private readonly tableRows = new Map<string, JobTableRow>()
+  /** this run already decided whether the one automatic validation after the snapshot is due (panduan #13) */
+  private autoValidateChecked = false
   private timers: NodeJS.Timeout[] = []
   private stream: CdcStream | null = null
   private refreshing = new Set<string>()
@@ -115,6 +118,32 @@ export class JobRunner {
   shutdown() {
     if (!this.stopReason) this.stopReason = "shutdown"
     this.stop.abort()
+  }
+
+  /**
+   * Panduan #13 (owner's decision 28-12-2026): a snapshot+CDC job counts rows once, the first time CDC is in sync
+   * (idle, lag 0) after its snapshot. "Once" is kept in the database, not in memory: an automatic validation
+   * (created_by NULL) started after snapshot_completed_at means it already ran, also across restarts; a new snapshot
+   * makes it due again. Setting "Tidak ada" turns it off.
+   */
+  private async autoValidateWhenSynced() {
+    if (this.autoValidateChecked) return
+    this.autoValidateChecked = true
+    if (this.job.mode !== "snapshot_cdc" || this.settings.autoValidate === "none" || this.stop.signal.aborted) return
+    try {
+      const { rows } = await pool.query<{ due: boolean }>(
+        `SELECT j.snapshot_completed_at IS NOT NULL AND NOT EXISTS (
+                  SELECT 1 FROM validations v
+                   WHERE v.job_id = j.id AND v.created_by IS NULL AND v.started_at >= j.snapshot_completed_at) AS due
+           FROM jobs j WHERE j.id = $1`,
+        [this.job.id]
+      )
+      if (!rows[0]?.due) return
+      await runValidation(this.job.id, "count", 200, null)
+      await this.log("info", "Validasi otomatis (jumlah baris) dimulai: CDC sinkron dengan lag 0 setelah snapshot")
+    } catch (err) {
+      await this.log("warn", `Validasi otomatis tidak bisa dimulai: ${(err as Error).message}`).catch(() => {})
+    }
   }
 
   private log(level: "debug" | "info" | "warn" | "error", message: string, details?: Record<string, unknown>) {
@@ -1311,6 +1340,7 @@ export class JobRunner {
         cdc.state = behindKnown && now - Math.max(lastReadMs, progress.readMovedAt, streamStartMs) > 60_000 ? "stalled" : cdc.lagMs > 30_000 ? "catching_up" : "streaming"
       }
       cdc.writer.pendingEvents = bufferedEvents
+      if (cdc.state === "idle" && cdc.lagMs === 0) void this.autoValidateWhenSynced()
       this.metrics.sampleCdc()
       if (backlogProbeSince !== null && now - backlogProbeSince >= STUCK_MS && !fatal) {
         fatal = Object.assign(

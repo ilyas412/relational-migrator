@@ -176,8 +176,8 @@ export function SettingsFields({
           onChange={num("maxRetries")}
         />
       </Field>
-      {/* the server validates automatically only when a snapshot-only job completes; with CDC the data keeps
-          changing, so validation is started by hand from the job's Validasi tab */}
+      {/* snapshot: validated when it completes; snapshot+CDC: rows are counted once, the first time CDC is in sync
+          (lag 0) after the snapshot; CDC only has no snapshot to compare, so validation is started by hand */}
       {mode === "snapshot" && (
         <Field
           label="Validasi otomatis"
@@ -191,6 +191,22 @@ export function SettingsFields({
           >
             <option value="count">Jumlah baris</option>
             <option value="sample">Sampel baris</option>
+            <option value="none">Tidak ada</option>
+          </Select>
+        </Field>
+      )}
+      {mode === "snapshot_cdc" && (
+        <Field
+          label="Validasi otomatis"
+          htmlFor="s-val"
+          hint="Sekali, saat CDC pertama kali sinkron (lag 0) setelah snapshot"
+        >
+          <Select
+            id="s-val"
+            value={form.autoValidate === "none" ? "none" : "count"}
+            onChange={(e) => set("autoValidate", e.target.value)}
+          >
+            <option value="count">Jumlah baris</option>
             <option value="none">Tidak ada</option>
           </Select>
         </Field>

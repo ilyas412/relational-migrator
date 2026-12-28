@@ -43,6 +43,7 @@ Proyek: **Portage**, alat migrasi DB dua arah antar 5 database: PostgreSQL, MySQ
   - `fase5/dependensi` (PR #44): mysql2 3.24 → 3.27.0 (butuh `allowPublicKeyRetrieval` untuk `caching_sha2_password` tanpa TLS; diset otomatis bila koneksi tanpa TLS), tar 8.1.12. Audit server: 2 tinggi → 0. Satu *unhandled rejection* CDC ditemukan dan diperbaiki. Matrix 9/9, ketahanan my-pg/pg-my sama dengan sebelumnya. Laporan: `laporan/dependensi/LAPORAN.md`.
   - `fase5/panduan` (PR #45): uji sebagai pengguna baru di lebar 1440 dan 390; 20 hambatan, 18 diperbaiki (antara lain "Error records" → "Baris gagal", saran "Ulangi snapshot" yang konsisten, panel validasi yang diperbarui sendiri, progres snapshot 100%). Panduan bergambar `docs/PANDUAN-PENGGUNA.md`. Laporan: `laporan/panduan/LAPORAN.md`.
   - `fitur/sisa-handoff` (28 Desember): jadwal di daftar dan detail job dalam bahasa biasa ("Setiap hari 02.00 · berikutnya …", waktu di zona jadwal; cron mentah tetap di tooltip); tab Validasi memperingatkan bila job CDC dijeda atau lag > 0 dan tidak lagi menyarankan menjeda job; pencarian log operator/admin juga di `details`; `npm audit` dev 2 → 0.
+  - `fitur/validasi-otomatis-cdc` (28 Desember, keputusan pemilik untuk panduan #13): job Snapshot + CDC menghitung jumlah baris otomatis sekali saat CDC pertama kali sinkron (idle, lag 0) setelah snapshot; tidak diulang saat jeda/lanjut atau restart worker, diulang setelah snapshot baru; "Tidak ada" mematikannya; job CDC saja tidak. Setelan bawaan job lama adalah "Jumlah baris", jadi job Snapshot + CDC yang sudah ada ikut menjalankannya sekali.
   - Diagnosis MongoDB lokal (hanya baca), lalu atas permintaan pemilik MongoDB lokal dipensiunkan 23 Desember: lihat `laporan/deploy-fase5/LAPORAN.md`.
 - Tes: `npm run lint`, `npm run typecheck`, dan `npm test --prefix server` (unit + integrasi). Di VM pakai `TEST_SLOW_FACTOR=4`. Oracle dan SQL Server tidak hidup bersamaan, jadi `oracle.test.ts` dijalankan terpisah saat Oracle hidup.
 
@@ -120,7 +121,6 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
 ## Belum dikerjakan dan butuh keputusan
 
 **Dari Fase 5:**
-- Validasi otomatis untuk job CDC setelah snapshot selesai dan lag 0 (#13). Menunggu keputusan pemilik: jalan otomatis menambah beban baca di database sumber produksi dan bisa memicu notifikasi "Validasi gagal" bila sumber sedang ditulis.
 - Ops Manager (192.168.0.198) dan agent di 192.168.0.60 masih merujuk mongod `training3:28018` yang kini mati (backup oplog datastore). Admin Ops Manager perlu menghapusnya dari konfigurasi.
 
 **Dari Fase 4:**
