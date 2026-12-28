@@ -49,7 +49,7 @@ function ProfileTab() {
   const [error, setError] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
   const mounted = useMounted()
-  const problem = next ? passwordHint(next) : null
+  const problem = next ? passwordHint(next, user ?? {}) : null
   const mismatch = confirm.length > 0 && confirm !== next
 
   const change = async (e: React.FormEvent) => {
@@ -162,7 +162,7 @@ function ProfileTab() {
             label="Password baru"
             htmlFor="pw-new"
             error={problem}
-            hint="Minimal 10 karakter, berisi huruf dan angka."
+            hint="Minimal 10 karakter, berisi huruf dan angka, tidak memuat email atau nama."
           >
             <Input
               id="pw-new"
@@ -258,7 +258,7 @@ function UserDialogBody({
   const [error, setError] = React.useState<string | null>(null)
   const [busy, setBusy] = React.useState(false)
 
-  const pwProblem = password ? passwordHint(password) : null
+  const pwProblem = password ? passwordHint(password, { email, name }) : null
   const submit = async () => {
     setError(null)
     if (!name.trim()) return setError("Nama wajib diisi")
@@ -373,7 +373,7 @@ function UserDialogBody({
             label={user ? "Reset password (opsional)" : "Password awal"}
             htmlFor="u-pass"
             error={pwProblem}
-            hint="Minimal 10 karakter, berisi huruf dan angka."
+            hint="Minimal 10 karakter, berisi huruf dan angka, tidak memuat email atau nama."
           >
             <Input
               id="u-pass"

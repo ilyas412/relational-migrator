@@ -336,7 +336,7 @@ Catatan: API mempercayai `X-Forwarded-For` hanya dari proxy di mesin yang sama (
 
 ## 8. Admin pertama
 
-Buka `https://portage.contoh.id` (atau `http://<server>:3000` tanpa Nginx). Selama belum ada pengguna, halaman **Setup** muncul: isi nama, email, dan password (minimal 10 karakter, dengan huruf dan angka). Akun ini menjadi **admin**. Setelah itu halaman setup tertutup permanen; pengguna lain dibuat admin di **Pengaturan → Pengguna** (peran admin, operator, viewer; cakupan akses per pengguna).
+Buka `https://portage.contoh.id` (atau `http://<server>:3000` tanpa Nginx). Selama belum ada pengguna, halaman **Setup** muncul: isi nama, email, dan password (minimal 10 karakter, dengan huruf dan angka, tidak memuat email atau nama, bukan kata umum seperti `password`). Akun ini menjadi **admin**. Setelah itu halaman setup tertutup permanen; pengguna lain dibuat admin di **Pengaturan → Pengguna** (peran admin, operator, viewer; cakupan akses per pengguna).
 
 | Peran | Boleh | Tidak boleh |
 | --- | --- | --- |

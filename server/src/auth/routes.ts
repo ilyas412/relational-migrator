@@ -42,7 +42,7 @@ export async function authRoutes(app: FastifyInstance) {
       z.object({ name: z.string().trim().min(1, "Nama wajib diisi").max(100), email, password: z.string() }),
       req.body
     )
-    const problem = passwordProblem(body.password)
+    const problem = passwordProblem(body.password, body)
     if (problem) throw badRequest(problem)
     const hash = await hashPassword(body.password)
     const user = await withTransaction(async (c) => {
@@ -107,7 +107,7 @@ export async function authRoutes(app: FastifyInstance) {
     if (!rows[0] || !(await verifyPassword(body.currentPassword, rows[0].password_hash))) {
       throw badRequest("Password saat ini salah")
     }
-    const problem = passwordProblem(body.newPassword)
+    const problem = passwordProblem(body.newPassword, user)
     if (problem) throw badRequest(problem)
     await pool.query("UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2", [
       await hashPassword(body.newPassword),
