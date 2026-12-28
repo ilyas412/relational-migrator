@@ -407,7 +407,10 @@ async function main() {
   const login = await fetch(API + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: S.email, password: S.pass }) })
   cookie = login.headers.get("set-cookie")!.split(";")[0]
   await cleanup()
-  if (BERSIH) return say("sisa dibersihkan")
+  if (BERSIH) {
+    await mongoClient?.close()
+    return say("sisa dibersihkan")
+  }
   const active = (await api("GET", "/api/jobs?status=running,queued,paused")).jobs
   if (active.length) throw new Error(`ada job aktif: ${active.map((j: any) => j.name).join(", ")}`)
 
