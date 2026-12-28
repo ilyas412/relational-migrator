@@ -4,22 +4,7 @@ import * as React from "react"
 import { api, errorMessage } from "@/lib/api"
 import type { SchedulePreview as Preview } from "@/lib/types"
 import { cn } from "@/lib/utils"
-
-/** A run time shown in the schedule's own time zone (the zone the server reads cron in), not the browser's. */
-export function formatInZone(iso: string, timeZone: string) {
-  try {
-    return new Date(iso).toLocaleString("id-ID", {
-      timeZone,
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    })
-  } catch {
-    return new Date(iso).toLocaleString("id-ID")
-  }
-}
+import { describeCron, formatInZone } from "@/lib/format"
 
 /**
  * Next run times of a cron expression, as the server will run them. Waits for typing to pause before asking.
@@ -83,6 +68,7 @@ export function SchedulePreview({
         ) : (
           <>
             <p className="mb-1 text-muted-foreground">
+              {describeCron(expr) && <span className="font-medium text-foreground">{describeCron(expr)} · </span>}
               Lima run berikutnya · zona waktu <span className="font-medium text-foreground">{state.preview.timezone}</span>
             </p>
             <ul className="tabular grid grid-cols-1 gap-x-4 gap-y-0.5 sm:grid-cols-2">

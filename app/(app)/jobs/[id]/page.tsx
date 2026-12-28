@@ -107,7 +107,6 @@ function JobDetailInner() {
   const latestVersion = pipeline?.pipeline.version
   const actions = availableActions(job, latestVersion, job.pipelineVersion)
   const sourceType = job.source?.type
-  const cdcRunning = job.status === "running" && job.mode !== "snapshot"
   const retrying = job.status === "queued" && job.retryCount > 0 && Boolean(job.error)
   const retryIn = job.notBefore && now ? Date.parse(job.notBefore) - now : null
   const metricsLabel = data.metrics?.cdc?.writer?.positionLabel
@@ -299,7 +298,11 @@ function JobDetailInner() {
         <JobValidations
           jobId={job.id}
           canOperate={canOperate}
-          cdcRunning={cdcRunning}
+          cdc={
+            job.mode === "snapshot"
+              ? null
+              : { status: job.status, lagMs: data.metrics?.cdc?.lagMs ?? null }
+          }
         />
       )}
       {tab === "settings" && (

@@ -64,9 +64,11 @@ describe("operator dan admin tetap melihat nilai (dasar uji bermakna)", () => {
       expect(JSON.stringify(await api.get(`/api/validations/${validationId}`))).toContain(NAMA)
       const logs = await api.get(`/api/jobs/${ids.job}/logs`)
       expect(JSON.stringify(logs)).toContain(SECRET)
-      // pencarian log (sama seperti main) hanya di kolom message; hasilnya sesuai pesan yang memuat nilai
-      const inMessage = logs.logs.filter((l: any) => l.message.includes(SECRET)).length
-      expect((await api.get(`/api/jobs/${ids.job}/logs?search=${SECRET}`)).logs.length).toBe(inMessage)
+      // pencarian log operator/admin mencakup pesan dan details (di skenario ini nilai hanya ada di details)
+      const inDetails = (l: any) => JSON.stringify(l.details ?? null).includes(SECRET)
+      expect(logs.logs.some(inDetails)).toBe(true)
+      const hits = logs.logs.filter((l: any) => l.message.includes(SECRET) || inDetails(l)).length
+      expect((await api.get(`/api/jobs/${ids.job}/logs?search=${SECRET}`)).logs.length).toBe(hits)
     })
   }
 })
