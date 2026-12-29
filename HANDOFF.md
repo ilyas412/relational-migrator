@@ -45,6 +45,7 @@ Proyek: **Portage**, alat migrasi DB dua arah antar 5 database: PostgreSQL, MySQ
   - `fitur/sisa-handoff` (28 Desember): jadwal di daftar dan detail job dalam bahasa biasa ("Setiap hari 02.00 · berikutnya …", waktu di zona jadwal; cron mentah tetap di tooltip); tab Validasi memperingatkan bila job CDC dijeda atau lag > 0 dan tidak lagi menyarankan menjeda job; pencarian log operator/admin juga di `details`; `npm audit` dev 2 → 0.
   - `fitur/validasi-otomatis-cdc` (28 Desember, keputusan pemilik untuk panduan #13): job Snapshot + CDC menghitung jumlah baris otomatis sekali saat CDC pertama kali sinkron (idle, lag 0) setelah snapshot; tidak diulang saat jeda/lanjut atau restart worker, diulang setelah snapshot baru; "Tidak ada" mematikannya; job CDC saja tidak. Setelan bawaan job lama adalah "Jumlah baris", jadi job Snapshot + CDC yang sudah ada ikut menjalankannya sekali.
   - `uji/bocor-semua` (28 Desember): uji kebocoran 180 menit, 5 sumber Snapshot + CDC sekaligus (pg, my, mg, ora, sql → PG), 1,27 juta operasi, 5 siklus jeda/lanjut, beban `rm-web`. Tidak ada kebocoran di `rm-api` (+0,9 MB/jam); `rm-web` +2,7 MB/jam; fd dan koneksi kembali ke dasar; data 5 arah identik. Skrip `server/scripts/uji-bocor-semua.ts`, laporan `laporan/stabilitas/LAPORAN.md`.
+  - `uji/bocor-web-24j` (29 Desember): uji kebocoran `rm-web` **12 jam** (rencana 24 jam; berhenti di jam ke-12 karena sesi skrip kedaluwarsa, data 12 jam dipakai atas keputusan pemilik). pg+my Snapshot + CDC, 4,2 juta operasi, 23 siklus jeda/lanjut: RSS `rm-web` 156 → 114 MB, `rm-api` 294 → 196 MB, fd stabil. Skrip kini login ulang saat sesi habis.
   - Diagnosis MongoDB lokal (hanya baca), lalu atas permintaan pemilik MongoDB lokal dipensiunkan 23 Desember: lihat `laporan/deploy-fase5/LAPORAN.md`.
 - Tes: `npm run lint`, `npm run typecheck`, dan `npm test --prefix server` (unit + integrasi). Di VM pakai `TEST_SLOW_FACTOR=4`. Oracle dan SQL Server tidak hidup bersamaan, jadi `oracle.test.ts` dijalankan terpisah saat Oracle hidup.
 
@@ -132,7 +133,7 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
 **Dari Fase 3, masih berlaku** (yang sudah diselesaikan Fase 4 dihapus dari daftar: viewer dan contoh baris, driver MongoDB, CSP `'unsafe-inline'`, TLS/Nginx, proxy di mesin lain):
 
 **Stabilitas** (`laporan/stabilitas/LAPORAN.md`, "Yang tidak diuji"):
-- Kebocoran lebih dari 180 menit (mis. 24 jam): `rm-web` naik +2,7 MB/jam selama uji 180 menit 5 sumber, belum diketahui apakah berhenti. Target selain PostgreSQL tidak diuji untuk kebocoran.
+- Kebocoran lebih dari 12 jam: uji 24 jam dihentikan di jam ke-12 (sesi skrip kedaluwarsa, lalu keputusan pemilik memakai data 12 jam). `rm-web` tidak bocor dalam 12 jam (156 → 114 MB). Target selain PostgreSQL tidak diuji untuk kebocoran.
 - Throughput berulang hanya skenario `throughput_cdc`; 12 skenario ketahanan lain tidak diulang 15×.
 - Arah throughput di luar 7 arah yang diminta (mis. my-my, sql-ora, ora-sql).
 - Suite integrasi dijalankan di VM ini saja; perilaku di mesin lain dengan disk cepat tidak diukur.

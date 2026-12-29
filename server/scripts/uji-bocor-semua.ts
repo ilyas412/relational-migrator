@@ -7,8 +7,10 @@
 // target dibandingkan dengan sumbernya (jumlah, jumlah id, jumlah qty), semua job/koneksi/database uji dihapus, slot
 // harus hilang. Kredensial dari ~/rahasia.txt, ~/oracle-rm.env, ~/sqlserver-rm.env, ~/mongo-rm.uri; tidak dicetak.
 //
-//   npx tsx scripts/uji-bocor-semua.ts [durasi_menit=180] [jeda_menit=30] [--sumber=pg,my,mg,ora,sql]
+//   npx tsx scripts/uji-bocor-semua.ts [durasi_menit=180] [jeda_menit=30] [--sumber=pg,my,mg,ora,sql] [--keluaran=bocor-semua]
 //   npx tsx scripts/uji-bocor-semua.ts bersih      # hanya membersihkan sisa run yang terputus
+//   Siklus jeda hanya jalan bila jeda_menit < durasi_menit - 2 (uji singkat: mis. `5 2`). Sampel RSS/fd selalu dari
+//   proses systemd rm-api/rm-web (produksi), juga saat API/web diarahkan ke instans lain.
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync, readdirSync, readlinkSync, writeFileSync } from "node:fs"
 import { randomBytes } from "node:crypto"
@@ -27,7 +29,7 @@ const num = args.filter((a) => !a.startsWith("--") && a !== "bersih")
 const DURASI = Number(num[0] ?? 180)
 const JEDA_MENIT = Number(num[1] ?? 30)
 const KEYS = ((args.find((a) => a.startsWith("--sumber="))?.slice(9) ?? "pg,my,mg,ora,sql").split(",") as Key[])
-const OUT = path.resolve(import.meta.dirname, "../../laporan/stabilitas/hasil/bocor-semua.json")
+const OUT = path.resolve(import.meta.dirname, "../../laporan/stabilitas/hasil", `${args.find((a) => a.startsWith("--keluaran="))?.slice(11) ?? "bocor-semua"}.json`)
 const API = "http://127.0.0.1:4000"
 const WEB = "http://127.0.0.1:3000"
 const PREFIX = "bocor5"
@@ -330,8 +332,20 @@ async function dropSqlServer() {
 
 // ───────────── API ─────────────
 let cookie = ""
-async function call(base: string, method: string, p: string, body?: unknown) {
+let loginAt = 0
+async function login() {
+  loginAt = Date.now()
+  const r = await fetch(API + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: S.email, password: S.pass }) })
+  if (!r.ok) throw new Error(`login ${r.status}`)
+  cookie = r.headers.get("set-cookie")!.split(";")[0]
+}
+async function call(base: string, method: string, p: string, body?: unknown, retried = false): Promise<any> {
   const r = await fetch(base + p, { method, headers: { cookie, ...(body ? { "content-type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined })
+  // sesi berlaku SESSION_TTL_HOURS (bawaan 12 jam); uji lebih lama perlu login ulang
+  if (r.status === 401 && !retried) {
+    await login()
+    return call(base, method, p, body, true)
+  }
   const text = await r.text()
   if (!r.ok) throw new Error(redact(`${method} ${p} ${r.status} ${text.slice(0, 500)}`))
   try {
@@ -404,8 +418,7 @@ async function cleanup() {
 }
 
 async function main() {
-  const login = await fetch(API + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: S.email, password: S.pass }) })
-  cookie = login.headers.get("set-cookie")!.split(";")[0]
+  await login()
   await cleanup()
   if (BERSIH) {
     await mongoClient?.close()
@@ -499,6 +512,8 @@ async function main() {
     let i = 0
     while (!stop) {
       const k = KEYS[i++ % KEYS.length]
+      // halaman dengan sesi kedaluwarsa dialihkan ke /login (200), jadi login ulang sebelum sesi habis
+      if (Date.now() - loginAt > 6 * 3600_000) await login()
       for (const p of ["/jobs", `/jobs/${ids[k].job}`, `/api/jobs/${ids[k].job}`, `/api/jobs/${ids[k].job}/logs?limit=200`, "/api/dashboard"]) {
         try {
           const r = await fetch(WEB + p, { headers: { cookie } })
