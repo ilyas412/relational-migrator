@@ -101,7 +101,7 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
 - Uji ujung ke ujung terhadap aplikasi yang berjalan. Semuanya membersihkan sisa ujinya sendiri.
   ```
   cd server
-  npx tsx scripts/uji-hak-akses.ts            # cakupan akses (butuh PW_DIR berisi playwright-core untuk screenshot)
+  npx tsx scripts/uji-hak-akses.ts            # cakupan akses (butuh PW_DIR berisi playwright-core untuk screenshot); instans uji: UJI_API, UJI_WEB, UJI_OUT
   UJI_API=http://127.0.0.1:4100 npx tsx scripts/uji-jadwal-notifikasi.ts   # jadwal dan notifikasi; penerima lokal 127.0.0.1, jadi jalankan terhadap instance uji dengan RM_NOTIFY_ALLOW_PRIVATE=1 (produksi menolaknya), lihat laporan/deploy-fase3
   npx tsx scripts/matrix.ts <arah>            # satu arah matriks, mis. pg-my; Oracle: ora-pg, pg-ora, ora-my, my-ora, ora-mg, mg-ora, ora-ora; SQL Server: sql-pg, pg-sql, sql-my, my-sql, sql-mg, mg-sql, sql-ora, ora-sql, sql-sql
   npx tsx scripts/ketahanan.ts <arah> all     # chaos; me-restart postgresql/mysqld, jangan bersamaan uji lain
