@@ -133,7 +133,8 @@ function ConnectionFormBody({
   const resultRef = React.useRef<HTMLDivElement>(null)
   const [test, setTest] = React.useState<
     | { ok: true; version: string; latencyMs: number }
-    | { ok: false; error: string }
+    // notRun: the app refused the request (rate limit, invalid data, no access), the database was not contacted
+    | { ok: false; error: string; notRun?: boolean }
     | null
   >(null)
   React.useEffect(() => {
@@ -238,7 +239,7 @@ function ConnectionFormBody({
       >("/api/connections/test", { body: payload })
       setTest(res)
     } catch (err) {
-      setTest({ ok: false, error: errorMessage(err) })
+      setTest({ ok: false, error: errorMessage(err), notRun: true })
     } finally {
       setTesting(false)
     }
@@ -284,7 +285,7 @@ function ConnectionFormBody({
                 </span>
               </Alert>
             ) : (
-              <Alert tone="danger" title="Koneksi gagal">
+              <Alert tone="danger" title={test.notRun ? "Tes koneksi tidak dijalankan" : "Koneksi gagal"}>
                 <span className="inline-flex items-start gap-1.5 break-words">
                   <XCircleIcon className="mt-0.5 size-4 shrink-0 text-danger" />{" "}
                   {test.error}
