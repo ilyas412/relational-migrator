@@ -10,7 +10,8 @@
 //   npx tsx scripts/uji-bocor-semua.ts [durasi_menit=180] [jeda_menit=30] [--sumber=pg,my,mg,ora,sql] [--keluaran=bocor-semua]
 //   npx tsx scripts/uji-bocor-semua.ts bersih      # hanya membersihkan sisa run yang terputus
 //   Siklus jeda hanya jalan bila jeda_menit < durasi_menit - 2 (uji singkat: mis. `5 2`). Sampel RSS/fd selalu dari
-//   proses systemd rm-api/rm-web (produksi), juga saat API/web diarahkan ke instans lain.
+//   proses systemd rm-api/rm-web. Untuk instans uji: UJI_API, UJI_WEB (alamat) dan UJI_PID_API, UJI_PID_WEB (PID proses
+//   yang diukur), mis. UJI_API=http://127.0.0.1:4700 UJI_WEB=http://127.0.0.1:3700 UJI_PID_API=… UJI_PID_WEB=…
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync, readdirSync, readlinkSync, writeFileSync } from "node:fs"
 import { randomBytes } from "node:crypto"
@@ -30,8 +31,13 @@ const DURASI = Number(num[0] ?? 180)
 const JEDA_MENIT = Number(num[1] ?? 30)
 const KEYS = ((args.find((a) => a.startsWith("--sumber="))?.slice(9) ?? "pg,my,mg,ora,sql").split(",") as Key[])
 const OUT = path.resolve(import.meta.dirname, "../../laporan/stabilitas/hasil", `${args.find((a) => a.startsWith("--keluaran="))?.slice(11) ?? "bocor-semua"}.json`)
-const API = "http://127.0.0.1:4000"
-const WEB = "http://127.0.0.1:3000"
+const API = process.env.UJI_API ?? "http://127.0.0.1:4000"
+const WEB = process.env.UJI_WEB ?? "http://127.0.0.1:3000"
+const API_PORT = new URL(API).port
+// angka memori instans lain tidak boleh diam-diam diambil dari proses produksi
+if (!BERSIH && ((process.env.UJI_API && !process.env.UJI_PID_API) || (process.env.UJI_WEB && !process.env.UJI_PID_WEB))) {
+  throw new Error("UJI_API/UJI_WEB butuh UJI_PID_API/UJI_PID_WEB (PID proses yang diukur)")
+}
 const PREFIX = "bocor5"
 
 // ───────────── kredensial (tidak pernah dicetak) ─────────────
@@ -383,15 +389,15 @@ function socketsByPort(pid: number) {
       if (c.length < 10 || !inodes.has(c[9]) || c[3] === "0A") continue // 0A = LISTEN
       const port = String(parseInt(c[2].split(":")[1], 16))
       const local = String(parseInt(c[1].split(":")[1], 16))
-      const key = local === "4000" ? "masuk:4000" : port
+      const key = local === API_PORT ? `masuk:${API_PORT}` : port
       out[key] = (out[key] ?? 0) + 1
     }
   }
   return out
 }
 function procs() {
-  const a = mainPid("rm-api")
-  const w = mainPid("rm-web")
+  const a = Number(process.env.UJI_PID_API) || mainPid("rm-api")
+  const w = Number(process.env.UJI_PID_WEB) || mainPid("rm-web")
   return { apiPid: a, apiRss: rssMb(a), apiFd: readdirSync(`/proc/${a}/fd`).length, apiSocket: socketsByPort(a), webPid: w, webRss: [w, ...children(w)].reduce((s, p) => s + rssMb(p), 0) }
 }
 
