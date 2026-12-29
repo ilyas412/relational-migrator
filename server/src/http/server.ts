@@ -4,7 +4,7 @@ import cookie from "@fastify/cookie"
 import { ZodError, config as zodConfig, locales as zodLocales } from "zod"
 import { HttpError } from "./errors.js"
 import { jsonReplacer } from "./json.js"
-import { SESSION_COOKIE, findSessionUser } from "../auth/sessions.js"
+import { findSessionUser, sessionToken } from "../auth/sessions.js"
 import { authRoutes } from "../auth/routes.js"
 import { userRoutes } from "../users/routes.js"
 import { connectionRoutes } from "../connections/routes.js"
@@ -41,7 +41,7 @@ export async function buildServer(): Promise<FastifyInstance> {
   app.decorateRequest("user", null)
   app.addHook("onRequest", async (req) => {
     req.user = null
-    const token = req.cookies?.[SESSION_COOKIE]
+    const token = sessionToken(req)
     if (token) req.user = await findSessionUser(token)
   })
 

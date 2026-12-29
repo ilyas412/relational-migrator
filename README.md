@@ -552,7 +552,7 @@ Peran menentukan *apa* yang boleh dilakukan, cakupan menentukan *pada apa*. View
 | `WORKER_ID` | hostname-pid | Nama worker |
 | `WORKER_POLL_MS` / `WORKER_LEASE_SECONDS` | `2000` / `30` | Interval cek antrean / masa sewa job |
 | `SESSION_TTL_HOURS` | `12` | Lama sesi login |
-| `COOKIE_SECURE` | `false` | `true` jika lewat HTTPS |
+| `COOKIE_SECURE` | `false` | `true` jika hanya lewat HTTPS; `auto` bila HTTPS dan HTTP sama-sama dipakai |
 | `SCHEDULE_TZ` | zona waktu komputer | Zona waktu cron bawaan, mis. `Asia/Jakarta` (bisa ditimpa di Pengaturan → Notifikasi & jadwal) |
 | `NOTIFY_DISPATCH_MS` / `NOTIFY_ALERT_MS` | `5000` / `15000` | Interval kirim antrean notifikasi / cek lag CDC |
 | `TELEGRAM_API_BASE` | `https://api.telegram.org` | Hanya bila Telegram harus lewat proxy/mirror internal |
