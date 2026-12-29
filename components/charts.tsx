@@ -64,7 +64,7 @@ export function BarChart({
                   }}
                 />
                 {hover === i && (
-                  <div className="pointer-events-none absolute bottom-full z-10 mb-1 rounded-xl border border-border bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap shadow-clay-lg">
+                  <div className="pointer-events-none absolute bottom-full z-10 mb-1 rounded-xl border border-border bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap shadow-overlay">
                     <p className="font-semibold">{d.label}</p>
                     <p className="tabular text-muted-foreground">
                       {formatNumber(d.value)} baris
@@ -307,7 +307,7 @@ export function TimeSeries({
       </svg>
       {hp && (
         <div
-          className="pointer-events-none absolute top-0 z-10 rounded-xl border border-border bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap shadow-clay-lg"
+          className="pointer-events-none absolute top-0 z-10 rounded-xl border border-border bg-popover px-2.5 py-1.5 text-xs whitespace-nowrap shadow-overlay"
           style={{ left: Math.min(Math.max(0, x(hp.t) - 70), w - 150) }}
         >
           <p className="font-semibold">{formatX(hp.t)}</p>

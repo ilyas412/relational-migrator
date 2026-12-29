@@ -35,7 +35,7 @@ Semua 25 arah sumber → target lolos penuh uji matriks (snapshot, validasi snap
 
 | Folder | Isi |
 | --- | --- |
-| `app/`, `components/`, `lib/` | Antarmuka web (Next.js 16, React 19, Tailwind v4, tombol dens-ui) |
+| `app/`, `components/`, `lib/` | Antarmuka web (Next.js 16, React 19, Tailwind v4; warna dan font di `app/globals.css`) |
 | `server/` | API + worker (Node.js/TypeScript, Fastify) — semua logika migrasi ada di sini |
 | `server/src/db/migrations/` | Skema database metadata (diterapkan otomatis saat server start) |
 | `server/test/` | Tes unit dan tes integrasi end-to-end |

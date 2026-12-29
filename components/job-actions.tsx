@@ -109,7 +109,7 @@ const META: Record<
   {
     label: (job: Pick<JobSummary, "status">) => string
     icon: React.ComponentType<{ className?: string }>
-    variant: "ink" | "outline" | "ghost" | "soft" | "highlight"
+    variant: "ink" | "outline" | "ghost" | "soft"
   }
 > = {
   start: {
@@ -132,7 +132,7 @@ const META: Record<
   "use-latest-pipeline": {
     label: () => "Pakai versi pipeline terbaru",
     icon: GitPullRequestArrowIcon,
-    variant: "highlight",
+    variant: "outline",
   },
   cancel: { label: () => "Batalkan", icon: CircleStopIcon, variant: "ghost" },
   delete: { label: () => "Hapus", icon: Trash2Icon, variant: "ghost" },
@@ -247,7 +247,7 @@ export function JobActionButtons({
         return (
           <Button
             key={a}
-            variant={m.variant}
+            variant={size === "sm" && m.variant === "ink" ? "outline" : m.variant}
             size={size}
             onClick={(e) => {
               e.preventDefault()

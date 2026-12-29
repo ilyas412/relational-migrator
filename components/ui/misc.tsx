@@ -4,55 +4,71 @@ import * as React from "react"
 import { CheckIcon, CopyIcon, Loader2Icon } from "lucide-react"
 import { cn } from "@/lib/utils"
 
-/** Segmented tabs (pill style). */
+/** Tabs: "segment" = compact switch inside a card or toolbar, "line" = page-level sections. */
 export function Tabs<T extends string>({
   value,
   onChange,
   items,
   className,
+  variant = "segment",
 }: {
   value: T
   onChange: (v: T) => void
   items: { value: T; label: React.ReactNode; count?: number }[]
   className?: string
+  variant?: "segment" | "line"
 }) {
+  const line = variant === "line"
+  const list = React.useRef<HTMLDivElement>(null)
+  // on a narrow screen the line tabs scroll sideways: keep the selected one in view
+  React.useEffect(() => {
+    if (!line || !list.current) return
+    const el = list.current.querySelector<HTMLElement>("[aria-selected=true]")
+    if (el)
+      list.current.scrollLeft =
+        el.offsetLeft - (list.current.clientWidth - el.offsetWidth) / 2
+  }, [line, value])
   return (
     <div
+      ref={list}
       role="tablist"
       className={cn(
-        "inline-flex max-w-full flex-wrap gap-1 rounded-full border border-border/70 bg-muted/70 p-1",
+        line
+          ? "relative flex scrollbar-none gap-6 overflow-x-auto border-b border-border"
+          : "inline-flex max-w-full flex-wrap gap-0.5 rounded-lg border border-border bg-muted p-0.5",
         className
       )}
     >
-      {items.map((it) => (
-        <button
-          key={it.value}
-          role="tab"
-          type="button"
-          aria-selected={value === it.value}
-          onClick={() => onChange(it.value)}
-          className={cn(
-            "inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium whitespace-nowrap transition-colors duration-150",
-            value === it.value
-              ? "bg-card text-foreground shadow-clay"
-              : "text-muted-foreground hover:text-foreground"
-          )}
-        >
-          {it.label}
-          {it.count !== undefined && (
-            <span
-              className={cn(
-                "tabular rounded-full px-1.5 text-xs",
-                value === it.value
-                  ? "bg-highlight text-highlight-foreground"
-                  : "bg-secondary"
-              )}
-            >
-              {it.count}
-            </span>
-          )}
-        </button>
-      ))}
+      {items.map((it) => {
+        const selected = value === it.value
+        return (
+          <button
+            key={it.value}
+            role="tab"
+            type="button"
+            aria-selected={selected}
+            onClick={() => onChange(it.value)}
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+              line
+                ? "h-10 border-b-2 border-transparent"
+                : "h-7 rounded-md px-3",
+              selected
+                ? line
+                  ? "border-primary text-foreground"
+                  : "bg-card text-foreground shadow-panel dark:bg-secondary"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {it.label}
+            {it.count !== undefined && (
+              <span className="tabular text-xs text-muted-foreground">
+                {it.count}
+              </span>
+            )}
+          </button>
+        )
+      })}
     </div>
   )
 }
@@ -83,7 +99,7 @@ export function Progress({
       aria-valuemax={100}
       aria-valuenow={Math.round(pct)}
       className={cn(
-        "h-2.5 w-full overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--foreground),transparent_90%)]",
+        "h-1.5 w-full overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--foreground),transparent_91%)]",
         className
       )}
     >
@@ -131,12 +147,12 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center rounded-[1.75rem] border border-dashed border-border px-6 py-12 text-center",
+        "flex flex-col items-center justify-center rounded-2xl border border-dashed border-border px-6 py-12 text-center",
         className
       )}
     >
       {icon && (
-        <div className="mb-4 inline-flex size-14 items-center justify-center rounded-[1.4rem_1.6rem_1.3rem_1.7rem] bg-highlight text-highlight-foreground [&_svg]:size-6">
+        <div className="mb-4 inline-flex size-11 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground shadow-panel [&_svg]:size-5 [&_svg]:stroke-[1.75]">
           {icon}
         </div>
       )}
@@ -224,7 +240,7 @@ export function CopyButton({
         }
       }}
       className={cn(
-        "inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground",
+        "inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground",
         className
       )}
       aria-label="Salin"
@@ -307,11 +323,11 @@ export function DataTable({
   return (
     <div
       className={cn(
-        "scrollbar-thin overflow-x-auto rounded-2xl border border-border/70",
+        "scrollbar-thin overflow-x-auto rounded-2xl border border-border bg-card",
         className
       )}
     >
-      <table className="w-full border-collapse text-sm [&_td]:border-t [&_td]:border-border/60 [&_td]:px-3 [&_td]:py-2.5 [&_td]:align-top [&_th]:bg-muted/60 [&_th]:px-3 [&_th]:py-2.5 [&_th]:text-left [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase">
+      <table className="w-full border-collapse text-sm [&_td]:border-t [&_td]:border-border/60 [&_td]:px-3 [&_td]:py-2.5 [&_td]:align-top [&_th]:bg-muted/70 [&_th]:px-3 [&_th]:py-2.5 [&_th]:text-left [&_th]:text-xs [&_th]:font-medium [&_th]:text-muted-foreground">
         {children}
       </table>
     </div>

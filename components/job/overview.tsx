@@ -27,7 +27,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  IconBlob,
+  CardIcon,
 } from "@/components/ui/card"
 import { CountUp, Progress, Tabs } from "@/components/ui/misc"
 import { TimeSeries } from "@/components/charts"
@@ -183,7 +183,6 @@ export function JobOverview({
       )}
       {/* progress */}
       <Card
-        tone={job.status === "failed" && !job.snapshotCompletedAt ? "default" : "cream"}
         className="lg:col-span-7"
       >
         <CardHeader>
@@ -191,7 +190,7 @@ export function JobOverview({
             <CardTitle>
               {job.mode === "cdc" ? "Penyiapan" : "Snapshot"}
             </CardTitle>
-            <CardDescription className="text-cream-foreground/70">
+            <CardDescription>
               {job.mode === "cdc"
                 ? "Mode CDC saja tidak menyalin data lama."
                 : job.snapshotCompletedAt
@@ -203,12 +202,12 @@ export function JobOverview({
                       : "Belum dimulai"}
             </CardDescription>
           </div>
-          <IconBlob tone="peach">
+          <CardIcon>
             <TableIcon />
-          </IconBlob>
+          </CardIcon>
         </CardHeader>
         <div className="flex items-end justify-between gap-4">
-          <p className="tabular text-5xl font-bold tracking-tight">
+          <p className="tabular text-4xl font-semibold tracking-tight">
             {formatPercent(job.progress)}
           </p>
           <div className="text-right text-sm">
@@ -226,7 +225,7 @@ export function JobOverview({
         </div>
         <Progress
           value={job.progress}
-          className="mt-4 h-3"
+          className="mt-4 h-2"
           tone={
             job.snapshotCompletedAt
               ? "sage"
@@ -237,7 +236,7 @@ export function JobOverview({
           label="Progres snapshot"
         />
         {active.length > 0 && (
-          <div className="mt-4 space-y-3 rounded-2xl bg-card/60 p-3">
+          <div className="mt-4 space-y-3 rounded-2xl border border-border bg-muted/40 p-3">
             <p className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-muted-foreground">
               <span>Sedang disalin</span>
               {totalRate > 0 && (
@@ -296,7 +295,7 @@ export function JobOverview({
                   : `Log sumber yang belum diterapkan (tertinggi ${bucket.label}).`}
             </CardDescription>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 xl:shrink-0 xl:flex-nowrap">
           {hasCdc && (
             <Tabs
               value={shownMetric}
@@ -366,7 +365,7 @@ export function JobOverview({
         <button
           type="button"
           onClick={() => onGoTo("errors")}
-          className="text-left"
+          className="rounded-2xl text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Card
             interactive
@@ -380,7 +379,7 @@ export function JobOverview({
                 <p className="text-sm font-semibold">Baris gagal terbuka</p>
                 <p
                   className={cn(
-                    "tabular mt-1 text-3xl font-bold",
+                    "tabular mt-1 text-3xl font-semibold",
                     job.openErrors > 0 && "text-danger"
                   )}
                 >
@@ -392,9 +391,9 @@ export function JobOverview({
                     : "Semua baris berhasil ditulis"}
                 </p>
               </div>
-              <IconBlob tone={job.openErrors ? "peach" : "sage"}>
+              <CardIcon>
                 <AlertOctagonIcon />
-              </IconBlob>
+              </CardIcon>
             </div>
           </Card>
         </button>
@@ -421,9 +420,9 @@ export function JobOverview({
       <Card className="lg:col-span-12">
         <CardHeader className="mb-3">
           <CardTitle>Detail</CardTitle>
-          <IconBlob tone="cream">
+          <CardIcon>
             <GaugeIcon />
-          </IconBlob>
+          </CardIcon>
         </CardHeader>
         <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
           {[

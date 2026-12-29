@@ -45,7 +45,7 @@ function Steps({ step }: { step: 1 | 2 | 3 }) {
             {i > 0 && <span className="h-px w-6 bg-border" aria-hidden />}
             <span
               className={cn(
-                "inline-flex items-center gap-2 rounded-full px-3 py-1 font-medium",
+                "inline-flex items-center gap-2 rounded-md px-3 py-1 font-medium",
                 n === step
                   ? "bg-foreground text-background"
                   : n < step

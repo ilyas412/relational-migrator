@@ -73,17 +73,13 @@ function JobRow({
     job.snapshotCompletedAt &&
     job.status === "running"
   return (
-    <Card
-      padding="sm"
-      interactive
-      className="grid grid-cols-1 items-center gap-4 p-4 focus-within:ring-2 focus-within:ring-ring/40 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
-    >
+    <li className="relative grid grid-cols-1 items-center gap-x-6 gap-y-3 px-5 py-4 transition-colors duration-150 first:rounded-t-2xl last:rounded-b-2xl focus-within:bg-accent/50 hover:bg-accent/50 md:grid-cols-[minmax(0,1.5fr)_minmax(0,0.6fr)_minmax(0,1fr)_8.5rem]">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          {/* stretched link: the whole card is clickable, action buttons stay separate controls */}
+          {/* stretched link: the whole row is clickable, action buttons stay separate controls */}
           <Link
             href={`/jobs/${job.id}`}
-            className="truncate font-semibold outline-none after:absolute after:inset-0 after:rounded-[1.75rem] after:content-['']"
+            className="truncate font-semibold outline-none after:absolute after:inset-0 after:content-['']"
           >
             {job.name}
           </Link>
@@ -211,7 +207,7 @@ function JobRow({
           />
         )}
       </div>
-    </Card>
+    </li>
   )
 }
 
@@ -352,18 +348,22 @@ function JobsInner() {
           Tidak ada job yang cocok dengan filter.
         </p>
       )}
-      <div className="space-y-3">
-        {visible.map((j) => (
-          <JobRow
-            key={j.id}
-            job={j}
-            latestVersion={latest.get(j.pipelineId)}
-            canOperate={canOperate}
-            run={run}
-            busy={busy}
-          />
-        ))}
-      </div>
+      {visible.length > 0 && (
+        <Card padding="none">
+          <ul className="divide-y divide-border">
+            {visible.map((j) => (
+              <JobRow
+                key={j.id}
+                job={j}
+                latestVersion={latest.get(j.pipelineId)}
+                canOperate={canOperate}
+                run={run}
+                busy={busy}
+              />
+            ))}
+          </ul>
+        </Card>
+      )}
       <JobCreateDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}

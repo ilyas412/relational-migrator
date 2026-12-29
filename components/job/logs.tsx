@@ -133,7 +133,7 @@ export function JobLogs({ jobId, live }: { jobId: string; live: boolean }) {
                   )
                 }
                 className={cn(
-                  "rounded-full border px-3 py-1 text-xs font-semibold transition-colors duration-150",
+                  "rounded-md border px-3 py-1 text-xs font-semibold transition-colors duration-150",
                   on
                     ? cn("border-transparent", LEVEL_STYLE[l])
                     : "border-border text-muted-foreground hover:bg-accent"

@@ -17,7 +17,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  IconBlob,
+  CardIcon,
 } from "@/components/ui/card"
 import { StatusDot } from "@/components/ui/badge"
 import { Alert } from "@/components/ui/misc"
@@ -139,9 +139,9 @@ export function CdcLagCard({ detail, className }: { detail: JobDetail; className
             <CardTitle>CDC</CardTitle>
             <CardDescription>Job snapshot tidak mengikuti perubahan.</CardDescription>
           </div>
-          <IconBlob tone="sky">
+          <CardIcon>
             <ActivityIcon />
-          </IconBlob>
+          </CardIcon>
         </CardHeader>
       </Card>
     )
@@ -154,22 +154,22 @@ export function CdcLagCard({ detail, className }: { detail: JobDetail; className
     : null
 
   return (
-    <Card tone="sky" className={className}>
+    <Card className={className}>
       <CardHeader>
         <div>
           <CardTitle>Lag CDC</CardTitle>
-          <CardDescription className="text-sky-foreground/70">
+          <CardDescription>
             Jarak waktu antara perubahan di sumber dan saat diterapkan ke target.
           </CardDescription>
         </div>
-        <IconBlob tone="sky">
+        <CardIcon>
           <ActivityIcon />
-        </IconBlob>
+        </CardIcon>
       </CardHeader>
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
         <p
           className={cn(
-            "tabular text-5xl font-bold tracking-tight",
+            "tabular text-4xl font-semibold tracking-tight",
             tone === "warn" && "text-warning",
             tone === "bad" && "text-danger"
           )}
@@ -177,12 +177,12 @@ export function CdcLagCard({ detail, className }: { detail: JobDetail; className
         >
           {lag === null ? "–" : lag === 0 ? "0 dtk" : formatDuration(lag)}
         </p>
-        <p className="inline-flex items-center gap-2 rounded-full bg-card/70 px-3 py-1 text-sm font-semibold">
+        <p className="inline-flex items-center gap-2 rounded-md border border-border px-2.5 py-1 text-sm font-medium">
           <StatusDot tone={meta.tone} pulse={meta.pulse} />
           {meta.label}
         </p>
       </div>
-      <p className="mt-1 text-xs text-sky-foreground/70">{meta.help}</p>
+      <p className="mt-1.5 text-xs text-muted-foreground">{meta.help}</p>
       {state !== "snapshot" && (
       <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
         <Field
@@ -248,7 +248,7 @@ function ProcessCard({
             <p className="truncate text-xs text-muted-foreground">{subtitle}</p>
           </div>
         </div>
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold">
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-muted px-2.5 py-1 text-xs font-semibold">
           <StatusDot tone={state.tone} pulse={state.pulse} />
           {state.label}
         </span>
@@ -322,9 +322,9 @@ export function CdcProcesses({ detail }: { detail: JobDetail }) {
             (checkpoint) agar job bisa melanjutkan dari sana bila terputus. Istilah GoldenGate: Extract dan Replicat.
           </CardDescription>
         </div>
-        <IconBlob tone="cream">
+        <CardIcon>
           <DatabaseIcon />
-        </IconBlob>
+        </CardIcon>
       </CardHeader>
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <ProcessCard

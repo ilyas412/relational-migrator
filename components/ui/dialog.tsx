@@ -34,10 +34,10 @@ export function Dialog({
   return (
     <BaseDialog.Root open={open} onOpenChange={(o) => onOpenChange(o)}>
       <BaseDialog.Portal>
-        <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-[rgb(40_28_18/0.35)] backdrop-blur-[2px] transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
+        <BaseDialog.Backdrop className="fixed inset-0 z-40 bg-black/45 backdrop-blur-[2px] transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <BaseDialog.Popup
           className={cn(
-            "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-[1.75rem] border border-border bg-card text-card-foreground shadow-clay-lg transition-[scale,opacity] duration-150 outline-none data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0",
+            "fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border border-border bg-card text-card-foreground shadow-overlay transition-[scale,opacity] duration-150 outline-none data-ending-style:scale-[0.98] data-ending-style:opacity-0 data-starting-style:scale-[0.98] data-starting-style:opacity-0",
             widths[size]
           )}
         >
@@ -54,7 +54,7 @@ export function Dialog({
             </div>
             <BaseDialog.Close
               aria-label="Tutup"
-              className="-mr-2 inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground"
+              className="-mr-2 inline-flex size-9 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground"
             >
               <XIcon className="size-4.5" />
             </BaseDialog.Close>
@@ -126,7 +126,7 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={() => onOpenChange(false)}
-            className="inline-flex h-10 items-center rounded-full px-5 text-sm font-semibold text-foreground transition-colors duration-150 hover:bg-accent"
+            className="inline-flex h-9 items-center rounded-md px-4 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-accent"
           >
             Batal
           </button>
@@ -135,7 +135,7 @@ export function ConfirmDialog({
             disabled={busy}
             onClick={onConfirm}
             className={cn(
-              "inline-flex h-10 items-center rounded-full px-5 text-sm font-semibold transition-colors duration-150 disabled:opacity-50",
+              "inline-flex h-9 items-center rounded-md px-4 text-sm font-medium transition-colors duration-150 disabled:opacity-50",
               destructive
                 ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
                 : "bg-foreground text-background hover:bg-foreground/85"

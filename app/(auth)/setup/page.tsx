@@ -3,7 +3,6 @@
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { useSWRConfig } from "swr"
-import { SparklesIcon } from "lucide-react"
 import { api, errorMessage } from "@/lib/api"
 import { useAuthStatus } from "@/lib/auth"
 import { Button } from "@/components/ui/button"
@@ -49,11 +48,8 @@ export default function SetupPage() {
     return <Spinner className="mx-auto size-6" />
 
   return (
-    <div className="rounded-[2rem] border border-border/70 bg-card p-6 shadow-clay-lg sm:p-8">
-      <span className="mb-4 inline-flex size-12 items-center justify-center rounded-[1.1rem_1.3rem_1rem_1.4rem] bg-highlight text-highlight-foreground">
-        <SparklesIcon className="size-5" />
-      </span>
-      <h2 className="text-2xl font-bold tracking-tight">Selamat datang!</h2>
+    <div>
+      <h2 className="text-2xl font-semibold tracking-tight">Siapkan akun admin</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         Buat akun admin pertama. Admin bisa menambahkan pengguna lain nanti di
         Pengaturan.

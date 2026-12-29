@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import { headers } from "next/headers"
-import "@fontsource-variable/sora"
+import "@fontsource-variable/geist"
 import "@fontsource-variable/jetbrains-mono"
 
 import "./globals.css"

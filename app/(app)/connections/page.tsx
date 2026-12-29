@@ -189,7 +189,7 @@ function ConnectionsInner() {
                     </Button>
                     {menu === c.id && (
                       <div
-                        className="absolute top-full right-0 z-20 mt-1 w-44 rounded-2xl border border-border bg-popover p-1.5 shadow-clay-lg"
+                        className="absolute top-full right-0 z-20 mt-1 w-44 rounded-2xl border border-border bg-popover p-1.5 shadow-overlay"
                         role="menu"
                       >
                         <button
@@ -300,7 +300,7 @@ function ConnectionsInner() {
                 setEditing(null)
                 setFormOpen(true)
               }}
-              className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-[1.75rem] border-2 border-dashed border-border text-sm font-semibold text-muted-foreground transition-colors duration-150 hover:border-primary/50 hover:bg-card hover:text-foreground"
+              className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border text-sm font-semibold text-muted-foreground transition-colors duration-150 hover:border-primary/50 hover:bg-card hover:text-foreground"
             >
               <DatabaseIcon className="size-6" />
               Tambah koneksi

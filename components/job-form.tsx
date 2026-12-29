@@ -454,7 +454,7 @@ function JobCreateBody({
                           type="button"
                           onClick={() => setCron(p.value)}
                           className={cn(
-                            "rounded-full border px-2.5 py-0.5 text-xs",
+                            "rounded-md border px-2.5 py-0.5 text-xs",
                             cron === p.value
                               ? "border-primary bg-peach"
                               : "border-border hover:bg-accent"

@@ -18,37 +18,37 @@ export function DbIcon({
   const meta: Record<DbType, { short: string; cls: string }> = {
     postgresql: {
       short: "PG",
-      cls: "bg-sky text-sky-foreground ring-[color-mix(in_oklab,var(--info),transparent_70%)]",
+      cls: "text-info",
     },
     mysql: {
       short: "My",
-      cls: "bg-peach text-peach-foreground ring-[color-mix(in_oklab,var(--primary),transparent_70%)]",
+      cls: "text-primary",
     },
     mongodb: {
       short: "Mg",
-      cls: "bg-sage text-sage-foreground ring-[color-mix(in_oklab,var(--success),transparent_70%)]",
+      cls: "text-success",
     },
     oracle: {
       short: "Or",
-      cls: "bg-muted text-foreground ring-[color-mix(in_oklab,var(--danger),transparent_70%)]",
+      cls: "text-danger",
     },
     sqlserver: {
       short: "SQ",
-      cls: "bg-muted text-foreground ring-[color-mix(in_oklab,var(--info),transparent_60%)]",
+      cls: "text-chart-4",
     },
   }
   const m = type
     ? meta[type]
-    : { short: "?", cls: "bg-muted text-muted-foreground ring-border" }
+    : { short: "?", cls: "text-muted-foreground" }
   const sizes = {
-    sm: "size-7 text-[10px] rounded-[0.6rem]",
-    md: "size-9 text-xs rounded-[0.8rem]",
-    lg: "size-12 text-sm rounded-[1rem]",
+    sm: "size-7 text-[10px] rounded-md",
+    md: "size-8 text-[11px] rounded-md",
+    lg: "size-10 text-xs rounded-lg",
   }
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center justify-center font-bold tracking-tight ring-1 ring-inset",
+        "inline-flex shrink-0 items-center justify-center border border-border bg-muted/60 font-semibold tracking-tight",
         sizes[size],
         m.cls,
         className
@@ -61,7 +61,7 @@ export function DbIcon({
   )
 }
 
-/** Source → target flow. `active` animates little "data" dots along the line. */
+/** Source → target flow. `active` moves short pulses along the line. */
 export function FlowLine({
   source,
   target,
@@ -86,7 +86,7 @@ export function FlowLine({
         )}
       </div>
       <div className="relative h-4 min-w-10 flex-1" aria-hidden>
-        <div className="absolute top-1/2 right-1 left-0 h-0.5 -translate-y-1/2 rounded-full bg-[repeating-linear-gradient(90deg,var(--border)_0_6px,transparent_6px_10px)]" />
+        <div className="absolute top-1/2 right-1 left-0 h-px -translate-y-1/2 bg-input" />
         <svg
           className="absolute top-1/2 right-0 size-3 -translate-y-1/2 text-muted-foreground"
           viewBox="0 0 12 12"
@@ -95,7 +95,7 @@ export function FlowLine({
           <path
             d="M3 2l5 4-5 4"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.5"
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -103,16 +103,12 @@ export function FlowLine({
         {active && (
           <>
             <span
-              className="flow-dot absolute top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-primary"
+              className="flow-dot absolute top-1/2 h-0.5 w-3 -translate-y-1/2 rounded-full bg-primary"
               style={{ animationDelay: "0s" }}
             />
             <span
-              className="flow-dot absolute top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-primary"
-              style={{ animationDelay: "0.8s" }}
-            />
-            <span
-              className="flow-dot absolute top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-primary"
-              style={{ animationDelay: "1.6s" }}
+              className="flow-dot absolute top-1/2 h-0.5 w-3 -translate-y-1/2 rounded-full bg-primary"
+              style={{ animationDelay: "1.2s" }}
             />
           </>
         )}

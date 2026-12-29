@@ -4,7 +4,7 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 
 const fieldBase =
-  "w-full rounded-2xl border border-input bg-card px-3.5 text-sm text-foreground shadow-[inset_0_1px_2px_rgb(74_46_22/0.06)] transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-danger"
+  "w-full rounded-md border border-input bg-card px-3.5 text-sm text-foreground transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-muted-foreground/70 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-60 aria-invalid:border-danger"
 
 function Input({
   className,
@@ -14,7 +14,7 @@ function Input({
   return (
     <input
       type={type}
-      className={cn(fieldBase, "h-10", className)}
+      className={cn(fieldBase, "h-9", className)}
       {...props}
     />
   )
@@ -38,7 +38,7 @@ function Select({
     <select
       className={cn(
         fieldBase,
-        "field-select h-10 cursor-pointer appearance-none pr-9",
+        "field-select h-9 cursor-pointer appearance-none pr-9",
         className
       )}
       {...props}

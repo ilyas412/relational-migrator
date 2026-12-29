@@ -139,7 +139,7 @@ export function PreviewPanel({
                   aria-selected={current?.id === s.id}
                   onClick={() => setStage(s.id)}
                   className={cn(
-                    "rounded-full border px-3 py-1 text-sm font-medium transition-colors duration-150",
+                    "rounded-md border px-3 py-1 text-sm font-medium transition-colors duration-150",
                     current?.id === s.id
                       ? "border-foreground bg-foreground text-background"
                       : "border-border hover:bg-accent"

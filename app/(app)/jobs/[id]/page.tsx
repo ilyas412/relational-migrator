@@ -263,7 +263,8 @@ function JobDetailInner() {
       <Tabs
         value={tab}
         onChange={changeTab}
-        className="mb-5"
+        variant="line"
+        className="mb-6"
         items={[
           { value: "overview", label: "Ringkasan" },
           { value: "tables", label: "Tabel", count: data.tables.length },

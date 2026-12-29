@@ -310,9 +310,9 @@ export default function ConnectionDetailPage() {
                         setSampleError(null)
                       }}
                       className={cn(
-                        "flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm transition-colors duration-150",
+                        "flex w-full items-center justify-between gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors duration-150",
                         currentKey === t.key
-                          ? "bg-foreground text-background"
+                          ? "bg-secondary text-foreground shadow-[inset_2px_0_0_var(--primary)]"
                           : "hover:bg-accent"
                       )}
                     >
@@ -321,12 +321,7 @@ export default function ConnectionDetailPage() {
                           {t.name}
                         </span>
                         <span
-                          className={cn(
-                            "block truncate text-xs",
-                            currentKey === t.key
-                              ? "text-background/70"
-                              : "text-muted-foreground"
-                          )}
+                          className="block truncate text-xs text-muted-foreground"
                         >
                           {t.namespace}
                         </span>
@@ -335,23 +330,13 @@ export default function ConnectionDetailPage() {
                         {!hasKey && (
                           <span
                             title="Tidak punya primary key / unique key"
-                            className={cn(
-                              "rounded-full px-1.5 text-[10px] font-bold",
-                              currentKey === t.key
-                                ? "bg-highlight text-highlight-foreground"
-                                : "bg-[color-mix(in_oklab,var(--warning),transparent_80%)] text-warning"
-                            )}
+                            className="rounded-md px-1.5 text-[10px] font-semibold bg-[color-mix(in_oklab,var(--warning),transparent_80%)] text-warning"
                           >
                             tanpa PK
                           </span>
                         )}
                         <span
-                          className={cn(
-                            "tabular text-xs",
-                            currentKey === t.key
-                              ? "text-background/70"
-                              : "text-muted-foreground"
-                          )}
+                          className="tabular text-xs text-muted-foreground"
                         >
                           ~{formatNumber(t.estimatedRows)}
                         </span>

@@ -92,7 +92,7 @@ function ProfileTab() {
           <div>
             <dt className="text-xs text-muted-foreground">Peran</dt>
             <dd>
-              <Badge variant="peach">{ROLE_LABEL[user.role]}</Badge>
+              <Badge variant="neutral">{ROLE_LABEL[user.role]}</Badge>
               <span className="ml-2 text-muted-foreground">
                 {ROLE_HELP[user.role]}
               </span>
@@ -109,7 +109,7 @@ function ProfileTab() {
         </dl>
         <div className="mt-6 border-t border-border/70 pt-5">
           <p className="mb-2 text-sm font-semibold">Tampilan</p>
-          <div className="inline-flex gap-1 rounded-full border border-border/70 bg-muted/70 p-1">
+          <div className="inline-flex gap-1 rounded-lg border border-border bg-muted p-0.5">
             {[
               { v: "light", label: "Terang", icon: SunIcon },
               { v: "dark", label: "Gelap", icon: MoonIcon },
@@ -121,9 +121,9 @@ function ProfileTab() {
                 onClick={() => setTheme(o.v)}
                 aria-pressed={mounted && theme === o.v}
                 className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors duration-150",
+                  "inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-sm font-medium transition-colors duration-150",
                   mounted && theme === o.v
-                    ? "bg-card shadow-clay"
+                    ? "bg-card shadow-panel"
                     : "text-muted-foreground hover:text-foreground"
                 )}
               >
@@ -724,7 +724,7 @@ export default function SettingsPage() {
         title="Pengaturan"
         description="Akun, pengguna, notifikasi, audit, dan worker."
       />
-      <Tabs value={tab} onChange={setTab} items={items} className="mb-5" />
+      <Tabs value={tab} onChange={setTab} items={items} variant="line" className="mb-6" />
       {tab === "profile" && <ProfileTab />}
       {tab === "users" && isAdmin && <UsersTab />}
       {tab === "notifications" && isAdmin && <NotificationsTab />}

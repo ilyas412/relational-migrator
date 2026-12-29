@@ -192,9 +192,9 @@ export function JobValidations({
                   type="button"
                   onClick={() => setSelected(x.id)}
                   className={cn(
-                    "flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm",
+                    "flex w-full items-center justify-between gap-2 rounded-md px-3 py-2.5 text-left text-sm",
                     current === x.id
-                      ? "bg-foreground text-background"
+                      ? "bg-secondary text-foreground shadow-[inset_2px_0_0_var(--primary)]"
                       : "hover:bg-accent"
                   )}
                 >
@@ -203,12 +203,7 @@ export function JobValidations({
                       {MODE_TEXT[x.mode].label}
                     </span>
                     <span
-                      className={cn(
-                        "block truncate text-xs",
-                        current === x.id
-                          ? "text-background/70"
-                          : "text-muted-foreground"
-                      )}
+                      className="block truncate text-xs text-muted-foreground"
                     >
                       {formatDateTime(x.started_at)}
                       {x.created_by ? ` · ${x.created_by}` : " · otomatis"}

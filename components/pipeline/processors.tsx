@@ -265,7 +265,7 @@ function ProcessorForm({
               <label
                 key={f}
                 className={cn(
-                  "inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs",
+                  "inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1 font-mono text-xs",
                   p.fields?.includes(f)
                     ? "border-danger/50 bg-[color-mix(in_oklab,var(--danger),transparent_88%)] text-danger"
                     : "border-border hover:bg-accent"
@@ -576,7 +576,7 @@ export function ProcessorAddMenu({
               }}
               className="flex items-start gap-3 rounded-2xl border border-border p-3 text-left transition-colors duration-150 hover:border-primary/40 hover:bg-peach/60"
             >
-              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[0.8rem] bg-highlight text-highlight-foreground">
+              <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-highlight text-highlight-foreground">
                 <m.icon className="size-4.5" />
               </span>
               <span>
@@ -607,7 +607,7 @@ function Connector({
         <button
           type="button"
           onClick={onAdd}
-          className="relative z-[1] inline-flex size-7 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-clay transition-colors duration-150 hover:border-primary hover:text-primary"
+          className="relative z-[1] inline-flex size-7 items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-panel transition-colors duration-150 hover:border-primary hover:text-primary"
           aria-label="Sisipkan processor di sini"
           title="Sisipkan processor"
         >
@@ -681,7 +681,7 @@ export function ProcessorCanvas({
   return (
     <div className="mx-auto max-w-2xl">
       <div className="flex items-center gap-3 rounded-2xl border border-[color-mix(in_oklab,var(--sky),black_8%)] bg-sky p-3.5 text-sky-foreground">
-        <span className="inline-flex size-9 items-center justify-center rounded-[0.8rem] bg-card/70">
+        <span className="inline-flex size-9 items-center justify-center rounded-md bg-card/70">
           <DatabaseIcon className="size-4.5" />
         </span>
         <div className="min-w-0">
@@ -701,7 +701,7 @@ export function ProcessorCanvas({
           <React.Fragment key={p.id}>
             <div
               className={cn(
-                "rounded-2xl border bg-card shadow-clay transition-opacity duration-150",
+                "rounded-2xl border bg-card shadow-panel transition-opacity duration-150",
                 problems.length
                   ? "border-[color-mix(in_oklab,var(--danger),transparent_55%)]"
                   : "border-border",
@@ -709,7 +709,7 @@ export function ProcessorCanvas({
               )}
             >
               <div className="flex items-center gap-3 p-3">
-                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[0.8rem] bg-highlight text-highlight-foreground">
+                <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md bg-highlight text-highlight-foreground">
                   <m.icon className="size-4.5" />
                 </span>
                 <button
@@ -821,7 +821,7 @@ export function ProcessorCanvas({
         </p>
       )}
       <div className="flex items-center gap-3 rounded-2xl border border-[color-mix(in_oklab,var(--cream),black_8%)] bg-cream p-3.5 text-cream-foreground">
-        <span className="inline-flex size-9 items-center justify-center rounded-[0.8rem] bg-card/70">
+        <span className="inline-flex size-9 items-center justify-center rounded-md bg-card/70">
           <ArrowRightLeftIcon className="size-4.5" />
         </span>
         <div className="min-w-0">
@@ -835,7 +835,7 @@ export function ProcessorCanvas({
         <div className="absolute inset-y-0 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-border" />
       </div>
       <div className="flex items-center gap-3 rounded-2xl border border-[color-mix(in_oklab,var(--sage),black_8%)] bg-sage p-3.5 text-sage-foreground">
-        <span className="inline-flex size-9 items-center justify-center rounded-[0.8rem] bg-card/70">
+        <span className="inline-flex size-9 items-center justify-center rounded-md bg-card/70">
           <TargetIcon className="size-4.5" />
         </span>
         <div className="min-w-0">

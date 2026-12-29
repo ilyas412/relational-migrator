@@ -55,8 +55,8 @@ function LoginForm() {
   }
 
   return (
-    <div className="rounded-[2rem] border border-border/70 bg-card p-6 shadow-clay-lg sm:p-8">
-      <h2 className="text-2xl font-bold tracking-tight">Masuk</h2>
+    <div>
+      <h2 className="text-2xl font-semibold tracking-tight">Masuk</h2>
       <p className="mt-1 text-sm text-muted-foreground">
         Gunakan akun yang dibuat oleh admin.
       </p>

@@ -186,7 +186,7 @@ export function IdentityEditor({
             >
               <span
                 className={cn(
-                  "inline-flex size-8 shrink-0 items-center justify-center rounded-[0.7rem]",
+                  "inline-flex size-8 shrink-0 items-center justify-center rounded-md",
                   active
                     ? "bg-primary text-primary-foreground"
                     : "bg-secondary text-secondary-foreground"
@@ -265,7 +265,7 @@ export function IdentityEditor({
                 onClick={() => toggleColumn(c.name)}
                 aria-pressed={id.columns.includes(c.name)}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs transition-colors duration-150",
+                  "inline-flex items-center gap-1.5 rounded-md border px-3 py-1 font-mono text-xs transition-colors duration-150",
                   id.columns.includes(c.name)
                     ? "border-primary bg-primary text-primary-foreground"
                     : "border-border hover:bg-accent"

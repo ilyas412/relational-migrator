@@ -120,9 +120,9 @@ export default function PipelinesPage() {
                 </Button>
                 {canEdit && (
                   <>
-                    <Button asChild variant="soft" size="sm">
+                    <Button asChild variant="ghost" size="sm">
                       <Link href={`/jobs?new=1&pipeline=${p.id}`}>
-                        <ZapIcon /> Job
+                        <ZapIcon /> Buat job
                       </Link>
                     </Button>
                     <Button
@@ -132,7 +132,7 @@ export default function PipelinesPage() {
                       aria-label={`Hapus ${p.name}`}
                       onClick={() => setDeleting(p)}
                     >
-                      <Trash2Icon className="text-danger" />
+                      <Trash2Icon className="text-muted-foreground" />
                     </Button>
                   </>
                 )}

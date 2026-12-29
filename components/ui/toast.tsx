@@ -53,7 +53,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           return (
             <div
               key={t.id}
-              className="pointer-events-auto flex animate-in items-start gap-3 rounded-2xl border border-border bg-popover p-3.5 text-popover-foreground shadow-clay-lg duration-150 fade-in slide-in-from-bottom-2"
+              className="pointer-events-auto flex animate-in items-start gap-3 rounded-2xl border border-border bg-popover p-3.5 text-popover-foreground shadow-overlay duration-150 fade-in slide-in-from-bottom-2"
             >
               <Icon className={cn("mt-0.5 size-5 shrink-0", colors[t.tone])} />
               <div className="min-w-0 flex-1">

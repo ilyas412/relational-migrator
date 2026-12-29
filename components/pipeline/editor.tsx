@@ -609,9 +609,9 @@ export function PipelineEditor({
                 <li key={t.source}>
                   <div
                     className={cn(
-                      "flex items-center gap-2 rounded-2xl border px-2.5 py-2 transition-colors duration-150",
+                      "flex items-center gap-2 rounded-md border px-2.5 py-2 transition-colors duration-150",
                       active
-                        ? "border-foreground bg-foreground text-background"
+                        ? "border-transparent bg-secondary text-foreground shadow-[inset_2px_0_0_var(--primary)]"
                         : "border-transparent hover:bg-accent",
                       !t.enabled && !active && "opacity-60"
                     )}
@@ -636,12 +636,7 @@ export function PipelineEditor({
                         )}
                       </span>
                       <span
-                        className={cn(
-                          "block truncate text-xs",
-                          active
-                            ? "text-background/70"
-                            : "text-muted-foreground"
-                        )}
+                        className="block truncate text-xs text-muted-foreground"
                       >
                         {t.mode === "embed" && t.embed
                           ? `↳ ${tables.find((x) => x.source === t.embed!.parent)?.target.name ?? "?"}.${t.embed.field}`
