@@ -5,7 +5,7 @@ import os from "node:os"
 import path from "node:path"
 import { Long, MongoClient } from "mongodb"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { Api, MY, PG, myAdmin, pgAdmin, recreateMyDb, recreatePgDb, slow, startServer, waitFor, type Server } from "./helpers.js"
+import { Api, dropTestSlots, MY, PG, myAdmin, pgAdmin, recreateMyDb, recreatePgDb, slow, startServer, waitFor, type Server } from "./helpers.js"
 
 let server: Server
 let api: Api
@@ -30,6 +30,7 @@ beforeAll(async () => {
 }, slow(120_000))
 afterAll(async () => {
   await server?.stop()
+  await dropTestSlots(["rm_qa_json"])
 })
 
 async function startJob(src: string, tgt: string, tables: string[]) {

@@ -2,7 +2,7 @@
 // revived rows deleted at the source. A retry now writes the row's current source state (or deletes it), once per key,
 // stays correct while CDC writes the same rows, and replays changes of keyless tables only while they still hold.
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { Api, PG, pgAdmin, recreatePgDb, slow, startServer, waitFor, type Server } from "./helpers.js"
+import { Api, dropTestSlots, PG, pgAdmin, recreatePgDb, slow, startServer, waitFor, type Server } from "./helpers.js"
 
 let server: Server
 let api: Api
@@ -36,6 +36,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await api?.post(`/api/jobs/${jobId}/cancel`).catch(() => {})
   await server?.stop()
+  await dropTestSlots([SRC])
 })
 
 describe("Q5: retry applies the current source state", () => {

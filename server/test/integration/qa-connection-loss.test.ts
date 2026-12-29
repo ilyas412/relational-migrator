@@ -3,7 +3,7 @@
 // the source (walsender included) and the metadata database are terminated over and over while CDC writes; the
 // server process (same PID, nothing restarts it in tests) must stay alive and the data must end up identical.
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { Api, MY, PG, myAdmin, pgAdmin, recreateMyDb, recreatePgDb, slow, startServer, waitFor, type Server } from "./helpers.js"
+import { Api, dropTestSlots, MY, PG, myAdmin, pgAdmin, recreateMyDb, recreatePgDb, slow, startServer, waitFor, type Server } from "./helpers.js"
 import { dropMsDb, hasSqlServer, msAdmin, msQuery, recreateMsDb } from "./sqlserver-helpers.js"
 
 let server: Server
@@ -33,6 +33,7 @@ beforeAll(async () => {
 afterAll(async () => {
   for (const j of Object.values(jobs)) await api.post(`/api/jobs/${j}/cancel`).catch(() => {})
   await server?.stop()
+  await dropTestSlots(["rm_qa_loss_src"])
 })
 
 const jobs: Record<string, string> = {}

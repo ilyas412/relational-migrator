@@ -4,7 +4,7 @@
 //   scalar-text JSON went to error records although the target can hold them;
 // - swapping unique values through a deferrable constraint went to error records.
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { Api, MY, PG, myAdmin, pgAdmin, recreateMyDb, recreatePgDb, slow, startServer, waitFor, type Server } from "./helpers.js"
+import { Api, dropTestSlots, MY, PG, myAdmin, pgAdmin, recreateMyDb, recreatePgDb, slow, startServer, waitFor, type Server } from "./helpers.js"
 
 let server: Server
 let api: Api
@@ -38,6 +38,7 @@ beforeAll(async () => {
 }, slow(120_000))
 afterAll(async () => {
   await server?.stop()
+  await dropTestSlots(["rm_qa_ty_s", "rm_qa_ty_u"])
 })
 
 async function start(src: string, tgt: string, table: string, mode = "snapshot") {
