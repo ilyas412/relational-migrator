@@ -57,9 +57,7 @@ function friendlyDbError(err: unknown): string {
   return msg
 }
 
-/** Satu hitungan per pengguna untuk tes koneksi baru dan tersimpan. */
-function limitConnectionTests(userId: string) {
-  const key = `conntest|${userId}`
+function limitConnectionTests(key: string) {
   if (loginBlocked(key, MAX_CONNECTION_TESTS)) {
     throw new HttpError(429, "Terlalu banyak tes koneksi. Coba lagi 15 menit lagi.")
   }
@@ -107,7 +105,7 @@ export async function connectionRoutes(app: FastifyInstance) {
   app.post("/api/connections/test", async (req) => {
     const user = requireUser(req, "operator")
     // host dan kredensial bebas: tanpa batas, endpoint ini bisa dipakai memindai jaringan atau menebak password database
-    limitConnectionTests(user.id)
+    limitConnectionTests(`conntest|${user.id}`)
     const body = liftUriCredentials(parseBody(baseSchema.extend({ id: z.string().uuid().optional() }), req.body))
     // the stored password of a saved connection is only used for someone allowed to use that connection
     if (body.id) await assertConnectionAccess(user, body.id)
@@ -233,9 +231,11 @@ export async function connectionRoutes(app: FastifyInstance) {
   })
 
   app.post("/api/connections/:id/test", async (req) => {
-    // kredensial tersimpan tidak bisa ditebak lewat sini, tetapi tiap tes membuka koneksi ke server database
-    limitConnectionTests(requireUser(req).id)
+    const user = requireUser(req)
     const { id } = parseBody(uuidParam, req.params)
+    // kredensial tersimpan tidak bisa ditebak lewat sini, tetapi tiap tes membuka koneksi ke server database itu.
+    // Dihitung per koneksi: skrip matriks/ketahanan menguji 2 koneksi baru per arah, puluhan arah per jam.
+    limitConnectionTests(`conntest|${user.id}|${id}`)
     return testConfig(await getConnectionConfig(id))
   })
 
