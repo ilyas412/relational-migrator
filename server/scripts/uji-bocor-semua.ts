@@ -11,7 +11,8 @@
 //   npx tsx scripts/uji-bocor-semua.ts bersih      # hanya membersihkan sisa run yang terputus
 //   Siklus jeda hanya jalan bila jeda_menit < durasi_menit - 2 (uji singkat: mis. `5 2`). Sampel RSS/fd selalu dari
 //   proses systemd rm-api/rm-web. Untuk instans uji: UJI_API, UJI_WEB (alamat) dan UJI_PID_API, UJI_PID_WEB (PID proses
-//   yang diukur), mis. UJI_API=http://127.0.0.1:4700 UJI_WEB=http://127.0.0.1:3700 UJI_PID_API=… UJI_PID_WEB=…
+//   yang diukur), UJI_META_DB (database metadata instans itu), mis. UJI_API=http://127.0.0.1:4700
+//   UJI_WEB=http://127.0.0.1:3700 UJI_PID_API=… UJI_PID_WEB=… UJI_META_DB=rm_test_meta
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync, readdirSync, readlinkSync, writeFileSync } from "node:fs"
 import { randomBytes } from "node:crypto"
@@ -34,9 +35,14 @@ const OUT = path.resolve(import.meta.dirname, "../../laporan/stabilitas/hasil", 
 const API = process.env.UJI_API ?? "http://127.0.0.1:4000"
 const WEB = process.env.UJI_WEB ?? "http://127.0.0.1:3000"
 const API_PORT = new URL(API).port
+// koneksi ke database metadata ikut dihitung; instans uji memakai database metadata sendiri
+const META_DB = process.env.UJI_META_DB ?? "universal_migrator"
 // angka memori instans lain tidak boleh diam-diam diambil dari proses produksi
 if (!BERSIH && ((process.env.UJI_API && !process.env.UJI_PID_API) || (process.env.UJI_WEB && !process.env.UJI_PID_WEB))) {
   throw new Error("UJI_API/UJI_WEB butuh UJI_PID_API/UJI_PID_WEB (PID proses yang diukur)")
+}
+if (!BERSIH && process.env.UJI_API && !process.env.UJI_META_DB) {
+  throw new Error("UJI_API butuh UJI_META_DB (database metadata instans itu, mis. rm_test_meta)")
 }
 const PREFIX = "bocor5"
 
@@ -434,7 +440,7 @@ async function main() {
   if (active.length) throw new Error(`ada job aktif: ${active.map((j: any) => j.name).join(", ")}`)
 
   const admin = await pgc("postgres")
-  const dbs = [PG_SRC, ...KEYS.map(TGT), "universal_migrator"]
+  const dbs = [PG_SRC, ...KEYS.map(TGT), META_DB]
   const sample = async (label: string) => {
     const { rows } = await admin.query(
       `SELECT datname, count(*)::int AS n FROM pg_stat_activity WHERE datname = ANY($1) AND application_name <> 'uji-bocor' GROUP BY 1`,
