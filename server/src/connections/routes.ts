@@ -10,6 +10,10 @@ import type { ConnectionConfig } from "../connectors/types.js"
 import { liftUriCredentials, encryptPassword, getCatalog, getConnection, getConnectionConfig, getSchemaFor, publicConnection, toConfig } from "./repo.js"
 import { toDisplay } from "../core/serde.js"
 import { assertCanSeeRowValues } from "../security/row-values.js"
+import { loginBlocked, recordLoginFailure } from "../auth/sessions.js"
+
+/** Tes koneksi dengan nilai bebas per pengguna per 15 menit (jendela pembatas login). */
+export const MAX_CONNECTION_TESTS = 30
 
 const optionsSchema = z
   .object({
@@ -93,6 +97,12 @@ export async function connectionRoutes(app: FastifyInstance) {
   // Test a connection that is not saved yet (or edited values of a saved one).
   app.post("/api/connections/test", async (req) => {
     const user = requireUser(req, "operator")
+    // host dan kredensial bebas: tanpa batas, endpoint ini bisa dipakai memindai jaringan atau menebak password database
+    const key = `conntest|${user.id}`
+    if (loginBlocked(key, MAX_CONNECTION_TESTS)) {
+      throw new HttpError(429, "Terlalu banyak tes koneksi. Coba lagi 15 menit lagi.")
+    }
+    recordLoginFailure(key)
     const body = liftUriCredentials(parseBody(baseSchema.extend({ id: z.string().uuid().optional() }), req.body))
     // the stored password of a saved connection is only used for someone allowed to use that connection
     if (body.id) await assertConnectionAccess(user, body.id)

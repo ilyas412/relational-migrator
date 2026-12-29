@@ -103,10 +103,15 @@ export async function authRoutes(app: FastifyInstance) {
   app.post("/api/auth/password", async (req) => {
     const user = requireUser(req)
     const body = parseBody(z.object({ currentPassword: z.string(), newPassword: z.string() }), req.body)
+    // sesi yang dicuri tidak boleh dipakai menebak password saat ini tanpa batas
+    const pwKey = `password|${user.id}`
+    if (loginBlocked(pwKey)) throw new HttpError(429, "Terlalu banyak percobaan password salah. Coba lagi 15 menit lagi.")
     const { rows } = await pool.query("SELECT password_hash FROM users WHERE id = $1", [user.id])
     if (!rows[0] || !(await verifyPassword(body.currentPassword, rows[0].password_hash))) {
+      recordLoginFailure(pwKey)
       throw badRequest("Password saat ini salah")
     }
+    clearLoginFailures(pwKey)
     const problem = passwordProblem(body.newPassword, user)
     if (problem) throw badRequest(problem)
     await pool.query("UPDATE users SET password_hash = $1, updated_at = now() WHERE id = $2", [
