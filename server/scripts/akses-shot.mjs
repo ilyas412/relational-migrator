@@ -7,7 +7,7 @@ import os from "node:os"
 import { chromium } from "playwright-core"
 
 const cfg = JSON.parse(readFileSync(process.argv[2], "utf8"))
-const WEB = "http://127.0.0.1:3000"
+const WEB = cfg.web ?? "http://127.0.0.1:3000"
 const exe = path.join(os.homedir(), ".cache/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-linux64/chrome-headless-shell")
 mkdirSync(cfg.out, { recursive: true })
 const browser = await chromium.launch({ executablePath: exe })

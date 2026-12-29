@@ -1,5 +1,5 @@
 /**
- * Uji ujung ke ujung hak akses per pengguna (fase2/hak-akses) terhadap aplikasi yang berjalan (API 127.0.0.1:4000).
+ * Uji ujung ke ujung hak akses per pengguna (fase2/hak-akses) terhadap aplikasi yang berjalan (API 127.0.0.1:4000, atau UJI_API/UJI_WEB/UJI_OUT untuk instans uji).
  *
  *   npx tsx scripts/uji-hak-akses.ts            jalankan semua pemeriksaan, screenshot, lalu bersihkan
  *   npx tsx scripts/uji-hak-akses.ts cleanup    hanya bersihkan sisa uji
@@ -35,8 +35,10 @@ const S = {
 const SECRET_VALUES = Object.values(S).filter((v) => v.length >= 6)
 const redact = (s: string) => SECRET_VALUES.reduce((a, v) => a.split(v).join("***"), s)
 
-const API = "http://127.0.0.1:4000"
-const OUT = path.resolve(import.meta.dirname, "../../laporan/hak-akses")
+// instans uji: UJI_API, UJI_WEB (screenshot), UJI_OUT (folder hasil); bawaan produksi lokal
+const API = process.env.UJI_API ?? "http://127.0.0.1:4000"
+const WEB = process.env.UJI_WEB ?? "http://127.0.0.1:3000"
+const OUT = process.env.UJI_OUT ? path.resolve(process.env.UJI_OUT) : path.resolve(import.meta.dirname, "../../laporan/hak-akses")
 const PW_DIR = process.env.PW_DIR ?? ""
 const DB_A = "st_akses_a"
 const DB_B = "st_akses_b"
@@ -216,7 +218,7 @@ function screenshots(opCookie: string) {
     return
   }
   const cfg = path.join(os.tmpdir(), `akses-shot-${process.pid}.json`)
-  writeFileSync(cfg, JSON.stringify({ admin: admin.cookie, op: opCookie, opName: users.opL.name, out: OUT }), { mode: 0o600 })
+  writeFileSync(cfg, JSON.stringify({ admin: admin.cookie, op: opCookie, opName: users.opL.name, out: OUT, web: WEB }), { mode: 0o600 })
   try {
     const out = execFileSync("node", [path.join(PW_DIR, "akses-shot.mjs"), cfg], { cwd: PW_DIR, encoding: "utf8", timeout: 300_000 })
     const res = JSON.parse(out.trim().split("\n").at(-1)!)
