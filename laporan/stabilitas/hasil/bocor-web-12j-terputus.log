@@ -1,0 +1,108 @@
+12:23:45 +0m dasar: {"t":3,"label":"dasar sebelum job","apiPid":70766,"apiRss":294,"apiFd":25,"apiSocket":{"5432":4,"masuk:4000":2},"webPid":70767,"webRss":156,"pgKoneksi":{"universal_migrator":4},"slot":{"n":0,"aktif":0}}
+12:23:46 +0m pg: 20000 baris awal, job dimulai
+12:23:52 +0m my: 20000 baris awal, job dimulai
+12:23:54 +0m semua snapshot selesai, CDC berjalan
+12:23:54 +0m sampel: api 294 MB fd 43 · web 156 MB · ops {"my":2,"pg":1} · {"pg":{"status":"running","state":"streaming","lagMs":468},"my":{"status":"running","state":"connecting","lagMs":null}}
+12:33:54 +10m sampel: api 296 MB fd 43 · web 155 MB · ops {"my":28119,"pg":30014} · {"pg":{"status":"running","state":"reading","lagMs":8136},"my":{"status":"running","state":"streaming","lagMs":1420}}
+12:43:55 +20m sampel: api 296 MB fd 44 · web 154 MB · ops {"my":52720,"pg":60023} · {"pg":{"status":"running","state":"streaming","lagMs":639},"my":{"status":"running","state":"streaming","lagMs":565}}
+12:54:07 +30m siklus 1: jeda 1041 ms, lanjut 2077 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+12:54:08 +30m sampel: api 312 MB fd 38 · web 154 MB · ops {"my":73523,"pg":90701} · {"pg":{"status":"running","state":"connecting","lagMs":null},"my":{"status":"running","state":"connecting","lagMs":null}}
+13:04:14 +41m sampel: api 312 MB fd 40 · web 142 MB · ops {"my":101180,"pg":119577} · {"pg":{"status":"running","state":"streaming","lagMs":829},"my":{"status":"running","state":"streaming","lagMs":1108}}
+13:14:24 +51m sampel: api 312 MB fd 38 · web 140 MB · ops {"my":130142,"pg":150075} · {"pg":{"status":"running","state":"streaming","lagMs":786},"my":{"status":"running","state":"streaming","lagMs":259}}
+13:24:06 +60m siklus 2: jeda 1311 ms, lanjut 519 ms; saat jeda api fd 32 (dasar 25), socket {"5432":9,"masuk:4000":4}, koneksi PG {"universal_migrator":9}
+13:24:34 +61m sampel: api 312 MB fd 39 · web 139 MB · ops {"my":159703,"pg":180576} · {"pg":{"status":"running","state":"streaming","lagMs":850},"my":{"status":"running","state":"streaming","lagMs":1291}}
+13:34:35 +71m sampel: api 312 MB fd 38 · web 141 MB · ops {"my":189176,"pg":210594} · {"pg":{"status":"running","state":"streaming","lagMs":744},"my":{"status":"running","state":"streaming","lagMs":420}}
+13:44:44 +81m sampel: api 312 MB fd 38 · web 139 MB · ops {"my":219666,"pg":241083} · {"pg":{"status":"running","state":"streaming","lagMs":383},"my":{"status":"running","state":"streaming","lagMs":552}}
+13:54:06 +90m siklus 3: jeda 1148 ms, lanjut 525 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+13:54:44 +91m sampel: api 318 MB fd 39 · web 146 MB · ops {"my":248319,"pg":270330} · {"pg":{"status":"running","state":"streaming","lagMs":690},"my":{"status":"running","state":"streaming","lagMs":1154}}
+14:04:44 +101m sampel: api 372 MB fd 38 · web 137 MB · ops {"my":271576,"pg":300331} · {"pg":{"status":"running","state":"streaming","lagMs":538},"my":{"status":"running","state":"streaming","lagMs":1298}}
+14:14:54 +111m sampel: api 296 MB fd 38 · web 141 MB · ops {"my":299083,"pg":330832} · {"pg":{"status":"running","state":"streaming","lagMs":435},"my":{"status":"running","state":"streaming","lagMs":1498}}
+14:24:06 +120m siklus 4: jeda 1128 ms, lanjut 1029 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+14:25:04 +121m sampel: api 296 MB fd 38 · web 137 MB · ops {"my":329428,"pg":361320} · {"pg":{"status":"running","state":"streaming","lagMs":1482},"my":{"status":"running","state":"streaming","lagMs":1302}}
+14:35:04 +131m sampel: api 303 MB fd 41 · web 138 MB · ops {"my":358868,"pg":390581} · {"pg":{"status":"running","state":"streaming","lagMs":1563},"my":{"status":"running","state":"streaming","lagMs":1433}}
+14:45:04 +141m sampel: api 299 MB fd 37 · web 132 MB · ops {"my":381558,"pg":417661} · {"pg":{"status":"running","state":"streaming","lagMs":601},"my":{"status":"running","state":"streaming","lagMs":593}}
+14:54:07 +150m siklus 5: jeda 1018 ms, lanjut 1101 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+14:55:05 +151m sampel: api 288 MB fd 38 · web 133 MB · ops {"my":403518,"pg":447667} · {"pg":{"status":"running","state":"streaming","lagMs":1206},"my":{"status":"running","state":"streaming","lagMs":826}}
+15:05:14 +162m sampel: api 292 MB fd 38 · web 133 MB · ops {"my":433180,"pg":478144} · {"pg":{"status":"running","state":"streaming","lagMs":764},"my":{"status":"running","state":"streaming","lagMs":967}}
+15:15:14 +172m sampel: api 293 MB fd 38 · web 132 MB · ops {"my":461935,"pg":508146} · {"pg":{"status":"running","state":"streaming","lagMs":410},"my":{"status":"running","state":"streaming","lagMs":1099}}
+15:24:07 +180m siklus 6: jeda 1428 ms, lanjut 1031 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+15:25:14 +182m sampel: api 275 MB fd 39 · web 127 MB · ops {"my":490774,"pg":537582} · {"pg":{"status":"running","state":"streaming","lagMs":736},"my":{"status":"running","state":"streaming","lagMs":908}}
+15:35:14 +192m sampel: api 276 MB fd 38 · web 129 MB · ops {"my":519861,"pg":567582} · {"pg":{"status":"running","state":"streaming","lagMs":536},"my":{"status":"running","state":"streaming","lagMs":1060}}
+15:45:24 +202m sampel: api 276 MB fd 38 · web 124 MB · ops {"my":549521,"pg":598082} · {"pg":{"status":"running","state":"streaming","lagMs":392},"my":{"status":"running","state":"streaming","lagMs":1218}}
+15:54:07 +210m siklus 7: jeda 1190 ms, lanjut 1546 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+15:55:24 +212m sampel: api 276 MB fd 37 · web 121 MB · ops {"my":579303,"pg":627952} · {"pg":{"status":"running","state":"streaming","lagMs":1127},"my":{"status":"running","state":"streaming","lagMs":1176}}
+16:05:34 +222m sampel: api 277 MB fd 38 · web 124 MB · ops {"my":609466,"pg":658450} · {"pg":{"status":"running","state":"idle","lagMs":0},"my":{"status":"running","state":"streaming","lagMs":1304}}
+16:15:35 +232m sampel: api 277 MB fd 40 · web 125 MB · ops {"my":638517,"pg":688106} · {"pg":{"status":"running","state":"streaming","lagMs":5869},"my":{"status":"running","state":"streaming","lagMs":421}}
+16:24:07 +240m siklus 8: jeda 1111 ms, lanjut 2078 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+16:25:44 +242m sampel: api 277 MB fd 37 · web 121 MB · ops {"my":662827,"pg":716405} · {"pg":{"status":"running","state":"idle","lagMs":0},"my":{"status":"running","state":"streaming","lagMs":857}}
+16:35:44 +252m sampel: api 277 MB fd 38 · web 123 MB · ops {"my":692634,"pg":746405} · {"pg":{"status":"running","state":"streaming","lagMs":1459},"my":{"status":"running","state":"streaming","lagMs":1004}}
+16:45:54 +262m sampel: api 330 MB fd 38 · web 119 MB · ops {"my":715200,"pg":776905} · {"pg":{"status":"running","state":"streaming","lagMs":352},"my":{"status":"running","state":"streaming","lagMs":1130}}
+16:54:07 +270m siklus 9: jeda 1302 ms, lanjut 1542 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+16:56:05 +272m sampel: api 237 MB fd 38 · web 119 MB · ops {"my":736387,"pg":807407} · {"pg":{"status":"running","state":"streaming","lagMs":782},"my":{"status":"running","state":"streaming","lagMs":565}}
+17:06:14 +283m sampel: api 236 MB fd 40 · web 121 MB · ops {"my":766464,"pg":837905} · {"pg":{"status":"running","state":"streaming","lagMs":539},"my":{"status":"running","state":"streaming","lagMs":709}}
+17:16:24 +293m sampel: api 232 MB fd 38 · web 119 MB · ops {"my":796052,"pg":868397} · {"pg":{"status":"running","state":"streaming","lagMs":286},"my":{"status":"running","state":"streaming","lagMs":849}}
+17:24:07 +300m siklus 10: jeda 1628 ms, lanjut 1544 ms; saat jeda api fd 33 (dasar 25), socket {"5432":10,"masuk:4000":4}, koneksi PG {"universal_migrator":10}
+17:26:34 +303m sampel: api 221 MB fd 38 · web 122 MB · ops {"my":824802,"pg":898782} · {"pg":{"status":"running","state":"streaming","lagMs":753},"my":{"status":"running","state":"streaming","lagMs":1268}}
+17:36:35 +313m sampel: api 221 MB fd 38 · web 126 MB · ops {"my":853229,"pg":928798} · {"pg":{"status":"running","state":"streaming","lagMs":393},"my":{"status":"running","state":"streaming","lagMs":415}}
+17:46:35 +323m sampel: api 221 MB fd 38 · web 121 MB · ops {"my":882492,"pg":958800} · {"pg":{"status":"running","state":"idle","lagMs":0},"my":{"status":"running","state":"streaming","lagMs":563}}
+17:54:06 +330m siklus 11: jeda 965 ms, lanjut 524 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+17:56:44 +333m sampel: api 221 MB fd 38 · web 118 MB · ops {"my":912183,"pg":989152} · {"pg":{"status":"running","state":"streaming","lagMs":629},"my":{"status":"running","state":"streaming","lagMs":486}}
+18:06:44 +343m sampel: api 221 MB fd 38 · web 120 MB · ops {"my":942189,"pg":1019158} · {"pg":{"status":"running","state":"streaming","lagMs":844},"my":{"status":"running","state":"streaming","lagMs":636}}
+18:16:44 +353m sampel: api 221 MB fd 38 · web 120 MB · ops {"my":972194,"pg":1049163} · {"pg":{"status":"running","state":"streaming","lagMs":424},"my":{"status":"running","state":"streaming","lagMs":796}}
+18:24:06 +360m siklus 12: jeda 1455 ms, lanjut 517 ms; saat jeda api fd 32 (dasar 25), socket {"5432":9,"masuk:4000":4}, koneksi PG {"universal_migrator":9}
+18:26:45 +363m sampel: api 221 MB fd 38 · web 122 MB · ops {"my":1001820,"pg":1079169} · {"pg":{"status":"running","state":"streaming","lagMs":674},"my":{"status":"running","state":"streaming","lagMs":1372}}
+18:36:54 +373m sampel: api 224 MB fd 38 · web 123 MB · ops {"my":1032316,"pg":1109658} · {"pg":{"status":"running","state":"streaming","lagMs":494},"my":{"status":"running","state":"streaming","lagMs":1529}}
+18:46:54 +383m sampel: api 224 MB fd 38 · web 123 MB · ops {"my":1062161,"pg":1139666} · {"pg":{"status":"running","state":"streaming","lagMs":366},"my":{"status":"running","state":"streaming","lagMs":685}}
+18:54:06 +390m siklus 13: jeda 1267 ms, lanjut 539 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+18:56:55 +393m sampel: api 224 MB fd 38 · web 120 MB · ops {"my":1092165,"pg":1169667} · {"pg":{"status":"running","state":"streaming","lagMs":630},"my":{"status":"running","state":"streaming","lagMs":1325}}
+19:07:04 +403m sampel: api 224 MB fd 38 · web 119 MB · ops {"my":1122645,"pg":1200155} · {"pg":{"status":"running","state":"streaming","lagMs":369},"my":{"status":"running","state":"streaming","lagMs":482}}
+19:17:05 +413m sampel: api 224 MB fd 38 · web 117 MB · ops {"my":1152518,"pg":1230168} · {"pg":{"status":"running","state":"streaming","lagMs":271},"my":{"status":"running","state":"streaming","lagMs":646}}
+19:24:07 +420m siklus 14: jeda 1069 ms, lanjut 1028 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+19:27:14 +424m sampel: api 224 MB fd 37 · web 120 MB · ops {"my":1183014,"pg":1260663} · {"pg":{"status":"running","state":"streaming","lagMs":507},"my":{"status":"running","state":"streaming","lagMs":651}}
+19:37:24 +434m sampel: api 224 MB fd 38 · web 122 MB · ops {"my":1213506,"pg":1291155} · {"pg":{"status":"running","state":"streaming","lagMs":495},"my":{"status":"running","state":"streaming","lagMs":811}}
+19:47:25 +444m sampel: api 224 MB fd 38 · web 119 MB · ops {"my":1243518,"pg":1321167} · {"pg":{"status":"running","state":"streaming","lagMs":335},"my":{"status":"running","state":"streaming","lagMs":969}}
+19:54:07 +450m siklus 15: jeda 1370 ms, lanjut 1034 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+19:57:34 +454m sampel: api 224 MB fd 38 · web 119 MB · ops {"my":1273688,"pg":1351655} · {"pg":{"status":"running","state":"streaming","lagMs":939},"my":{"status":"running","state":"streaming","lagMs":1076}}
+20:07:35 +464m sampel: api 224 MB fd 38 · web 120 MB · ops {"my":1303155,"pg":1381668} · {"pg":{"status":"running","state":"streaming","lagMs":519},"my":{"status":"running","state":"streaming","lagMs":1226}}
+20:17:44 +474m sampel: api 224 MB fd 38 · web 123 MB · ops {"my":1333648,"pg":1412163} · {"pg":{"status":"running","state":"streaming","lagMs":392},"my":{"status":"running","state":"streaming","lagMs":356}}
+20:24:07 +480m siklus 16: jeda 1823 ms, lanjut 1036 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+20:27:54 +484m sampel: api 224 MB fd 37 · web 121 MB · ops {"my":1364023,"pg":1442648} · {"pg":{"status":"running","state":"streaming","lagMs":605},"my":{"status":"running","state":"streaming","lagMs":922}}
+20:37:54 +494m sampel: api 224 MB fd 38 · web 121 MB · ops {"my":1394037,"pg":1472659} · {"pg":{"status":"running","state":"streaming","lagMs":641},"my":{"status":"running","state":"streaming","lagMs":1058}}
+20:48:04 +504m sampel: api 224 MB fd 38 · web 122 MB · ops {"my":1424532,"pg":1503153} · {"pg":{"status":"running","state":"streaming","lagMs":489},"my":{"status":"running","state":"streaming","lagMs":1225}}
+20:54:07 +510m siklus 17: jeda 662 ms, lanjut 2080 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+20:58:04 +514m sampel: api 224 MB fd 38 · web 123 MB · ops {"my":1454535,"pg":1533159} · {"pg":{"status":"running","state":"streaming","lagMs":726},"my":{"status":"running","state":"streaming","lagMs":1097}}
+21:08:14 +525m sampel: api 224 MB fd 38 · web 121 MB · ops {"my":1485028,"pg":1563653} · {"pg":{"status":"running","state":"streaming","lagMs":416},"my":{"status":"running","state":"streaming","lagMs":1247}}
+21:18:15 +535m sampel: api 224 MB fd 38 · web 120 MB · ops {"my":1515049,"pg":1593669} · {"pg":{"status":"running","state":"streaming","lagMs":329},"my":{"status":"running","state":"streaming","lagMs":381}}
+21:24:06 +540m siklus 18: jeda 1005 ms, lanjut 529 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+21:28:24 +545m sampel: api 224 MB fd 38 · web 123 MB · ops {"my":1545354,"pg":1624163} · {"pg":{"status":"running","state":"streaming","lagMs":558},"my":{"status":"running","state":"streaming","lagMs":1129}}
+21:38:34 +555m sampel: api 224 MB fd 38 · web 119 MB · ops {"my":1575859,"pg":1654658} · {"pg":{"status":"running","state":"streaming","lagMs":604},"my":{"status":"running","state":"streaming","lagMs":1283}}
+21:48:44 +565m sampel: api 224 MB fd 38 · web 120 MB · ops {"my":1606353,"pg":1685152} · {"pg":{"status":"running","state":"streaming","lagMs":1121},"my":{"status":"running","state":"streaming","lagMs":446}}
+21:54:06 +570m siklus 19: jeda 1148 ms, lanjut 524 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+21:58:44 +575m sampel: api 224 MB fd 38 · web 120 MB · ops {"my":1636357,"pg":1715156} · {"pg":{"status":"running","state":"streaming","lagMs":800},"my":{"status":"running","state":"streaming","lagMs":1333}}
+22:08:54 +585m sampel: api 206 MB fd 38 · web 115 MB · ops {"my":1666722,"pg":1745656} · {"pg":{"status":"running","state":"streaming","lagMs":502},"my":{"status":"running","state":"streaming","lagMs":486}}
+22:18:54 +595m sampel: api 196 MB fd 38 · web 113 MB · ops {"my":1696502,"pg":1775663} · {"pg":{"status":"running","state":"streaming","lagMs":349},"my":{"status":"running","state":"streaming","lagMs":621}}
+22:24:06 +600m siklus 20: jeda 1099 ms, lanjut 544 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+22:29:04 +605m sampel: api 196 MB fd 38 · web 109 MB · ops {"my":1726895,"pg":1806163} · {"pg":{"status":"running","state":"streaming","lagMs":830},"my":{"status":"running","state":"streaming","lagMs":783}}
+22:39:14 +616m sampel: api 196 MB fd 38 · web 113 MB · ops {"my":1756957,"pg":1836658} · {"pg":{"status":"running","state":"streaming","lagMs":518},"my":{"status":"running","state":"streaming","lagMs":955}}
+22:49:24 +626m sampel: api 196 MB fd 38 · web 112 MB · ops {"my":1787240,"pg":1867154} · {"pg":{"status":"running","state":"streaming","lagMs":283},"my":{"status":"running","state":"streaming","lagMs":128}}
+22:54:06 +630m siklus 21: jeda 537 ms, lanjut 1033 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+22:59:34 +636m sampel: api 196 MB fd 37 · web 113 MB · ops {"my":1817609,"pg":1897654} · {"pg":{"status":"running","state":"streaming","lagMs":610},"my":{"status":"running","state":"streaming","lagMs":1392}}
+23:09:44 +646m sampel: api 196 MB fd 38 · web 115 MB · ops {"my":1847759,"pg":1928154} · {"pg":{"status":"running","state":"streaming","lagMs":723},"my":{"status":"running","state":"streaming","lagMs":555}}
+23:19:54 +656m sampel: api 196 MB fd 38 · web 115 MB · ops {"my":1877962,"pg":1958649} · {"pg":{"status":"running","state":"streaming","lagMs":390},"my":{"status":"running","state":"streaming","lagMs":715}}
+23:24:06 +660m siklus 22: jeda 1449 ms, lanjut 540 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+23:29:55 +666m sampel: api 196 MB fd 38 · web 112 MB · ops {"my":1907944,"pg":1988667} · {"pg":{"status":"running","state":"streaming","lagMs":971},"my":{"status":"running","state":"streaming","lagMs":885}}
+23:40:04 +676m sampel: api 196 MB fd 38 · web 112 MB · ops {"my":1938470,"pg":2019159} · {"pg":{"status":"running","state":"streaming","lagMs":426},"my":{"status":"running","state":"streaming","lagMs":1029}}
+23:50:14 +687m sampel: api 196 MB fd 38 · web 115 MB · ops {"my":1968965,"pg":2049655} · {"pg":{"status":"running","state":"streaming","lagMs":204},"my":{"status":"running","state":"streaming","lagMs":188}}
+23:54:06 +690m siklus 23: jeda 529 ms, lanjut 1568 ms; saat jeda api fd 31 (dasar 25), socket {"5432":8,"masuk:4000":4}, koneksi PG {"universal_migrator":8}
+00:00:14 +697m sampel: api 196 MB fd 38 · web 114 MB · ops {"my":1998975,"pg":2079662} · {"pg":{"status":"running","state":"streaming","lagMs":685},"my":{"status":"running","state":"streaming","lagMs":1090}}
+00:10:24 +707m sampel: api 196 MB fd 38 · web 112 MB · ops {"my":2029029,"pg":2110164} · {"pg":{"status":"running","state":"streaming","lagMs":471},"my":{"status":"running","state":"streaming","lagMs":1219}}
+00:20:34 +717m sampel: api 196 MB fd 38 · web 114 MB · ops {"my":2059424,"pg":2140664} · {"pg":{"status":"running","state":"streaming","lagMs":256},"my":{"status":"running","state":"streaming","lagMs":394}}
+Error: GET /api/jobs/6bb2304b-f390-4163-bdcf-3cfed5e70048 401 {"error":"Silakan login terlebih dahulu"}
+    at call (/home/dev/rm/server/scripts/uji-bocor-semua.ts:336:20)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async main (/home/dev/rm/server/scripts/uji-bocor-semua.ts:527:19)
+npm notice
+npm notice New major version of npm available! 10.9.9 -> 12.2.3
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice

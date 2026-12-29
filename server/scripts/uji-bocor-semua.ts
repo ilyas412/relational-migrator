@@ -9,6 +9,8 @@
 //
 //   npx tsx scripts/uji-bocor-semua.ts [durasi_menit=180] [jeda_menit=30] [--sumber=pg,my,mg,ora,sql] [--keluaran=bocor-semua]
 //   npx tsx scripts/uji-bocor-semua.ts bersih      # hanya membersihkan sisa run yang terputus
+//   Siklus jeda hanya jalan bila jeda_menit < durasi_menit - 2 (uji singkat: mis. `5 2`). Sampel RSS/fd selalu dari
+//   proses systemd rm-api/rm-web (produksi), juga saat API/web diarahkan ke instans lain.
 import { execFileSync } from "node:child_process"
 import { mkdirSync, readFileSync, readdirSync, readlinkSync, writeFileSync } from "node:fs"
 import { randomBytes } from "node:crypto"

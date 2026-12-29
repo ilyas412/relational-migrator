@@ -14,7 +14,7 @@ SQL Server 2022 Developer). Nomor temuan melanjutkan `laporan/stres/LAPORAN.md` 
 | `ketahanan.ts <arah> throughput_cdc` 15× untuk 7 arah | **105/105 LOLOS**, 0 baris hilang, 0 baris beda |
 | Kebocoran 60 mnt pg-pg ±200 op/dtk + 20 siklus jeda/lanjut | **Tidak ada kebocoran**: koneksi dan fd kembali ke dasar, slot dibersihkan, data identik |
 | Kebocoran 180 mnt, 5 sumber sekaligus (pg, my, mg, ora, sql → PG) + 5 siklus jeda/lanjut + beban `rm-web` (2026-12-28) | **Tidak ada kebocoran**: RSS `rm-api` +0,9 MB/jam, `rm-web` +2,7 MB/jam, fd dan koneksi kembali ke dasar, data 5 arah identik |
-| Kebocoran **12 jam** (rencana 24 jam, dihentikan) pg+my → PG + 23 siklus jeda/lanjut + beban `rm-web` (2026-12-28/29) | **Tidak ada kebocoran**: RSS `rm-web` 156 → 114 MB, `rm-api` 294 → 196 MB, fd stabil 37–39; data akhir tidak dibandingkan |
+| Kebocoran **12 jam** (rencana 24 jam, dihentikan) pg+my → PG + 23 siklus jeda/lanjut + beban `rm-web` (2026-12-28/29) | **Tidak ada kebocoran**: RSS `rm-web` 156 → 114 MB, `rm-api` 294 → 196 MB, fd 37–44 tanpa tren; data akhir tidak dibandingkan |
 
 ## Temuan
 
