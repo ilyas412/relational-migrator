@@ -14,6 +14,7 @@ SQL Server 2022 Developer). Nomor temuan melanjutkan `laporan/stres/LAPORAN.md` 
 | `ketahanan.ts <arah> throughput_cdc` 15× untuk 7 arah | **105/105 LOLOS**, 0 baris hilang, 0 baris beda |
 | Kebocoran 60 mnt pg-pg ±200 op/dtk + 20 siklus jeda/lanjut | **Tidak ada kebocoran**: koneksi dan fd kembali ke dasar, slot dibersihkan, data identik |
 | Kebocoran 180 mnt, 5 sumber sekaligus (pg, my, mg, ora, sql → PG) + 5 siklus jeda/lanjut + beban `rm-web` (2026-12-28) | **Tidak ada kebocoran**: RSS `rm-api` +0,9 MB/jam, `rm-web` +2,7 MB/jam, fd dan koneksi kembali ke dasar, data 5 arah identik |
+| Kebocoran **12 jam** (rencana 24 jam, dihentikan) pg+my → PG + 23 siklus jeda/lanjut + beban `rm-web` (2026-12-28/29) | **Tidak ada kebocoran**: RSS `rm-web` 156 → 114 MB, `rm-api` 294 → 196 MB, fd stabil 37–39; data akhir tidak dibandingkan |
 
 ## Temuan
 
@@ -153,10 +154,44 @@ permintaan jeda/lanjut dan beban `rm-web`, lalu ditutup sendiri saat menganggur.
 `sum(qty)`): pg 290.036, my 288.369, ora 76.910, sql 49.138, mg 4.275 baris. Tidak ada job gagal.
 Database uji dihapus oleh skrip di akhir uji.
 
+## Kebocoran `rm-web` jangka panjang (12 jam, rencana 24 jam)
+
+**Uji ini hanya berjalan 12 jam, bukan 24 jam.** Dimulai 2026-12-28 19:23 WIB terhadap `rm-api`/`rm-web` produksi
+(build f7ae2db, proses yang sama dengan uji 180 menit, tanpa restart). Pada menit ke-717 skrip berhenti karena
+sesi login skrip kedaluwarsa (`SESSION_TTL_HOURS` bawaan 12 jam, API membalas 401); pembersihan otomatis juga kena
+401, jadi sisa job dibersihkan manual dengan mode `bersih`. Uji ulang 24 jam sempat dimulai lalu dihentikan atas
+keputusan pemilik pada menit ke-20: data 12 jam dipakai. Skrip kini login ulang saat 401 dan sebelum sesi habis.
+
+Perintah: `npx tsx scripts/uji-bocor-semua.ts 1440 30 --sumber=pg,my --keluaran=bocor-web-24j`. Dua job
+Snapshot + CDC (pg dan my, masing-masing 50 op/dtk) ke PostgreSQL, sekitar **4,2 juta operasi** (pg 2.140.664,
+my 2.059.424 sampai menit 717); halaman dan API `rm-web` diminta tiap 10 dtk; jeda/lanjut semua job tiap 30 mnt.
+Oracle, SQL Server, dan cluster MongoDB bersama tidak dipakai (redo/archivelog Oracle Free dan beban cluster
+bersama selama 24 jam). Bukti: `hasil/bocor-web-12j-terputus.log` (sampel tiap 10 mnt; JSON tidak terbentuk karena
+skrip berhenti sebelum selesai).
+
+| Menit | RSS api (MB) | fd api | RSS web (MB) |
+|---|---|---|---|
+| 0 (dasar, sebelum job) | 294 | 25 | 156 |
+| 121 | 296 | 38 | 137 |
+| 242 | 277 | 37 | 121 |
+| 363 | 221 | 38 | 122 |
+| 484 | 224 | 37 | 121 |
+| 605 | 196 | 38 | 109 |
+| 717 (sampel terakhir) | 196 | 38 | 114 |
+
+- RSS `rm-web` 109–156 MB; kemiringan 6 jam terakhir **−1,8 MB/jam**. Kenaikan +2,7 MB/jam di uji 180 menit
+  tidak berlanjut; memori turun lalu datar di sekitar 110–122 MB.
+- RSS `rm-api` 196–372 MB (puncak sesaat 372 MB di menit 101), kemiringan 6 jam terakhir −6,4 MB/jam.
+- fd `rm-api` 37–44 selama CDC, tanpa tren.
+- 23 siklus jeda/lanjut: jeda 529–1.823 ms, lanjut 517–2.080 ms; saat dijeda fd 31–33 dan tidak ada socket ke
+  sumber MySQL (hanya 5432 dan koneksi masuk).
+- Tidak diukur karena skrip berhenti: perbandingan data akhir sumber/target, fd dan koneksi setelah job dihapus,
+  jumlah galat `rm-web` (penghitung hanya ditulis di akhir).
+
 ## Yang tidak diuji
 
-- Kebocoran lebih dari 180 menit (mis. 24 jam). `rm-web` naik +2,7 MB/jam selama 180 menit; belum
-  diketahui apakah berhenti di titik tertentu. Target selain PostgreSQL tidak diuji untuk kebocoran.
+- Kebocoran lebih dari 12 jam (uji 24 jam dihentikan di jam ke-12, lihat di atas); perbandingan data dan galat
+  `rm-web` pada uji 12 jam tidak terukur. Target selain PostgreSQL tidak diuji untuk kebocoran.
 - Throughput berulang hanya skenario `throughput_cdc`; 12 skenario ketahanan lain tidak diulang 15×.
 - Arah throughput di luar 7 arah yang diminta (mis. my-my, sql-ora, ora-sql).
 - Suite integrasi dijalankan di VM ini saja; perilaku di mesin lain dengan disk cepat tidak diukur.
