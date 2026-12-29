@@ -68,7 +68,7 @@ export async function startPgStream(opts: {
   let acked = opts.fromLsn
   /** End LSN of the last transaction handed to the engine (acknowledged or not). */
   let delivered = opts.fromLsn
-  let current: { commitLsn: string; events: ChangeEvent[] } | null = null
+  let current: { commitLsn: string; commitMs: number; events: ChangeEvent[] } | null = null
   let stopped = false
   let resolveDone!: () => void
   let rejectDone!: (err: Error) => void
@@ -104,7 +104,7 @@ export async function startPgStream(opts: {
         return
       }
       case "begin":
-        current = { commitLsn: String(msg.commitLsn), events: [] }
+        current = { commitLsn: String(msg.commitLsn), commitMs: Number(msg.commitTime as bigint) / 1000, events: [] }
         return
       case "insert":
       case "update":
@@ -218,6 +218,7 @@ export async function startPgStream(opts: {
       await deliver({ position: { lsn: delivered, ...opts.positionExtra?.() }, commit: { lsn: delivered }, events, timestampMs: Date.now() })
     },
     deliveredLsn: () => delivered,
+    openTransactionSince: () => current?.commitMs ?? null,
     async ack(position: CdcPosition) {
       const lsn = String(position.lsn)
       acked = maxLsn(acked, lsn)

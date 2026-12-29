@@ -1107,6 +1107,7 @@ export class JobRunner {
     }
     /** Commit timestamp of a transaction on the worker's clock (whole ms; PostgreSQL commit times carry µs). */
     const localTs = (tx: CdcTransaction | undefined): number | null => (tx?.timestampMs ? Math.round(clock.toLocal(tx.timestampMs)) : null)
+    const localMs = (ms: number | null | undefined): number | null => (ms ? Math.round(clock.toLocal(ms)) : null)
 
     let buffer: CdcTransaction[] = []
     let bufferedEvents = 0
@@ -1304,7 +1305,8 @@ export class JobRunner {
     const IDLE_FRESH_MS = 90_000
     const tick = async () => {
       const now = Date.now()
-      const pendingOldest = applyingOldestMs ?? localTs(buffer.find((t) => t.timestampMs))
+      // a transaction still arriving from the source counts as pending: its changes are on their way, not applied
+      const pendingOldest = applyingOldestMs ?? localTs(buffer.find((t) => t.timestampMs)) ?? localMs(this.stream?.openTransactionSince?.())
       const idleFresh = lastIdleMs > 0 && lastIdleMs >= lastReadMs && now - lastIdleMs < IDLE_FRESH_MS
       // Gladi 27-12-2026: a reader that is only a few bytes behind the head is the usual picture of a busy server
       // (other databases keep writing WAL, the walsender decodes it all) and says nothing on its own; whether such a
@@ -1474,7 +1476,7 @@ export class JobRunner {
           progress.record(at, headPoint, readPoint, (unreadBytes ?? 0) >= 1024 * 1024)
           probeUnreadBytes = unreadBytes
           cdc.backlog = { ...shown, checkedAt: new Date(at).toISOString(), error: null }
-          if (b.caughtUp === true && progress.unreadSince() === null && !buffer.length && applyingOldestMs === null && lastReadMs < at) markIdle(at)
+          if (b.caughtUp === true && progress.unreadSince() === null && !buffer.length && applyingOldestMs === null && lastReadMs < at && this.stream?.openTransactionSince?.() == null) markIdle(at)
           if (b.warning && b.warning !== lastWarning) await this.log("warn", b.warning)
           lastWarning = b.warning ?? null
         } catch (err) {

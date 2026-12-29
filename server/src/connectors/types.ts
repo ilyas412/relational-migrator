@@ -103,6 +103,11 @@ export interface CdcStream {
   /** Confirms everything up to `position` is durably written (lets the source free logs). */
   ack(position: CdcPosition): Promise<void>
   stop(): Promise<void>
+  /**
+   * Commit time (ms) of a transaction still being received (begun, not yet delivered), or null. A big transaction
+   * takes a while to arrive after the source has sent it all: the job is not idle meanwhile (monitoring B2).
+   */
+  openTransactionSince?(): number | null
 }
 
 export interface CdcResources {
