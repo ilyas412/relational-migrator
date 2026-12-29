@@ -27,7 +27,7 @@ export default function SetupPage() {
       router.replace(status.user ? "/" : "/login")
   }, [status, router])
 
-  const pwProblem = password ? passwordHint(password) : null
+  const pwProblem = password ? passwordHint(password, { email, name }) : null
   const mismatch = confirm.length > 0 && confirm !== password
 
   const submit = async (e: React.FormEvent) => {
@@ -84,7 +84,7 @@ export default function SetupPage() {
           label="Password"
           htmlFor="password"
           error={pwProblem}
-          hint="Minimal 10 karakter, berisi huruf dan angka."
+          hint="Minimal 10 karakter, berisi huruf dan angka, tidak memuat email atau nama."
         >
           <Input
             id="password"

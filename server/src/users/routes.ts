@@ -56,7 +56,7 @@ export async function userRoutes(app: FastifyInstance) {
       }),
       req.body
     )
-    const problem = passwordProblem(body.password)
+    const problem = passwordProblem(body.password, body)
     if (problem) throw badRequest(problem)
     const access = body.role === "admin" ? "all" : body.scope
     try {
@@ -96,7 +96,7 @@ export async function userRoutes(app: FastifyInstance) {
       }),
       req.body
     )
-    const { rows: current } = await pool.query("SELECT id, role, active, access_scope FROM users WHERE id = $1", [id])
+    const { rows: current } = await pool.query("SELECT id, email, name, role, active, access_scope FROM users WHERE id = $1", [id])
     if (!current[0]) throw notFound("Pengguna tidak ditemukan")
 
     // Never leave the system without an active admin.
@@ -122,7 +122,7 @@ export async function userRoutes(app: FastifyInstance) {
     if (body.role !== undefined) add("role", body.role)
     if (body.active !== undefined) add("active", body.active)
     if (body.password !== undefined) {
-      const problem = passwordProblem(body.password)
+      const problem = passwordProblem(body.password, { email: current[0].email, name: body.name ?? current[0].name })
       if (problem) throw badRequest(problem)
       add("password_hash", await hashPassword(body.password))
     }

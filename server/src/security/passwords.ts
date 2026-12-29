@@ -42,9 +42,23 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return actual.length === expected.length && crypto.timingSafeEqual(actual, expected)
 }
 
-/** Password policy used for user accounts. Returns an error message or null. */
-export function passwordProblem(password: string): string | null {
+// Kata yang paling sering ditebak; dicocokkan setelah angka/simbol di depan dan belakang dibuang ("Password2026!" → "password").
+const COMMON = new Set([
+  "password", "passwort", "qwerty", "qwertyuiop", "asdfgh", "asdfghjkl", "zxcvbn", "admin", "administrator", "root",
+  "login", "letmein", "welcome", "iloveyou", "changeme", "monkey", "dragon", "sunshine", "master", "abc", "abcd",
+  "abcde", "abcdef", "user", "test", "portage", "migrator", "katasandi", "sandi",
+])
+
+/**
+ * Password policy used for user accounts (mirrored in lib/password.ts). `who` is the account the password is for:
+ * a password containing its email name or a word of its name is refused. Returns an error message or null.
+ */
+export function passwordProblem(password: string, who: { email?: string; name?: string } = {}): string | null {
   if (password.length < 10) return "Password minimal 10 karakter"
   if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) return "Password harus berisi huruf dan angka"
+  const lower = password.toLowerCase()
+  if (COMMON.has(lower.replace(/^[^a-z]+|[^a-z]+$/g, ""))) return "Password terlalu umum, mudah ditebak"
+  const parts = [who.email?.split("@")[0] ?? "", ...(who.name ?? "").split(/\s+/)]
+  if (parts.some((p) => p.length >= 4 && lower.includes(p.toLowerCase()))) return "Password tidak boleh memuat email atau nama"
   return null
 }
