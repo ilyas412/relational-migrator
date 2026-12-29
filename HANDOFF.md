@@ -82,7 +82,7 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
   - Cek: `systemctl list-timers rm-cadangan.timer` dan `journalctl -u rm-cadangan.service -n 5`.
   - Cadangan manual dan sebelum pemasangan: `deploy/cadangkan.sh -d ~/cadangan-pasang -n 30` (folder terpisah sejak 28 Desember 2026, supaya tidak memangkas cadangan harian; jangan jalankan `cadangkan.sh -d ~/cadangan` manual, `-n` bawaannya 7).
   - Pemulihan: `deploy/pulihkan.sh -d ~/cadangan terbaru` (atau `-d ~/cadangan-pasang` untuk cadangan sebelum pemasangan), dengan `rm-api` dimatikan dulu.
-  - Crontab lama `~/bin/rm-backup.sh` (ke `~/backup`, tanpa `server/.env`) masih aktif berdampingan. Keputusan pemilik: cabut 29 Desember 2026 setelah timer terbukti. Terjadwal lewat `rm-cabut-crontab-lama.timer` (29 Des 09:00, `~/bin/cabut-crontab-lama.sh`): hanya mencabut bila cadangan timer malam itu ada dan `rm-cadangan.service` sukses; hasil di `/var/log/messages` (tag `rm-cabut-crontab`).
+  - Crontab lama `~/bin/rm-backup.sh` dicabut 29 Desember 2026 09:00 setelah cadangan timer malam itu (`portage-20261229-023713`) sukses; salinan crontab sebelumnya `~/cadangan/crontab-sebelum-cabut-20261229.txt`. `~/backup` dan `~/bin/rm-backup.sh` tidak dihapus. Unit sekali-jalan `rm-cabut-crontab-lama` sudah dihapus. Cadangan harian kini hanya dari `rm-cadangan.timer`.
 - `API_URL` web dibaca dari unit `rm-web` saat start (sejak Fase 4).
 
 ## VM uji (RHEL 9.5, user `dev`, 2 CPU, 7,8 GB RAM, disk lambat)
