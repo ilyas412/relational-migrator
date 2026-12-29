@@ -1,10 +1,12 @@
-import type { FastifyInstance } from "fastify"
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify"
 import { z } from "zod"
 import { pool, withTransaction } from "../db/pool.js"
-import { config } from "../config.js"
 import { DUMMY_HASH, hashPassword, passwordProblem, verifyPassword } from "../security/passwords.js"
 import {
+  SECURE_SESSION_COOKIE,
   SESSION_COOKIE,
+  secureCookieFor,
+  sessionToken,
   MAX_ACCOUNT_FAILURES,
   clearLoginFailures,
   createSession,
@@ -20,14 +22,9 @@ import { audit } from "../audit.js"
 
 const email = z.string().trim().toLowerCase().email("Email tidak valid")
 
-function setSessionCookie(reply: import("fastify").FastifyReply, token: string, expires: Date) {
-  reply.setCookie(SESSION_COOKIE, token, {
-    path: "/",
-    httpOnly: true,
-    sameSite: "lax",
-    secure: config.cookieSecure,
-    expires,
-  })
+function setSessionCookie(req: FastifyRequest, reply: FastifyReply, token: string, expires: Date) {
+  const secure = secureCookieFor(req)
+  reply.setCookie(secure ? SECURE_SESSION_COOKIE : SESSION_COOKIE, token, { path: "/", httpOnly: true, sameSite: "lax", secure, expires })
 }
 
 export async function authRoutes(app: FastifyInstance) {
@@ -58,7 +55,7 @@ export async function authRoutes(app: FastifyInstance) {
       return { ...res.rows[0], scope: "all" as const }
     })
     const session = await createSession(user.id, req.ip, req.headers["user-agent"])
-    setSessionCookie(reply, session.token, session.expires)
+    setSessionCookie(req, reply, session.token, session.expires)
     await audit(user, "setup_admin", "user", user.id)
     return { user }
   })
@@ -84,15 +81,16 @@ export async function authRoutes(app: FastifyInstance) {
     clearLoginFailures(keys.pair)
     await pool.query("UPDATE users SET last_login_at = now() WHERE id = $1", [row.id])
     const session = await createSession(row.id, req.ip, req.headers["user-agent"])
-    setSessionCookie(reply, session.token, session.expires)
+    setSessionCookie(req, reply, session.token, session.expires)
     const user = { id: row.id, email: row.email, name: row.name, role: row.role, scope: row.role === "admin" ? "all" : row.access_scope }
     await audit(user, "login", "user", row.id)
     return { user }
   })
 
   app.post("/api/auth/logout", async (req, reply) => {
-    await deleteSession(req.cookies[SESSION_COOKIE])
+    await deleteSession(sessionToken(req))
     reply.clearCookie(SESSION_COOKIE, { path: "/" })
+    reply.clearCookie(SECURE_SESSION_COOKIE, { path: "/", secure: true })
     return { ok: true }
   })
 
