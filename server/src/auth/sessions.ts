@@ -80,11 +80,32 @@ export function loginBlocked(key: string, max = MAX_FAILURES): boolean {
   return entry.count >= max
 }
 
+/** Batas ukuran map: kunci memuat nilai dari peminta (email, id koneksi), jadi tanpa batas map bisa tumbuh terus. */
+export const MAX_LIMITER_ENTRIES = 100_000
+let lastSweep = Date.now()
+
 export function recordLoginFailure(key: string) {
+  const now = Date.now()
   const entry = failures.get(key)
-  if (!entry || Date.now() - entry.first > WINDOW_MS) failures.set(key, { count: 1, first: Date.now() })
-  else entry.count++
+  if (entry && now - entry.first <= WINDOW_MS) {
+    entry.count++
+    return
+  }
+  failures.delete(key) // dimasukkan ulang di akhir, supaya urutan map tetap dari yang paling lama
+  if (now - lastSweep > WINDOW_MS || failures.size >= MAX_LIMITER_ENTRIES) {
+    lastSweep = now
+    for (const [k, e] of failures) if (now - e.first > WINDOW_MS) failures.delete(k)
+    // masih penuh (banyak kunci baru dalam 15 menit): buang yang paling lama
+    for (const k of failures.keys()) {
+      if (failures.size < MAX_LIMITER_ENTRIES) break
+      failures.delete(k)
+    }
+  }
+  failures.set(key, { count: 1, first: now })
 }
+
+/** Untuk tes: jumlah entri limiter. */
+export const limiterSize = () => failures.size
 
 export function clearLoginFailures(key: string) {
   failures.delete(key)
