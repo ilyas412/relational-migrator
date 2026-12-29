@@ -168,7 +168,7 @@ export default function ConnectionDetailPage() {
     } catch (err) {
       toast({
         tone: "error",
-        title: "Tes gagal",
+        title: "Tes koneksi tidak dijalankan",
         description: errorMessage(err),
       })
     } finally {

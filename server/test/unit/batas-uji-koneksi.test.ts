@@ -55,4 +55,17 @@ describe("pembatas tes koneksi", () => {
     const v = await app("viewer-a", "viewer")
     for (let i = 0; i < MAX_CONNECTION_TESTS + 2; i++) expect((await test(v)).statusCode).toBe(403)
   })
+
+  it("tes koneksi tersimpan memakai hitungan yang sama, juga untuk viewer", async () => {
+    const saved = (a: Awaited<ReturnType<typeof app>>) =>
+      a.inject({ method: "POST", url: "/api/connections/00000000-0000-4000-8000-000000000001/test" })
+    const v = await app("viewer-b", "viewer")
+    // koneksi tidak ada (pool tiruan kosong): tetap dihitung, karena batas dicek sebelum mencari koneksi
+    for (let i = 0; i < MAX_CONNECTION_TESTS; i++) expect((await saved(v)).statusCode).not.toBe(429)
+    expect((await saved(v)).statusCode).toBe(429)
+
+    const o = await app("op-c")
+    for (let i = 0; i < MAX_CONNECTION_TESTS; i++) expect((await test(o)).statusCode).toBe(200)
+    expect((await saved(o)).statusCode).toBe(429)
+  })
 })
