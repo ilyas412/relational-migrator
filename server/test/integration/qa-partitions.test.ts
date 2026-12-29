@@ -3,7 +3,7 @@
 // manual publications without it, new partitions, ATTACH with rows, DETACH, rows moving between partitions,
 // TRUNCATE of one partition, and the warning for a job that ran with the old behaviour.
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { Api, PG, pgAdmin, recreatePgDb, slow, startServer, waitFor, type Server } from "./helpers.js"
+import { Api, dropTestSlots, PG, pgAdmin, recreatePgDb, slow, startServer, waitFor, type Server } from "./helpers.js"
 
 let server: Server
 let api: Api
@@ -29,6 +29,7 @@ beforeAll(async () => {
 }, slow(120_000))
 afterAll(async () => {
   await server?.stop()
+  await dropTestSlots(["rm_qa_part_app", "rm_qa_part_man", "rm_qa_part_old"])
 })
 
 async function setup(tag: string, publication?: string) {
