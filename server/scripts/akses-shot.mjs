@@ -16,7 +16,7 @@ const shots = []
 async function shot(who, cookie, width, name, go) {
   const [cn, ...cv] = cookie.split("=")
   const ctx = await browser.newContext({ viewport: { width, height: width > 500 ? 900 : 844 }, deviceScaleFactor: 1 })
-  await ctx.addCookies([{ name: cn, value: cv.join("="), domain: "127.0.0.1", path: "/" }])
+  await ctx.addCookies([{ name: cn, value: cv.join("="), domain: new URL(WEB).hostname, path: "/" }])
   const page = await ctx.newPage()
   const consoleErrors = []
   page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text()))
