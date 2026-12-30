@@ -135,7 +135,7 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
 **Dari Fase 3, masih berlaku** (yang sudah diselesaikan Fase 4 dihapus dari daftar: viewer dan contoh baris, driver MongoDB, CSP `'unsafe-inline'`, TLS/Nginx, proxy di mesin lain):
 
 **Stabilitas** (`laporan/stabilitas/LAPORAN.md`, "Yang tidak diuji"):
-- Kebocoran lebih dari 12 jam: uji 24 jam dihentikan di jam ke-12 (sesi skrip kedaluwarsa, lalu keputusan pemilik memakai data 12 jam). `rm-web` tidak bocor dalam 12 jam (156 → 114 MB). Target selain PostgreSQL tidak diuji untuk kebocoran.
+- Kebocoran lebih dari 12 jam: uji 24 jam dihentikan di jam ke-12 (sesi skrip kedaluwarsa, lalu keputusan pemilik memakai data 12 jam). `rm-web` tidak bocor dalam 12 jam (156 → 114 MB). Target MySQL, MongoDB, Oracle, SQL Server diuji 30-12 (2–3 jam per target): tidak bocor; fd saat jeda untuk Oracle belum terukur. Lag target MySQL naik sampai ±3 menit pada 2 × 300 op/dtk di VM ini.
 - Throughput berulang hanya skenario `throughput_cdc`; 12 skenario ketahanan lain tidak diulang 15×.
 - Arah throughput di luar 7 arah yang diminta (mis. my-my, sql-ora, ora-sql).
 - Suite integrasi dijalankan di VM ini saja; perilaku di mesin lain dengan disk cepat tidak diukur.

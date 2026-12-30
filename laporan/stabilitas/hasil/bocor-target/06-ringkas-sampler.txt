@@ -1,0 +1,4 @@
+stress: pid ['1238744', '1249756']
+  stress: sampel 156 (155 mnt), RSS awal 181 puncak 352 akhir 352 MB; kemiringan paruh akhir +15.13 MB/jam; fd min 25 maks 45 akhir 43
+  oracle: sampel 122 (121 mnt), RSS awal 356 puncak 385 akhir 221 MB; kemiringan paruh akhir -1.25 MB/jam; fd min 23 maks 31 akhir 26
+  sqlserver: sampel 123 (122 mnt), RSS awal 333 puncak 484 akhir 255 MB; kemiringan paruh akhir -16.74 MB/jam; fd min 24 maks 34 akhir 25

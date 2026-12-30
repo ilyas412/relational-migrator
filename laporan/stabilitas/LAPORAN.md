@@ -188,10 +188,37 @@ skrip berhenti sebelum selesai).
 - Tidak diukur karena skrip berhenti: perbandingan data akhir sumber/target, fd dan koneksi setelah job dihapus,
   jumlah galat `rm-web` (penghitung hanya ditulis di akhir).
 
+## Kebocoran dengan target MySQL, MongoDB, Oracle, SQL Server (30 Desember)
+
+Uji sebelumnya hanya memakai target PostgreSQL. Run ini dijalankan sesi Testing terhadap instans uji (unit systemd
+sementara `rm-api-uji` di :4700, meta DB `rm_test_meta`) dengan `STRESS_API*`/`BEBAN_API*` (PR #80). Kode engine
+dan API sama dengan `main` c95c740. Sampler terpisah tiap 60 dtk mencatat RSS, fd, dan socket ke tiap DB.
+`rm-api` produksi tidak tersentuh (PID sama di 432 sampel; `sudo` hanya untuk `rm-api-uji`). Run berurutan.
+
+| Run | Data sumber = target | RSS awal / puncak / akhir | Kemiringan separuh akhir | fd dan koneksi saat jeda |
+|---|---|---|---|---|
+| `stress.ts t7 --dirs=pg-my,pg-mg --minutes=180 --rate=300` | pg-my dan pg-mg masing-masing ±3,24 juta perubahan; validasi passed, mismatch 0 | sesudah restart menit 30: 80 / 273 / 206 MB | −5 MB/jam; menit 60–180 datar 201–206 MB | menit 15: fd 48 → 25; socket MySQL 6 → 0, MongoDB 13 → 0, PG 8 → 4 |
+| `beban-oracle.ts soak pg-ora --menit=120` | identik 1.344.477 baris, 2,29 juta operasi, lag maks 1,1 dtk | 379 / 399 / 204 MB | −1,25 MB/jam | tidak dijeda (lihat bawah); fd 27–28 stabil |
+| `beban-sqlserver.ts soak pg-sql --menit=120` | identik 1.350.980 baris, 2,30 juta operasi; jeda 10 mnt, backlog 192.000 tersusul 130 dtk | 483 / 484 / 239 MB | menit 60–120 datar 436–437 MB | fd 27 → 24, socket SQL Server 1 → 0 |
+
+Tidak ada kebocoran memori atau fd untuk target MySQL, MongoDB, Oracle, dan SQL Server. Koneksi ke target dilepas
+saat jeda. Puncak RSS terjadi saat snapshot awal, lalu turun.
+
+Catatan:
+- **Lag pg-my di akhir stress.** Tanpa jeda, lag maks naik ke 177,6 dtk pada menit 160–180, sementara pg-mg ±0,3 dtk.
+  Load VM ±4 pada 2 vCPU. RSS dan fd tidak naik, jadi ini batas throughput target MySQL di VM ini pada 2 × 300 op/dtk,
+  bukan kebocoran. Validasi akhir tetap passed. Perlu diperhatikan bila laju produksi serupa.
+- Soak Oracle tidak memakai `--jeda-pada`, jadi fd dan koneksi saat jeda untuk Oracle tidak terukur. Diantrekan run
+  pendek dengan jeda (`uji-bocor-oracle-jeda`).
+- Kemiringan +15 MB/jam di ringkasan sampler stress memuat fase validasi akhir sesudah menit 180. Angka di tabel
+  memakai `rssTrend` stress.ts.
+
+Bukti: `hasil/bocor-target/` (JSON tiap skrip, `stress-t7-pg-my-pg-mg.json.gz`, `sampler.tsv`, log, skrip run).
+
 ## Yang tidak diuji
 
 - Kebocoran lebih dari 12 jam (uji 24 jam dihentikan di jam ke-12, lihat di atas); perbandingan data dan galat
-  `rm-web` pada uji 12 jam tidak terukur. Target selain PostgreSQL tidak diuji untuk kebocoran.
+  `rm-web` pada uji 12 jam tidak terukur. fd saat jeda untuk target Oracle belum terukur (diantrekan).
 - Throughput berulang hanya skenario `throughput_cdc`; 12 skenario ketahanan lain tidak diulang 15×.
 - Arah throughput di luar 7 arah yang diminta (mis. my-my, sql-ora, ora-sql).
 - Suite integrasi dijalankan di VM ini saja; perilaku di mesin lain dengan disk cepat tidak diukur.
