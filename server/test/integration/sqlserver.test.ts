@@ -184,6 +184,7 @@ describe.skipIf(!hasSqlServer)("SQL Server (CDC bawaan)", () => {
       `DELETE TOP (1) FROM dbo.logs WHERE msg = N'satu'`,
       `UPDATE dbo.logs SET msg = N'kosong' WHERE msg IS NULL`,
     ])
+    // logs: jumlah baris awal sudah 3, jadi tunggu juga isi tiap perubahan (insert, delete, update NULL)
     await waitFor(async () => {
       const r = await pgAdmin(
         async (c) =>
@@ -191,12 +192,13 @@ describe.skipIf(!hasSqlServer)("SQL Server (CDC bawaan)", () => {
             await c.query(
               `SELECT count(*)::int n, count(*) FILTER (WHERE name = 'diubah')::int u, count(*) FILTER (WHERE id = 700000)::int k,
                       max(CASE WHEN id = 7 THEN body END) b, max(CASE WHEN id = 5001 THEN length(body) END) l5, max(CASE WHEN id = 5001 THEN note END) n5,
-                      (SELECT count(*)::int FROM logs) lg FROM items`
+                      (SELECT count(*)::int FROM logs) lg, (SELECT count(*)::int FROM logs WHERE msg IS NULL) ln,
+                      (SELECT count(*)::int FROM logs WHERE msg = 'satu') l1, (SELECT count(*)::int FROM logs WHERE msg = 'baru') lb FROM items`
             )
           ).rows[0],
         PG_TGT
       )
-      return r.n === 3001 + 1 + 1 - 10 + 2000 && r.u === 11 && r.k === 1 && r.b === "lob diubah" && r.l5 === 5000 && r.n5 === "lob tetap" && r.lg === 3 ? r : null
+      return r.n === 3001 + 1 + 1 - 10 + 2000 && r.u === 11 && r.k === 1 && r.b === "lob diubah" && r.l5 === 5000 && r.n5 === "lob tetap" && r.lg === 3 && r.ln === 0 && r.l1 === 1 && r.lb === 1 ? r : null
     }, slow(120_000), "CDC SQL Server → PG")
     const swapped = await pgAdmin(async (c) => (await c.query(`SELECT id, name FROM items WHERE id IN (1, 2) ORDER BY id`)).rows, PG_TGT)
     expect(swapped).toEqual([
