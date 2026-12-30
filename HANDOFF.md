@@ -109,7 +109,8 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
   npx tsx scripts/ketahanan.ts <arah> all     # chaos; me-restart postgresql/mysqld, jangan bersamaan uji lain
                                               # instans uji: KETAHANAN_API, KETAHANAN_API_UNIT, KETAHANAN_OUT; matrix.ts: MATRIX_API, MATRIX_API_LOG, MATRIX_OUT
   npx tsx scripts/audit-keamanan.ts <api> <web> <out.json> <log-api>   # audit keamanan, hanya terhadap instans uji (memicu batas login)
-  npx tsx scripts/stress.ts <tahap>           # uji stres; lihat laporan/stres
+  npx tsx scripts/stress.ts <tahap>           # uji stres; lihat laporan/stres; instans uji: STRESS_API, STRESS_API_UNIT, STRESS_META_DB
+                                              # beban-oracle.ts / beban-sqlserver.ts instans uji: BEBAN_API, BEBAN_API_UNIT
   ```
 
 ## Aturan

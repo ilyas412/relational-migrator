@@ -108,7 +108,11 @@ async function msDo<T>(db: string, fn: (p: mssql.ConnectionPool) => Promise<T>):
 const msq = async (p: mssql.ConnectionPool, text: string) => (await p.request().query(text)).recordset ?? []
 
 // ───────────── API aplikasi ─────────────
-const API = "http://127.0.0.1:4000"
+// BEBAN_API / BEBAN_API_UNIT: instans uji lain (unit systemd sementara); bawaan produksi. Keduanya wajib bersama
+// supaya RSS/CPU diambil dari proses instans uji.
+const API = process.env.BEBAN_API ?? "http://127.0.0.1:4000"
+const API_UNIT = process.env.BEBAN_API_UNIT ?? "rm-api"
+if (process.env.BEBAN_API && !process.env.BEBAN_API_UNIT) throw new Error("BEBAN_API butuh BEBAN_API_UNIT")
 let cookie = ""
 async function api<T = any>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(API + url, {
@@ -277,7 +281,7 @@ const samples: Sample[] = []
 let lastCpu: { t: number; ticks: number } | null = null
 function apiProc(): { rssMb: number | null; cpuPct: number | null } {
   try {
-    const pid = Number(execFileSync("systemctl", ["show", "-p", "MainPID", "--value", "rm-api"], { encoding: "utf8" }).trim())
+    const pid = Number(execFileSync("systemctl", ["show", "-p", "MainPID", "--value", API_UNIT], { encoding: "utf8" }).trim())
     const status = readFileSync(`/proc/${pid}/status`, "utf8")
     const rss = Number(/VmRSS:\s+(\d+)/.exec(status)?.[1] ?? 0) / 1024
     const st = readFileSync(`/proc/${pid}/stat`, "utf8").split(") ")[1].split(" ")
