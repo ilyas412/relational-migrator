@@ -22,4 +22,19 @@ describe("sapu limiter", () => {
     for (let i = 0; i < 5; i++) recordLoginFailure(key)
     expect(loginBlocked(key)).toBe(true)
   })
+
+  it("saat penuh, kunci baru tetap murah (tanpa pindai seluruh map)", () => {
+    for (let i = 0; i < MAX_LIMITER_ENTRIES; i++) recordLoginFailure(`sapu-isi|${i}`)
+    const t0 = performance.now()
+    for (let i = 0; i < 20_000; i++) recordLoginFailure(`sapu-tambah|${i}`)
+    // pindai penuh per kunci (perilaku lama, ±3 ms per kunci) butuh ±60 dtk; O(1) beberapa ratus ms walau VM sibuk
+    expect(performance.now() - t0).toBeLessThan(10_000)
+  }, 30_000)
+
+  it("banjir kunci tes koneksi tidak membuang kunci login", () => {
+    const key = "sapu-login-korban"
+    for (let i = 0; i < 5; i++) recordLoginFailure(key)
+    for (let i = 0; i < MAX_LIMITER_ENTRIES + 10; i++) recordLoginFailure(`conntest|banjir|${i}`)
+    expect(loginBlocked(key)).toBe(true)
+  })
 })
