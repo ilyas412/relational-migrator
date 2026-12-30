@@ -1372,13 +1372,26 @@ async function waitConverged(id: string, since: number, label: string) {
   }
 }
 
+// Instans uji (MATRIX_API) tidak menulis ke journal rm-api produksi: baca MATRIX_API_LOG (stdout JSON instans itu) atau lewati.
 async function journalWarnings(sinceMs: number) {
+  const testLog = process.env.MATRIX_API_LOG
+  if (process.env.MATRIX_API && !testLog) return { skipped: "MATRIX_API tanpa MATRIX_API_LOG: journal produksi tidak dibaca" }
   try {
-    const out = execFileSync("sudo", ["-n", "journalctl", "-u", "rm-api", "--since", `@${Math.floor(sinceMs / 1000)}`, "-o", "cat", "--no-pager"], {
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    })
-    const lines = out.split("\n").filter(Boolean)
+    const out = testLog
+      ? readFileSync(testLog, "utf8")
+      : execFileSync("sudo", ["-n", "journalctl", "-u", "rm-api", "--since", `@${Math.floor(sinceMs / 1000)}`, "-o", "cat", "--no-pager"], {
+          encoding: "utf8",
+          maxBuffer: 64 * 1024 * 1024,
+        })
+    let lines = out.split("\n").filter(Boolean)
+    if (testLog)
+      lines = lines.filter((l) => {
+        try {
+          return Date.parse(JSON.parse(l).t) >= sinceMs
+        } catch {
+          return false
+        }
+      })
     const warn = lines.filter((l) => {
       try {
         const j = JSON.parse(l)
@@ -1389,7 +1402,7 @@ async function journalWarnings(sinceMs: number) {
     })
     return { totalLines: lines.length, warnOrError: warn.slice(0, 50).map(redact), warnOrErrorCount: warn.length }
   } catch (err) {
-    return { error: `journalctl tidak bisa dibaca: ${(err as Error).message.split("\n")[0]}` }
+    return { error: `${testLog ?? "journalctl"} tidak bisa dibaca: ${(err as Error).message.split("\n")[0]}` }
   }
 }
 
