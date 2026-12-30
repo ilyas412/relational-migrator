@@ -1,0 +1,63 @@
+{
+  "putaran": 11,
+  "exit": 0,
+  "detik": 466,
+  "waktu": "2026-12-30T03:33:13.307Z",
+  "title": "Throughput CDC: 3.000 transaksi kecil vs 1 transaksi berisi 3.000 baris",
+  "verdict": "LOLOS",
+  "note": "3.000 insert kecil: ~13 baris/dtk; 1 transaksi 3.000 insert: identik 4.8 dtk setelah commit (~488 baris/dtk); 1.500 update + 499 delete kecil: ditulis 173.8 dtk, identik 2.4 dtk kemudian (~11 op/dtk)",
+  "seconds": 463,
+  "teardown": [],
+  "details": {
+    "a": {
+      "ok": true,
+      "ms": 4689,
+      "cmp": {
+        "same": true,
+        "sourceCount": 5000,
+        "targetCount": 5000,
+        "missing": 0,
+        "extra": 0,
+        "diffs": 0,
+        "examples": []
+      }
+    },
+    "b": {
+      "ok": true,
+      "ms": 4809,
+      "cmp": {
+        "same": true,
+        "sourceCount": 8000,
+        "targetCount": 8000,
+        "missing": 0,
+        "extra": 0,
+        "diffs": 0,
+        "examples": []
+      }
+    },
+    "c": {
+      "ok": true,
+      "ms": 2434,
+      "cmp": {
+        "same": true,
+        "sourceCount": 7501,
+        "targetCount": 7501,
+        "missing": 0,
+        "extra": 0,
+        "diffs": 0,
+        "examples": []
+      }
+    },
+    "job": {
+      "status": "running",
+      "phase": "cdc",
+      "error": null,
+      "retryCount": 0,
+      "cdcState": null,
+      "errorRecords": 0,
+      "errorSamples": [],
+      "warnLogs": [],
+      "cdc": "{\"start\":{\"lsn\":\"0000002c0000035f001a\"},\"position\":{\"lsn\":\"0000002e000039c40003\"},\"resources\":{\"tables\":[\"dbo.kt_items\",\"dbo.kt_logs\"],\"startLsn\":\"0000002c0000035f001a\",\"preparedAt\":\"2026-12-30 03:25:54.917\"},\"positionLabel\":\"LSN 0000002E:000039C4:0003\"}"
+    }
+  }
+}

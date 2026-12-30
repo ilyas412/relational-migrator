@@ -1,0 +1,63 @@
+{
+  "putaran": 5,
+  "exit": 0,
+  "detik": 29,
+  "waktu": "2026-12-29T22:33:35.531Z",
+  "title": "Throughput CDC: 3.000 transaksi kecil vs 1 transaksi berisi 3.000 baris",
+  "verdict": "LOLOS",
+  "note": "3.000 insert kecil: ~512 baris/dtk; 1 transaksi 3.000 insert: identik 2.3 dtk setelah commit (~767 baris/dtk); 1.500 update + 499 delete kecil: ditulis 6.0 dtk, identik 2.4 dtk kemudian (~240 op/dtk)",
+  "seconds": 27,
+  "teardown": [],
+  "details": {
+    "a": {
+      "ok": true,
+      "ms": 2425,
+      "cmp": {
+        "same": true,
+        "sourceCount": 5000,
+        "targetCount": 5000,
+        "missing": 0,
+        "extra": 0,
+        "diffs": 0,
+        "examples": []
+      }
+    },
+    "b": {
+      "ok": true,
+      "ms": 2336,
+      "cmp": {
+        "same": true,
+        "sourceCount": 8000,
+        "targetCount": 8000,
+        "missing": 0,
+        "extra": 0,
+        "diffs": 0,
+        "examples": []
+      }
+    },
+    "c": {
+      "ok": true,
+      "ms": 2354,
+      "cmp": {
+        "same": true,
+        "sourceCount": 7501,
+        "targetCount": 7501,
+        "missing": 0,
+        "extra": 0,
+        "diffs": 0,
+        "examples": []
+      }
+    },
+    "job": {
+      "status": "running",
+      "phase": "cdc",
+      "error": null,
+      "retryCount": 0,
+      "cdcState": null,
+      "errorRecords": 0,
+      "errorSamples": [],
+      "warnLogs": [],
+      "cdc": "{\"start\":{\"pos\":171905858,\"file\":\"mysql-bin.000079\"},\"position\":{\"pos\":173957231,\"file\":\"mysql-bin.000079\"},\"resources\":{\"serverId\":104036668},\"positionLabel\":\"mysql-bin.000079:173957231\"}"
+    }
+  }
+}
