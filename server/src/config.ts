@@ -79,7 +79,8 @@ export const config = {
   port: intEnv("PORT", 4000, 1),
   databaseUrl: process.env.DATABASE_URL ?? "postgres://localhost:5432/universal_migrator",
   sessionTtlHours: intEnv("SESSION_TTL_HOURS", 12, 1),
-  cookieSecure: boolEnv("COOKIE_SECURE", false),
+  /** "auto": cookie sesi Secure hanya untuk permintaan HTTPS (X-Forwarded-Proto dari proxy tepercaya). */
+  cookieSecure: (process.env.COOKIE_SECURE ?? "").toLowerCase() === "auto" ? ("auto" as const) : boolEnv("COOKIE_SECURE", false),
   /** Proxy yang X-Forwarded-For-nya dipercaya: loopback + RM_TRUSTED_PROXIES (IP/CIDR). */
   trustedProxies: parseTrustedProxies(process.env.RM_TRUSTED_PROXIES),
   logLevel: process.env.LOG_LEVEL ?? "info",

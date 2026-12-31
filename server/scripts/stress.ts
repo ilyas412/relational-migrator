@@ -459,7 +459,13 @@ class Writer {
 }
 
 // ───────────────────────── API aplikasi ─────────────────────────
-const API = "http://127.0.0.1:4000"
+// STRESS_API / STRESS_API_UNIT / STRESS_META_DB: instans uji lain (unit systemd sementara, meta DB sendiri); bawaan produksi.
+// Ketiganya wajib bersama supaya RSS, journal, restart, dan ukuran meta tidak diambil dari produksi.
+const API = process.env.STRESS_API ?? "http://127.0.0.1:4000"
+const API_UNIT = process.env.STRESS_API_UNIT ?? "rm-api"
+const META_DB = process.env.STRESS_META_DB ?? "universal_migrator"
+if (process.env.STRESS_API && !(process.env.STRESS_API_UNIT && process.env.STRESS_META_DB))
+  throw new Error("STRESS_API butuh STRESS_API_UNIT dan STRESS_META_DB")
 let cookie = ""
 async function api<T = any>(method: string, url: string, body?: unknown, timeoutMs = 120_000): Promise<T> {
   const res = await fetch(`${API}${url}`, {
@@ -765,7 +771,7 @@ function guardCheck() {
 }
 function apiProc() {
   try {
-    const pid = Number(execFileSync("systemctl", ["show", "-p", "MainPID", "--value", "rm-api"], { encoding: "utf8" }).trim())
+    const pid = Number(execFileSync("systemctl", ["show", "-p", "MainPID", "--value", API_UNIT], { encoding: "utf8" }).trim())
     if (!pid) return null
     if (apiPid && pid !== apiPid) apiPidChanges.push({ t: Date.now(), from: apiPid, to: pid })
     apiPid = pid
@@ -925,7 +931,7 @@ function summarizeSamples(from = 0, to = Infinity, dir?: string) {
 }
 async function journalTail(sinceIso: string, lines = 200) {
   try {
-    return redact(execFileSync("sudo", ["-n", "journalctl", "-u", "rm-api", "--since", `@${Math.floor(Date.parse(sinceIso) / 1000)}`, "-p", "warning", "--no-pager", "-o", "cat", "-n", String(lines)], { encoding: "utf8" }))
+    return redact(execFileSync("sudo", ["-n", "journalctl", "-u", API_UNIT, "--since", `@${Math.floor(Date.parse(sinceIso) / 1000)}`, "-p", "warning", "--no-pager", "-o", "cat", "-n", String(lines)], { encoding: "utf8" }))
       .split("\n")
       .filter(Boolean)
       .slice(-lines)
@@ -938,7 +944,7 @@ const isoLocal = (ms: number) => new Date(ms).toISOString()
 /** Ukuran tabel metadata aplikasi (job_logs, job_metrics, dst.). */
 async function metaSizes() {
   return pgDo(
-    "universal_migrator",
+    META_DB,
     async (c) =>
       (
         await c.query(
@@ -1893,7 +1899,7 @@ async function stageT7() {
           const at = Date.now()
           sampleNote = "restart rm-api"
           const pidBefore = apiPid
-          execFileSync("sudo", ["-n", "systemctl", "restart", "rm-api"])
+          execFileSync("sudo", ["-n", "systemctl", "restart", API_UNIT])
           await waitHealth(180_000)
           await login()
           const back: Row = {}

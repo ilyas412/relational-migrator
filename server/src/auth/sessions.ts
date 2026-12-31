@@ -14,6 +14,21 @@ export interface SessionUser {
 }
 
 export const SESSION_COOKIE = "rm_session"
+/**
+ * Nama cookie sesi yang diberi Secure. Nama terpisah karena browser menolak cookie HTTP yang menimpa cookie Secure
+ * bernama sama: tanpa ini, setelah login lewat HTTPS orang tidak bisa login lewat http://<nama>:3000.
+ */
+export const SECURE_SESSION_COOKIE = "__Secure-rm_session"
+
+/** Token sesi dari permintaan; cookie Secure didahulukan (HTTPS mengirim keduanya). */
+export function sessionToken(req: { cookies?: Record<string, string | undefined> }): string | undefined {
+  return req.cookies?.[SECURE_SESSION_COOKIE] ?? req.cookies?.[SESSION_COOKIE]
+}
+
+/** Apakah cookie sesi untuk permintaan ini diberi Secure (COOKIE_SECURE=true/false/auto). */
+export function secureCookieFor(req: { protocol: string }): boolean {
+  return config.cookieSecure === "auto" ? req.protocol === "https" : config.cookieSecure
+}
 
 const sha256 = (s: string) => crypto.createHash("sha256").update(s).digest("hex")
 

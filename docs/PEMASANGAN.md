@@ -126,7 +126,7 @@ Lalu buka `server/.env` dengan editor dan sesuaikan sisanya. Aplikasi membaca fi
 | `WORKER_POLL_MS` | `2000` | Seberapa sering worker mencari job baru di antrean. |
 | `WORKER_LEASE_SECONDS` | `30` | Masa sewa job. Worker yang mati lebih lama dari ini dianggap hilang dan jobnya diambil worker lain dari checkpoint. |
 | `SESSION_TTL_HOURS` | `12` | Masa berlaku sesi login. |
-| `COOKIE_SECURE` | `false` | `true` bila UI dibuka lewat HTTPS (wajib di belakang Nginx TLS, bagian 7). Dengan `true`, cookie sesi tidak dikirim lewat HTTP biasa. |
+| `COOKIE_SECURE` | `false` | `auto` bila UI dibuka lewat HTTPS dan HTTP sekaligus (bagian 7.4); `true` bila hanya HTTPS. Dengan `true`, cookie sesi tidak dikirim lewat HTTP biasa. |
 | `SCHEDULE_TZ` | zona waktu server | Zona waktu jadwal cron job, mis. `Asia/Jakarta`. Admin bisa menimpanya di **Pengaturan → Notifikasi & jadwal**. |
 | `NOTIFY_DISPATCH_MS` | `5000` | Interval pengiriman antrean notifikasi. |
 | `NOTIFY_ALERT_MS` | `15000` | Interval pemeriksaan lag CDC untuk peringatan. |
@@ -321,12 +321,13 @@ Dengan `COOKIE_SECURE=true` cookie sesi diberi atribut `Secure`, dan browser **t
 | --- | --- | --- | --- |
 | `false` (bawaan) | login berhasil (cookie tanpa `Secure`) | login berhasil | login berhasil |
 | `true` | login berhasil, cookie `Secure` | **login gagal**: API menjawab 200 tetapi browser membuang cookie, pengguna kembali ke halaman login | login berhasil |
+| `auto` | login berhasil, cookie `__Secure-rm_session` dengan `Secure` | login berhasil, cookie `rm_session` tanpa `Secure` | login berhasil |
 
-Jadi selama port 3000 dipakai dari jaringan, biarkan `COOKIE_SECURE=false`. Pilihan:
+Jadi selama port 3000 dipakai dari jaringan, pakai `auto` atau `false`. Pilihan:
 
 1. **Biarkan `false`** (keadaan sekarang): HTTPS 8443 dan HTTP 3000 sama-sama bisa dipakai. Cookie lewat HTTPS tetap terenkripsi di jaringan, tetapi browser bisa mengirimnya lewat HTTP bila pengguna membuka port 3000 dengan nama host yang sama.
 2. **`true` dan hanya HTTPS**: set `COOKIE_SECURE=true` di `server/.env`, ubah `-H 0.0.0.0` menjadi `-H 127.0.0.1` di `/etc/systemd/system/rm-web.service` (port 3000 hanya untuk Nginx), lalu `sudo systemctl daemon-reload && sudo systemctl restart rm-api rm-web` saat tidak ada job `running`. Pengguna harus memakai `https://<server>:8443`.
-3. **Mode otomatis** (belum ada): cookie `Secure` hanya untuk permintaan yang datang lewat HTTPS. Butuh perubahan kode.
+3. **`auto`** (disarankan selama port 3000 masih dibuka): cookie diberi `Secure` hanya untuk permintaan yang datang lewat HTTPS. API mengenalinya dari `X-Forwarded-Proto: https` yang dipasang Nginx, dan header itu hanya dipercaya dari proxy tepercaya (loopback dan `RM_TRUSTED_PROXIES`). Cookie HTTPS bernama `__Secure-rm_session`, jadi tidak pernah dikirim lewat `http://`. Login lewat 3000 memakai cookie `rm_session` terpisah. Ganti nilainya di `server/.env`, lalu `sudo systemctl restart rm-api` saat tidak ada job `running`. Sesi yang sudah ada tetap berlaku.
 
 Catatan: API mempercayai `X-Forwarded-For` hanya dari proxy di mesin yang sama (loopback: `rm-web` dan Nginx di server ini), untuk audit log dan batas login per IP. Karena itu API harus tetap mendengar di `127.0.0.1` saja.
 

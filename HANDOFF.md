@@ -107,9 +107,10 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
   UJI_API=http://127.0.0.1:4100 npx tsx scripts/uji-jadwal-notifikasi.ts   # jadwal dan notifikasi; penerima lokal 127.0.0.1, jadi jalankan terhadap instance uji dengan RM_NOTIFY_ALLOW_PRIVATE=1 (produksi menolaknya), lihat laporan/deploy-fase3
   npx tsx scripts/matrix.ts <arah>            # satu arah matriks, mis. pg-my; Oracle: ora-pg, pg-ora, ora-my, my-ora, ora-mg, mg-ora, ora-ora; SQL Server: sql-pg, pg-sql, sql-my, my-sql, sql-mg, mg-sql, sql-ora, ora-sql, sql-sql
   npx tsx scripts/ketahanan.ts <arah> all     # chaos; me-restart postgresql/mysqld, jangan bersamaan uji lain
-                                              # instans uji: KETAHANAN_API, KETAHANAN_API_UNIT, KETAHANAN_OUT; matrix.ts: MATRIX_API, MATRIX_OUT
+                                              # instans uji: KETAHANAN_API, KETAHANAN_API_UNIT, KETAHANAN_OUT; matrix.ts: MATRIX_API, MATRIX_API_LOG, MATRIX_OUT
   npx tsx scripts/audit-keamanan.ts <api> <web> <out.json> <log-api>   # audit keamanan, hanya terhadap instans uji (memicu batas login)
-  npx tsx scripts/stress.ts <tahap>           # uji stres; lihat laporan/stres
+  npx tsx scripts/stress.ts <tahap>           # uji stres; lihat laporan/stres; instans uji: STRESS_API, STRESS_API_UNIT, STRESS_META_DB
+                                              # beban-oracle.ts / beban-sqlserver.ts instans uji: BEBAN_API, BEBAN_API_UNIT
   ```
 
 ## Aturan
@@ -127,7 +128,7 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
 - Ops Manager (192.168.0.198) dan agent di 192.168.0.60 masih merujuk mongod `training3:28018` yang kini mati (backup oplog datastore). Admin Ops Manager perlu menghapusnya dari konfigurasi.
 
 **Dari Fase 4:**
-- `COOKIE_SECURE`: tetap `false` karena port 3000 (HTTP) harus jalan. Pilihan: biarkan; `true` + hanya HTTPS (`rm-web` di 127.0.0.1); atau mode otomatis per permintaan (perlu kode). `laporan/tls/LAPORAN.md` bagian 4.
+- `COOKIE_SECURE`: keputusan pemilik 29 Desember: mode `auto` (cabang `fitur/cookie-secure-otomatis`). Cookie `Secure` hanya untuk permintaan HTTPS, port 3000 tetap jalan. `docs/PEMASANGAN.md` 7.4.
 - HSTS `max-age=86400` selama port 3000 dibuka dengan nama host yang sama; port 8443 atau 443; domain untuk Let's Encrypt (petunjuk di `docs/PEMASANGAN.md` 7.2, belum dijalankan).
 - Database uji lama yang tidak berawalan `st_`/`mx_`/`rm_` (PostgreSQL: `bool_tgt cancel_src cancel_tgt mon_other mon_src mon_tgt mywait_tgt notif_src notif_tgt readers_src readers_tgt rec_pg_tgt rec_src slot_release src_pg tgt_pg uji_sumber uji_target`; MySQL: `uji_mysql mon_my rec_my_src rec_tgt src_my tgt_my mywait_src cancel_my bool_src bool_tgt_my`) dan image Oracle XE 21c (5,14 GB) dibiarkan.
 
