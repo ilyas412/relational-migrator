@@ -7,11 +7,14 @@ import { CANONICAL_TYPES, type CanonicalType, type ColumnDef, type TableSchema }
 import type { DbType } from "../connectors/types.js"
 import type { ColumnMapping, PipelineDefinition, ProcessorConfig, TableMapping } from "./definition.js"
 import { targetName } from "./draft.js"
+import { globMatch } from "./glob.js"
+import { compileRegex } from "./regex.js"
 
 const glob = z.string().trim().min(1).max(200).default("*")
+// user regex runs on every compile (API and worker thread): RE2 keeps it linear, so no pattern can freeze the process
 const validRegex = (s: string) => {
   try {
-    new RegExp(s)
+    compileRegex(s, "g")
     return true
   } catch {
     return false
@@ -74,17 +77,16 @@ export interface RuleChange {
   skipped?: string
 }
 
-const globRegex = (g: string) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`, "i")
 /** A pattern with a dot matches the whole table key, one without the table name. */
 const matchTable = (pattern: string, key: string) => {
   const i = key.indexOf(".")
-  return globRegex(pattern).test(pattern.includes(".") || i < 0 ? key : key.slice(i + 1))
+  return globMatch(pattern, pattern.includes(".") || i < 0 ? key : key.slice(i + 1))
 }
-const matchName = (pattern: string, name: string) => globRegex(pattern).test(name)
+const matchName = (pattern: string, name: string) => globMatch(pattern, name)
 
 function renamed(name: string, r: { find: string; replace: string; regex: boolean; prefix: string; suffix: string }): string {
   let out = name
-  if (r.find) out = r.regex ? out.replace(new RegExp(r.find, "g"), r.replace) : out.split(r.find).join(r.replace)
+  if (r.find) out = r.regex ? out.replace(compileRegex(r.find, "g"), r.replace) : out.split(r.find).join(r.replace)
   return `${r.prefix}${out}${r.suffix}`
 }
 

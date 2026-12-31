@@ -110,7 +110,7 @@ Buka tab **Pratinjau** dan klik **Jalankan pratinjau** untuk melihat contoh bari
 yang cocok. Itu termasuk tabel yang ditambahkan nanti dan tabel baru saat CDC (lihat bagian 7).
 
 - **Ganti nama tabel target**: cari-ganti (teks biasa, atau regex bila dicentang), lalu awalan dan akhiran. Contohnya
-  awalan `stg_` membuat `pelanggan` menjadi `stg_pelanggan`.
+  awalan `stg_` membuat `pelanggan` menjadi `stg_pelanggan`. Regex tidak mendukung backreference (`\1`) dan lookaround; grup `$1` di pengganti didukung.
 - **Ganti nama kolom target**: sama, untuk kolom yang namanya cocok pola. Contohnya kolom `telp*` diganti `telp` →
   `telepon`.
 - **Ganti tipe kolom**: misalnya semua kolom `saldo*` menjadi `text`, atau hanya kolom bertipe asal `varchar*`.

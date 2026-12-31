@@ -73,7 +73,9 @@ UI: tombol **Aturan massal** di editor pipeline membuka dialog berisi empat bagi
 ## Validasi
 
 - Skema `bulkRulesSchema` membatasi 50 aturan per grup dan panjang teks.
-- `regex` yang tidak valid ditolak saat disimpan.
+- `regex` yang tidak valid ditolak saat disimpan. Regex dijalankan dengan RE2 (waktu linear, `core/regex.ts`), jadi pola
+  seperti `^(a+)+$` tidak bisa menahan proses; backreference dan lookaround tidak didukung. Pola nama (`*`, `?`)
+  dicocokkan tanpa regex (`core/glob.ts`).
 - Definisi lama tanpa `rules` dikembalikan apa adanya (objek yang sama). Pipeline dan job lama tidak berubah sama sekali.
 
 ## Batasan

@@ -65,6 +65,23 @@ describe("aturan massal", () => {
     expect(apply(s).definition.tables[1].columns.map((c) => c.target)).toEqual(["id", "email", "catatan"])
   })
 
+  it("regex dan pola lambat (ReDoS) tidak menahan proses; grup $1 tetap jalan", () => {
+    const evil = "a".repeat(60) + "!"
+    const s = setup(
+      {
+        tableNames: [{ tables: "*a*a*a*a*a*a*a*a*a*a*a*a*b", find: "^(a+)+$", replace: "x", regex: true }],
+        columnNames: [{ columns: "*", find: "^(a+)+$", replace: "x", regex: true }, { columns: "telp_*", find: "^telp_(.*)$", replace: "hp_$1", regex: true }],
+      },
+      "postgresql",
+      "postgresql",
+      [table(`public.${evil}`, [["id", "int32", "integer"], [evil, "string", "text"]]), pelanggan]
+    )
+    const t = performance.now()
+    const r = apply(s)
+    expect(performance.now() - t).toBeLessThan(1_000)
+    expect(r.definition.tables[1].columns.find((c) => c.source === "telp_rumah")?.target).toBe("hp_rumah")
+  })
+
   it("aturan per tabel mengalahkan aturan massal", () => {
     const s = setup({ tableNames: [{ prefix: "stg_" }], columnNames: [{ columns: "nama", prefix: "c_" }], columnTypes: [{ columns: "saldo", type: "text" }], masks: [{ columns: "email", mode: "full" }] })
     const t = s.def.tables[0]
