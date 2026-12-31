@@ -1231,7 +1231,11 @@ async function cutSourceConnections() {
   else if (srcEng === "ora") oraRoot(ORA_KILL_CDC)
   else if (srcEng === "sql") {
     await msDo("master", async (p) => {
-      const r = await p.request().query(`SELECT session_id FROM sys.dm_exec_sessions WHERE login_name = N'rm_cdc' OR database_id = DB_ID(N'${SRC_DB}')`)
+      // only the migrator's sessions (appName "relational-migrator"): killing this script's own writer sessions crashed
+      // the script mid-run and left its job behind (QA tabel-baru-cdc ulang)
+      const r = await p.request().query(
+        `SELECT session_id FROM sys.dm_exec_sessions WHERE session_id <> @@SPID AND program_name = N'relational-migrator' AND (login_name = N'rm_cdc' OR database_id = DB_ID(N'${SRC_DB}'))`
+      )
       for (const x of r.recordset) await p.request().query(`KILL ${Number(x.session_id)}`).catch(() => {})
     })
   } else if (srcEng === "my") {

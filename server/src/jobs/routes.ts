@@ -256,7 +256,7 @@ export async function jobRoutes(app: FastifyInstance) {
     const [summary] = await summarize([job], user)
     const { rows: tables } = await pool.query(
       `SELECT table_key, phase, snapshot_attempt, estimated_rows::text, rows_read::text, rows_written::text, rows_error::text,
-              chunks, last_refresh_at, error, updated_at
+              chunks, last_refresh_at, error, updated_at, resnapshot
          FROM job_tables WHERE job_id = $1 ORDER BY table_key`,
       [id]
     )
