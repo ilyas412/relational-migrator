@@ -75,6 +75,8 @@ export interface SqlServerStreamOptions {
   tables: TableSchema[]
   /** Server time when CDC was prepared for the job ("YYYY-MM-DD HH:MM:SS.fff"): instances created before it are the base ones. */
   preparedAt?: string | null
+  /** Tabel baru saat CDC: server time each table added later was first followed (same role as preparedAt for it). */
+  addedAt?: Record<string, string>
   onTransaction: (tx: CdcTransaction) => Promise<void>
   onIdle?: (info: { position?: CdcPosition }) => void
 }
@@ -209,7 +211,8 @@ export async function startSqlServerStream(o: SqlServerStreamOptions): Promise<C
         if (list.some((x) => x !== inst && timeKey(x.createDate) < timeKey(inst.createDate))) continue
         // the table's instance already existed when the job prepared CDC (the position is simply older than the
         // instance: nothing was committed in between); only an instance added later means an older one was dropped
-        if (!o.preparedAt || timeKey(inst.createDate) <= timeKey(o.preparedAt)) continue
+        const since = o.addedAt?.[key] ?? o.preparedAt
+        if (!since || timeKey(inst.createDate) <= timeKey(since)) continue
         throw new CdcCleanupGoneError(
           `Capture instance lama tabel ${key} dihapus (sp_cdc_disable_table) sebelum CDC mencapai awal capture instance baru ${inst.name} (${describeLsn(min)}); ` +
             `perubahan antara ${describeLsn(lo)} dan awal instance baru hilang. Pilih "Ulangi snapshot". Hapus instance lama hanya setelah job melewati awal instance baru (lihat lag/posisi job).`

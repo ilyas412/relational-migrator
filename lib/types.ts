@@ -261,6 +261,8 @@ export interface JobSettings {
   maxRetries: number
   pgPublication?: string
   autoValidate: "none" | "count" | "sample"
+  /** Tabel baru saat CDC. Missing on settings stored before the feature (= ignore). */
+  newTables?: { mode: "ignore" | "notify" | "auto"; patterns: string[] }
 }
 
 export interface JobSummary {
@@ -597,6 +599,7 @@ export type NotificationSubscription =
   | "cdc.lag"
   | "validation.failed"
   | "schedule.skipped"
+  | "table.new"
 
 export type ChannelType = "telegram" | "email" | "webhook"
 

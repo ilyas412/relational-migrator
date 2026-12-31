@@ -147,5 +147,13 @@ export const jobSettingsSchema = z.object({
   pgPublication: z.string().trim().max(63).optional(),
   /** Validation run automatically after the snapshot finishes. */
   autoValidate: z.enum(["none", "count", "sample"]).default("count"),
+  /** Tables created in the source while CDC runs (docs/rancangan/tabel-baru-cdc.md). */
+  newTables: z
+    .object({
+      mode: z.enum(["ignore", "notify", "auto"]).default("ignore"),
+      /** "*" / "?" name patterns; with a dot "schema.name", without one a name in the job's schemas; empty = all of those. */
+      patterns: z.array(z.string().trim().min(1).max(200)).max(50).default([]),
+    })
+    .default({ mode: "ignore", patterns: [] }),
 })
 export type JobSettings = z.infer<typeof jobSettingsSchema>

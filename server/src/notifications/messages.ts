@@ -1,13 +1,13 @@
 /** What can be subscribed to, and how each event reads. Pure: no database, no network. */
 
-export const SUBSCRIPTIONS = ["job.failed", "job.retrying", "job.completed", "cdc.lag", "validation.failed", "schedule.skipped"] as const
+export const SUBSCRIPTIONS = ["job.failed", "job.retrying", "job.completed", "cdc.lag", "validation.failed", "schedule.skipped", "table.new"] as const
 export type Subscription = (typeof SUBSCRIPTIONS)[number]
 
 /** Event kinds; a recovery is sent to whoever subscribed to the problem it ends. */
 export type EventKind = Subscription | "cdc.lag_recovered" | "test"
 export type Severity = "info" | "success" | "warning" | "critical"
 
-export const DEFAULT_SUBSCRIPTIONS: Subscription[] = ["job.failed", "job.retrying", "cdc.lag", "validation.failed"]
+export const DEFAULT_SUBSCRIPTIONS: Subscription[] = ["job.failed", "job.retrying", "cdc.lag", "validation.failed", "table.new"]
 
 export function subscriptionOf(kind: EventKind): Subscription | null {
   if (kind === "cdc.lag_recovered") return "cdc.lag"
@@ -73,6 +73,10 @@ export interface JobRef {
 const jobLine = (job: JobRef) => `Job: ${job.name} (${MODE_LABEL[job.mode] ?? job.mode})`
 
 export const messages = {
+  /** Tabel baru saat CDC: found, added automatically, waiting for a DBA, or not addable. */
+  tableNew(job: JobRef, severity: Severity, title: string, lines: string[], data: Record<string, unknown>): NotificationEvent {
+    return { kind: "table.new", severity, jobId: job.id, title: `Job "${job.name}": ${title}`, body: [jobLine(job), ...lines].join("\n"), data }
+  },
   jobFailed(job: JobRef, error: string, retriesUsed: number): NotificationEvent {
     return {
       kind: "job.failed",

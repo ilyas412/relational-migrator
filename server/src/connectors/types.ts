@@ -232,6 +232,16 @@ export interface SourceConnector {
   serverClockMs?(): Promise<number>
   /** Human readable CDC position or commit point. */
   describePosition(p: CdcPosition | SnapshotPoint | null | undefined): string
+  /**
+   * Tabel baru saat CDC: commands a DBA must run before CDC can follow these tables, beyond checkPrerequisites (e.g. a
+   * PostgreSQL publication the DBA owns). Empty = ready.
+   */
+  cdcTableFixes?(tables: TableSchema[], ctx: { resources: CdcResources; publication?: string }): Promise<string[]>
+  /**
+   * Tabel baru saat CDC: lets a running CDC follow tables added to the job, before their snapshot point is taken. Only
+   * changes the job's own resources (e.g. a publication the app created); returns the updated resources.
+   */
+  addCdcTables?(tables: TableSchema[], ctx: { resources: CdcResources; publication?: string }): Promise<CdcResources>
   /** Removes CDC resources created for a job (slot, publication). */
   cleanupCdc(resources: CdcResources): Promise<void>
   /** -1/0/1: a < b, equal, a > b (for commit positions vs snapshot points). */

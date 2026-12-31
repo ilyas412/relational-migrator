@@ -1310,6 +1310,101 @@ async function resnapshotScenario(disturb: "none" | "jeda" | "putus" | "mati"): 
   )
 }
 
+// ───────────────────────── tabel baru saat CDC (docs/rancangan/tabel-baru-cdc.md) ─────────────────────────
+/** Creates kt_baru in the source like kt_logs (MongoDB: created by its first insert). */
+async function createNewSourceTable() {
+  if (srcEng === "pg") await sql("pg", SRC_DB, PG_DDL[1].replace("kt_logs", "kt_baru"))
+  if (srcEng === "my") await sql("my", SRC_DB, MY_DDL[1].replace("kt_logs", "kt_baru"))
+  if (srcEng === "ora") await oraDo(SRC_DB, (c) => c.execute(ORA_DDL[1].replace("KT_LOGS", "KT_BARU")))
+  if (srcEng === "sql") await msDo(SRC_DB, (p) => p.request().query(SQL_DDL[1].replace("kt_logs", "kt_baru")))
+}
+
+/** What a DBA does after the job shows the command (the app never prepares the source itself). */
+async function dbaPrepareNewTable() {
+  if (srcEng === "ora") await oraDo("system", (c) => c.execute(`ALTER TABLE ${SRC_DB}.KT_BARU ADD SUPPLEMENTAL LOG DATA (PRIMARY KEY) COLUMNS`))
+  if (srcEng === "sql") await msCdcEnable("kt_baru")
+}
+
+/**
+ * Job Snapshot + CDC dengan "tambahkan otomatis" pola kt_baru*: kt_baru dibuat di sumber selama CDC dan terus ditulis
+ * sejak awal. Oracle/SQL Server: job harus menampilkan perintah DBA dulu, lalu menambahkannya sesudah perintah
+ * dijalankan. Gangguan opsional saat kt_baru disalin: jeda, koneksi sumber diputus, proses dibunuh.
+ */
+async function newTableScenario(disturb: "none" | "jeda" | "putus" | "mati"): Promise<Outcome> {
+  const ctx = await setupJob({ rows: 3000, settings: { newTables: { mode: "auto", patterns: ["kt_baru*"] } } })
+  const baru = tableKey(srcEng, SRC_DB, "kt_baru")
+  const BARU_ROWS = 10_000
+  let exists = false
+  let writing = true
+  let rounds = 0
+  const writer = (async () => {
+    while (writing) {
+      const r = rounds++
+      await churn(3, `baru${r}`)
+      if (exists) {
+        await updateRows(srcEng, SRC_DB, "kt_baru", [1 + ((r * 37) % BARU_ROWS)], { msg: `ubah ${r}` })
+        await insertRows(srcEng, SRC_DB, "kt_baru", [{ id: 100_000 + r, msg: `baru ${r}` }])
+        if (r % 4 === 0) await deleteRows(srcEng, SRC_DB, "kt_baru", [1 + ((r * 101) % BARU_ROWS)])
+      }
+      await sleep(300)
+    }
+  })()
+  let dbaShown = false
+  try {
+    await createNewSourceTable()
+    await insertRows(srcEng, SRC_DB, "kt_baru", range(1, BARU_ROWS).map((i) => ({ id: i, msg: `awal ${i}` })))
+    exists = true
+    if (srcEng === "ora" || srcEng === "sql") {
+      // SQL Server always needs a capture instance per table; Oracle only without database-wide supplemental logging
+      let added = false
+      await waitFor("perintah DBA untuk kt_baru tampil di log", 5 * 60_000, async () => {
+        const { logs } = await api("GET", `/api/jobs/${ctx.jobId}/logs?limit=500`)
+        if ((logs as { message: string }[]).some((l) => l.message.includes("minta DBA menjalankan"))) return true
+        added = srcEng === "ora" && (await jobDetail(ctx.jobId)).tables.some((x: any) => x.tableKey === baru)
+        return added
+      })
+      dbaShown = added || (await jobDetail(ctx.jobId)).job.status === "running"
+      if (!added) await dbaPrepareNewTable()
+    }
+    await waitFor("kt_baru mulai disalin", 5 * 60_000, async () => {
+      const t = (await jobDetail(ctx.jobId)).tables.find((x: any) => x.tableKey === baru)
+      return t && (t.rowsWritten > 0 || t.phase === "streaming")
+    }, 100)
+    if (disturb === "jeda") {
+      await api("POST", `/api/jobs/${ctx.jobId}/pause`)
+      await waitFor("job dijeda", 120_000, async () => (await jobDetail(ctx.jobId)).job.status === "paused")
+      await sleep(3000)
+      await api("POST", `/api/jobs/${ctx.jobId}/resume`)
+    } else if (disturb === "putus") await cutSourceConnections()
+    else if (disturb === "mati") await killApi()
+    await waitFor("kt_baru diikuti CDC", 15 * 60_000, async () => {
+      const d = await jobDetail(ctx.jobId)
+      if (d.job.status === "failed") throw fatal(`job gagal: ${d.job.error}`)
+      const t = d.tables.find((x: any) => x.tableKey === baru)
+      return d.job.status === "running" && d.job.phase === "cdc" && t?.phase === "streaming" && !t.resnapshot
+    }, 1000)
+  } finally {
+    writing = false
+    await writer.catch(() => {})
+  }
+  await churn(5, "baru-akhir")
+  await updateRows(srcEng, SRC_DB, "kt_baru", range(1, 20), { msg: "akhir" })
+  const r = await waitSame("kt_items", ITEM_COLS, 10 * 60_000)
+  const rb = await waitSame("kt_baru", ["id", "msg"], 10 * 60_000)
+  const rl = await waitSame("kt_logs", ["id", "msg"], 5 * 60_000)
+  const h = await health(ctx.jobId)
+  const dbaOk = srcEng === "ora" || srcEng === "sql" ? dbaShown : true
+  const what = disturb === "none" ? "" : disturb === "jeda" ? " (dijeda saat disalin)" : disturb === "putus" ? " (koneksi sumber diputus saat disalin)" : " (proses dibunuh saat disalin)"
+  return judge(
+    r.ok && rb.ok && rl.ok && dbaOk,
+    h,
+    r.ok && rb.ok && rl.ok
+      ? `kt_baru dibuat di sumber saat CDC, ditambahkan otomatis${what}${srcEng === "ora" || srcEng === "sql" ? " sesudah perintah DBA" : ""}; ${rounds} putaran tulis; kt_items, kt_logs, kt_baru identik`
+      : `data tidak sama sesudah tabel baru${what}`,
+    { r, rb, rl, dbaShown, rounds }
+  )
+}
+
 const scenarios: Scenario[] = [
   // ── DDL di sumber saat CDC berjalan
   {
@@ -2007,6 +2102,26 @@ const scenarios: Scenario[] = [
     id: "ulangi_tabel_mati",
     title: "Ulangi satu tabel: proses aplikasi dibunuh (kill -9) di tengah penyalinan ulang",
     run: () => resnapshotScenario("mati"),
+  },
+  {
+    id: "tabel_baru",
+    title: "Tabel baru dibuat di sumber saat CDC: ditambahkan otomatis tanpa celah",
+    run: () => newTableScenario("none"),
+  },
+  {
+    id: "tabel_baru_jeda",
+    title: "Tabel baru: job dijeda saat tabel baru disalin lalu dilanjutkan",
+    run: () => newTableScenario("jeda"),
+  },
+  {
+    id: "tabel_baru_putus",
+    title: "Tabel baru: koneksi sumber diputus paksa saat tabel baru disalin",
+    run: () => newTableScenario("putus"),
+  },
+  {
+    id: "tabel_baru_mati",
+    title: "Tabel baru: proses aplikasi dibunuh (kill -9) saat tabel baru disalin",
+    run: () => newTableScenario("mati"),
   },
   {
     id: "tulis_saat_snapshot",

@@ -199,6 +199,43 @@ Snapshot + CDC yang belum dibatalkan atau diselesaikan, dan pada job Snapshot se
 - Jeda, koneksi putus, atau aplikasi mati di tengah penyalinan: setelah dilanjutkan, penyalinan diteruskan dari checkpoint
   bagian terakhir (tabel tanpa kunci dimulai lagi dari awal).
 
+### Tabel baru di sumber saat CDC berjalan
+
+Di pengaturan job Snapshot + CDC atau CDC saja, pilih **Tabel baru saat CDC**:
+
+- **Abaikan** (bawaan): seperti sebelumnya. Tabel yang dibuat di sumber tidak diperiksa.
+- **Beri tahu**: begitu ada tabel baru yang cocok dengan pola, job menulis log dan mengirim notifikasi **Tabel baru di
+  sumber** sekali. Tabelnya tidak disalin.
+- **Tambahkan otomatis** (hanya Snapshot + CDC):
+  - Tabel baru dibuat di target, isinya disalin, lalu diikuti CDC tanpa celah. Perubahan yang terjadi selama itu tidak
+    hilang dan tidak ganda.
+  - Job berhenti sebentar dan antre lagi, sama seperti **Ulangi tabel terpilih**. Tabel lain melanjutkan dari checkpoint.
+
+**Pola nama tabel baru** memakai `*` (apa saja) dan `?` (satu huruf), tanpa membedakan huruf besar/kecil. Pisahkan
+beberapa pola dengan koma.
+
+- `order_*` berarti tabel yang namanya diawali `order_`, di skema yang sudah dipakai job.
+- `arsip.log_2027_??` menyebut skemanya sendiri.
+- Kosong berarti semua tabel di skema yang sudah dipakai job.
+
+Yang dianggap "baru" hanya tabel yang dibuat sesudah pilihan ini aktif. Tabel yang sengaja tidak dipilih saat pipeline
+dibuat tidak pernah ditambahkan. Job memeriksa sumber kira-kira tiap menit.
+
+Portage tidak mengubah pengaturan sumber sendiri. Bila sebuah tabel baru butuh persiapan DBA, job menulis perintahnya di
+log dan mengirimkannya lewat notifikasi. Begitu DBA menjalankannya, tabel ditambahkan otomatis pada pemeriksaan
+berikutnya. Contohnya:
+
+- SQL Server: `sys.sp_cdc_enable_table` untuk tabel itu.
+- Oracle: `ALTER TABLE … ADD SUPPLEMENTAL LOG DATA`, bila logging tidak aktif untuk seluruh database.
+- PostgreSQL: `REPLICA IDENTITY FULL` untuk tabel tanpa primary key, atau `ALTER PUBLICATION … ADD TABLE` bila job memakai
+  publication buatan DBA.
+
+Tabel baru ditambahkan sebagai tabel (atau koleksi di MongoDB) dengan nama yang sama dan skema target yang paling banyak
+dipakai job. Tabel ini tidak pernah disematkan sebagai embed.
+
+Tabel itu masuk ke job saja, tidak ke pipeline. Bila nanti memilih **Pakai versi pipeline terbaru**, tabel yang
+ditambahkan otomatis keluar dari job. Tambahkan tabel itu ke pipeline dulu.
+
 ## 8. Memeriksa hasil dengan validasi
 
 Buka tab **Validasi** di halaman job, pilih jenisnya, lalu klik **Mulai validasi**. Hasil muncul sendiri setelah selesai; tidak perlu memuat ulang halaman.

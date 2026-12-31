@@ -963,9 +963,24 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
       from: ctx.from,
       tables: ctx.tables,
       preparedAt: typeof ctx.resources.preparedAt === "string" ? ctx.resources.preparedAt : null,
+      addedAt: (ctx.resources.addedAt as Record<string, string> | undefined) ?? {},
       onTransaction: ctx.onTransaction,
       onIdle: ctx.onIdle,
     })
+  }
+
+  /**
+   * Tabel baru saat CDC: remembers when each added table started being followed. Its capture instance (made by the DBA,
+   * checked by checkPrerequisites) was created before that, so it is not taken for the replacement of a dropped instance.
+   */
+  async addCdcTables(tables: TableSchema[], ctx: { resources: CdcResources }): Promise<CdcResources> {
+    const known = new Set((ctx.resources.tables as string[] | undefined) ?? [])
+    const added = { ...((ctx.resources.addedAt as Record<string, string> | undefined) ?? {}) }
+    const fresh = tables.filter((t) => !known.has(t.key) && !added[t.key])
+    if (!fresh.length) return ctx.resources
+    const [r] = await this.query<{ T: string }>(`SELECT CONVERT(varchar(23), GETDATE(), 121) AS T`)
+    for (const t of fresh) added[t.key] = r.T
+    return { ...ctx.resources, addedAt: added }
   }
 
   async cdcBacklog(ctx: { resources: CdcResources; read: CdcPosition | null; applied: CdcPosition | null }): Promise<CdcBacklog> {
