@@ -332,7 +332,7 @@ Jadi selama port 3000 dipakai dari jaringan, pakai `auto` atau `false`. Pilihan:
 Catatan: API mempercayai `X-Forwarded-For` hanya dari proxy di mesin yang sama (loopback: `rm-web` dan Nginx di server ini), untuk audit log dan batas login per IP. Karena itu API harus tetap mendengar di `127.0.0.1` saja.
 
 - Nginx di server yang sama (bagian ini): tidak perlu pengaturan apa pun.
-- Proxy atau load balancer di **mesin lain** di depan `rm-web`: daftarkan alamatnya di `RM_TRUSTED_PROXIES` (IP atau CIDR, dipisah koma, mis. `RM_TRUSTED_PROXIES=10.0.0.5, 10.0.1.0/24`), lalu restart `rm-api`. Tanpa itu semua pengguna tercatat dengan IP proxy tersebut, dan batas 5 gagal per IP+akun berlaku bersama untuk semua yang login lewat proxy itu. Batas 20 gagal per akun (15 menit) berlaku apa pun pengaturannya.
+- Proxy atau load balancer di **mesin lain** di depan `rm-web`: daftarkan alamatnya di `RM_TRUSTED_PROXIES` (IP atau CIDR, dipisah koma, mis. `RM_TRUSTED_PROXIES=10.0.0.5, 10.0.1.0/24`), lalu restart `rm-api`. Tanpa itu semua pengguna tercatat dengan IP proxy tersebut, dan batas 5 gagal per IP+akun serta 100 gagal per IP berlaku bersama untuk semua yang login lewat proxy itu: 100 password salah dari siapa pun dalam 15 menit memblokir login semua orang lewat proxy itu. Batas 20 gagal per akun (15 menit) berlaku apa pun pengaturannya.
 - Daftarkan hanya proxy yang Anda kendalikan: peminta yang ada di daftar boleh menentukan IP klien lewat `X-Forwarded-For`. Peminta di luar daftar tidak bisa memalsukan IP-nya. Format salah membuat `rm-api` menolak start dengan pesan `RM_TRUSTED_PROXIES tidak valid: "<entri>"` di journal.
 
 ## 8. Admin pertama
