@@ -29,6 +29,7 @@ import { PgTypeRegistry, builtinPgTypes, canonicalToPg, pgToCanonical, qualified
 import { startPgStream } from "./cdc.js"
 import { compareLsn } from "./lsn.js"
 import { log } from "../../logger.js"
+import { referencingTables, type FkRow } from "../fk.js"
 
 export function pgClientConfig(cfg: ConnectionConfig): pg.ClientConfig {
   const ssl =
@@ -1325,6 +1326,18 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
       if (moved.length) out.push(`Sequence ${r.seq} (kolom ${plan.name}.${r.col}) dimajukan ke ${moved[0].v}`)
     }
     return out
+  }
+
+  /** Every foreign key in the target database pointing at the given tables (plan ids), including from tables outside the job. */
+  async targetReferencingTables(plans: TargetTablePlan[]): Promise<{ parent: string; child: string }[]> {
+    const { rows } = await (await this.getPool()).query<FkRow>(
+      `SELECT cn.nspname AS cs, c.relname AS ct, pn.nspname AS ps, p.relname AS pt FROM pg_constraint k
+         JOIN pg_class c ON c.oid = k.conrelid JOIN pg_namespace cn ON cn.oid = c.relnamespace
+         JOIN pg_class p ON p.oid = k.confrelid JOIN pg_namespace pn ON pn.oid = p.relnamespace
+        WHERE k.contype = 'f' AND p.relname = ANY($1::text[])`,
+      [plans.map((p) => p.name)]
+    )
+    return referencingTables(rows, plans, "public")
   }
 
   async targetForeignKeys(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]> {
