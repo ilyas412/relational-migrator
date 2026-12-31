@@ -225,13 +225,14 @@ export class JobRunner {
         await this.log("info", "CDC disiapkan", { start: prepared.start, resources: prepared.resources })
       }
 
+      // a table added to the job (also while the first snapshot is still running) is registered with CDC before its
+      // snapshot point is taken, so no change falls between the two; nothing to do when CDC was prepared just now
+      if (cdc && checkpoint.cdc_start && this.resnapshotTodo().length) checkpoint = await this.followAddedTables(checkpoint)
       const fresh = await pool.query("SELECT snapshot_completed_at FROM jobs WHERE id = $1", [this.job.id])
       const snapshotDone = Boolean(fresh.rows[0]?.snapshot_completed_at)
       if (this.job.mode !== "cdc" && !snapshotDone) {
         await this.snapshotPhase()
       } else if (this.job.mode !== "cdc" && this.resnapshotTodo().length) {
-        // a table added to the job is registered with CDC before its snapshot point is taken (no gap)
-        if (cdc && checkpoint.cdc_start) checkpoint = await this.followAddedTables(checkpoint)
         await this.snapshotPhase(true)
       } else if (this.job.mode === "cdc") {
         await pool.query(
