@@ -57,6 +57,12 @@ Proyek: **Portage**, alat migrasi DB dua arah antar 5 database: PostgreSQL, MySQ
     - Perintah DBA (prasyarat tingkat tabel, publication milik DBA) ditampilkan di log dan notifikasi `table.new`.
     - Migrasi `010_new_tables.sql`.
     - Skenario ketahanan `tabel_baru`, `tabel_baru_jeda`, `tabel_baru_putus`, `tabel_baru_mati`; integrasi `tabel-baru-cdc.test.ts`.
+  - `fitur/aturan-massal` (di atas `fitur/tabel-baru-cdc`): `definition.rules`, yaitu `tableNames`, `columnNames`, `columnTypes`, `masks`.
+    - `applyBulkRules` dipanggil di awal `compilePipeline`, jadi berlaku untuk rencana, pratinjau, job, kolom baru, dan tabel baru saat CDC.
+    - Definisi tersimpan tidak ditulis ulang.
+    - Hanya nilai bawaan yang diubah: pengaturan per tabel menang. Kolom kunci dan kolom non-teks (untuk masking) dilewati.
+    - `POST /api/pipelines/rules-preview` dan dialog **Aturan massal** di editor (terapkan hanya sesudah pratinjau).
+    - Skenario ketahanan `aturan_massal`, `aturan_massal_jeda`, `aturan_massal_putus`, `aturan_massal_mati`; integrasi `aturan-massal.test.ts`.
   - Diagnosis MongoDB lokal (hanya baca), lalu atas permintaan pemilik MongoDB lokal dipensiunkan 23 Desember: lihat `laporan/deploy-fase5/LAPORAN.md`.
 - Tes: `npm run lint`, `npm run typecheck`, dan `npm test --prefix server` (unit + integrasi). Di VM pakai `TEST_SLOW_FACTOR=4`. Oracle dan SQL Server tidak hidup bersamaan, jadi `oracle.test.ts` dijalankan terpisah saat Oracle hidup.
 

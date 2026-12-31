@@ -10,6 +10,8 @@ import { parseBody, requireUser, uuidParam } from "../http/context.js"
 import { badRequest, conflict, notFound } from "../http/errors.js"
 import { audit } from "../audit.js"
 import { jobSettingsSchema, type PipelineDefinition } from "../core/definition.js"
+import { applyBulkRules } from "../core/bulk-rules.js"
+import type { DbType } from "../connectors/types.js"
 import { decodeStorable, toDisplay } from "../core/serde.js"
 import { getCheckpoint, getJob, type JobRow } from "./repo.js"
 import { cronProblem, nextCronRun, streamingSql, streamsFromStart } from "../scheduler/scheduler.js"
@@ -191,7 +193,7 @@ export async function jobRoutes(app: FastifyInstance) {
     const pipeline = prow[0]
     if (!pipeline) throw notFound("Pipeline tidak ditemukan")
     // validate mapping now so the user sees problems before the job runs
-    const { compiled } = await compileFor(pipeline.definition as PipelineDefinition, pipeline.source_connection_id, pipeline.target_connection_id)
+    const { compiled, sourceType, targetType } = await compileFor(pipeline.definition as PipelineDefinition, pipeline.source_connection_id, pipeline.target_connection_id)
     if (compiled.errors.length) {
       throw badRequest(`Pipeline belum valid: ${compiled.errors.slice(0, 5).map((e) => `${e.table ?? ""} ${e.message}`).join("; ")}`, compiled.errors)
     }
@@ -218,7 +220,7 @@ export async function jobRoutes(app: FastifyInstance) {
       ).catch(() => [] as string[]))
     )
     // QA Q15: another job writing the same target table (the two overwrite each other)
-    warnings.push(...(await sharedTargetWarnings(pipeline.target_connection_id, pipeline.definition as PipelineDefinition)))
+    warnings.push(...(await sharedTargetWarnings(pipeline.target_connection_id, pipeline.definition as PipelineDefinition, { sourceType, targetType })))
     const settings = jobSettingsSchema.parse(body.settings)
     const { rows } = await pool.query<JobRow>(
       `INSERT INTO jobs(name, pipeline_id, pipeline_version, source_connection_id, target_connection_id, definition, mode,
@@ -723,17 +725,24 @@ async function slotWaitingReason(job: JobRow): Promise<string> {
  * QA Q15: jobs on the same target database (same connection, or another connection to the same host, port and
  * database) that write a table of the same name. Two jobs writing one table overwrite each other's rows.
  */
-export async function sharedTargetWarnings(targetConnectionId: string, def: PipelineDefinition, excludeJobId?: string): Promise<string[]> {
-  const names = (d: PipelineDefinition) =>
+export async function sharedTargetWarnings(
+  targetConnectionId: string,
+  def: PipelineDefinition,
+  types: { sourceType: DbType; targetType: DbType },
+  excludeJobId?: string
+): Promise<string[]> {
+  // target names after the bulk rules (table names need no source schema)
+  const names = (raw: PipelineDefinition, t: { sourceType: DbType; targetType: DbType }) =>
     new Map(
-      d.tables
+      applyBulkRules(raw, t).definition.tables
         .filter((t) => t.enabled !== false && t.mode !== "embed")
         .map((t) => [`${(t.target.namespace ?? "").toLowerCase()}.${t.target.name.toLowerCase()}`, t.target.namespace ? `${t.target.namespace}.${t.target.name}` : t.target.name])
     )
-  const mine = names(def)
-  const { rows } = await pool.query<{ id: string; name: string; status: string; definition: PipelineDefinition }>(
-    `SELECT j.id, j.name, j.status, j.definition FROM jobs j
+  const mine = names(def, types)
+  const { rows } = await pool.query<{ id: string; name: string; status: string; definition: PipelineDefinition; source_type: DbType; target_type: DbType }>(
+    `SELECT j.id, j.name, j.status, j.definition, s.type AS source_type, c.type AS target_type FROM jobs j
        JOIN connections c ON c.id = j.target_connection_id
+       JOIN connections s ON s.id = j.source_connection_id
        JOIN connections me ON me.id = $1
       WHERE (c.id = me.id OR (lower(c.host) = lower(me.host) AND c.port = me.port AND c.database = me.database AND c.type = me.type))
         AND j.status <> 'cancelled' AND ($2::uuid IS NULL OR j.id <> $2::uuid)`,
@@ -741,7 +750,7 @@ export async function sharedTargetWarnings(targetConnectionId: string, def: Pipe
   )
   const out: string[] = []
   for (const j of rows) {
-    const theirs = names(j.definition)
+    const theirs = names(j.definition, { sourceType: j.source_type, targetType: j.target_type })
     const shared = [...mine.keys()].filter((k) => theirs.has(k)).map((k) => mine.get(k)!)
     if (shared.length)
       out.push(

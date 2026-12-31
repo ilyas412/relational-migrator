@@ -12,6 +12,7 @@ import {
   SaveIcon,
   SparklesIcon,
   Trash2Icon,
+  WandSparklesIcon,
   ZapIcon,
 } from "lucide-react"
 import { api, errorMessage } from "@/lib/api"
@@ -50,6 +51,7 @@ import { IdentityEditor } from "./identity"
 import { ProcessorCanvas } from "./processors"
 import { PreviewPanel } from "./preview"
 import { PlanView } from "./plan"
+import { BulkRulesDialog, ruleCount } from "./bulk-rules"
 import {
   processorOutputs,
   processorProblems,
@@ -154,6 +156,7 @@ export function PipelineEditor({
   const [addKeys, setAddKeys] = React.useState<string[]>([])
   const [addBusy, setAddBusy] = React.useState(false)
   const [versionsOpen, setVersionsOpen] = React.useState(false)
+  const [rulesOpen, setRulesOpen] = React.useState(false)
 
   const { data: conns } = useSWR<{ connections: Connection[] }>(
     "/api/connections"
@@ -166,7 +169,9 @@ export function PipelineEditor({
     tables: TableSchema[]
     refreshedAt: string
   }>(
-    pipelineSources.length ? [schemaUrl, pipelineSources.join("\n")] : schemaUrl,
+    pipelineSources.length
+      ? [schemaUrl, pipelineSources.join("\n")]
+      : schemaUrl,
     (key: string | [string, string]) =>
       typeof key === "string"
         ? api(key)
@@ -213,7 +218,10 @@ export function PipelineEditor({
   }, [dirty])
 
   const setDefinition = (fn: (tables: TableMapping[]) => TableMapping[]) => {
-    setDraft((d) => ({ ...d, definition: { tables: fn(d.definition.tables) } }))
+    setDraft((d) => ({
+      ...d,
+      definition: { ...d.definition, tables: fn(d.definition.tables) },
+    }))
     setDirty(true)
     setPlan(null)
   }
@@ -501,6 +509,12 @@ export function PipelineEditor({
                   <HistoryIcon />v{version}
                 </Button>
               )}
+              <Button variant="outline" onClick={() => setRulesOpen(true)}>
+                <WandSparklesIcon />
+                Aturan massal
+                {ruleCount(draft.definition.rules) > 0 &&
+                  ` (${ruleCount(draft.definition.rules)})`}
+              </Button>
               <Button
                 variant="outline"
                 onClick={() => runPlan()}
@@ -527,8 +541,9 @@ export function PipelineEditor({
           </div>
         </div>
         <p className="mt-4 text-xs text-muted-foreground">
-          Pipeline menyalin baris dan kunci utama saja. Indeks, unik, foreign key, default, check, dan
-          sequence/identity tidak ikut; job menyediakan skrip SQL-nya di tab &quot;Siap pindah&quot;.
+          Pipeline menyalin baris dan kunci utama saja. Indeks, unik, foreign
+          key, default, check, dan sequence/identity tidak ikut; job menyediakan
+          skrip SQL-nya di tab &quot;Siap pindah&quot;.
         </p>
         {pipelineId && dirty && (jobCount ?? 0) > 0 && (
           <p className="mt-4 text-xs text-muted-foreground">
@@ -924,6 +939,21 @@ export function PipelineEditor({
           </Button>
         </div>
       )}
+
+      <BulkRulesDialog
+        key={rulesOpen ? "terbuka" : "tertutup"}
+        open={rulesOpen}
+        onOpenChange={setRulesOpen}
+        definition={draft.definition}
+        sourceConnectionId={draft.sourceConnectionId}
+        targetConnectionId={draft.targetConnectionId}
+        canEdit={canEdit}
+        onApply={(rules) => {
+          setDraft((d) => ({ ...d, definition: { ...d.definition, rules } }))
+          setDirty(true)
+          setPlan(null)
+        }}
+      />
 
       <Dialog
         open={planOpen}

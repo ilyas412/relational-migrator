@@ -1,6 +1,7 @@
 import type { CanonicalType, ColumnDef, TableSchema } from "./canonical.js"
 import type { ArrayTableConfig, ColumnMapping, EmbedConfig, IdentityStrategy, PipelineDefinition, TableMapping } from "./definition.js"
 import { compileProcessors, type CompiledProcessor } from "./processors.js"
+import { applyBulkRules } from "./bulk-rules.js"
 import { splitPath } from "./paths.js"
 import { isMysqlBoolean } from "./draft.js"
 import type { DbType, TargetColumn, TargetTablePlan } from "../connectors/types.js"
@@ -183,6 +184,8 @@ export function compilePipeline(
   const errors: PlanIssue[] = []
   const warnings: PlanIssue[] = []
   const schemaByKey = new Map(schemas.map((s) => [s.key, s]))
+  // aturan massal: resolved here so every user of a definition (plan, preview, jobs, new tables) sees the same result
+  def = applyBulkRules(def, { sourceType, targetType: target.type, schemas: schemaByKey }).definition
   const targetIsMongo = target.type === "mongodb"
   const sourceIsMongo = sourceType === "mongodb"
   const tables: CompiledTable[] = []

@@ -1,5 +1,6 @@
 import { z } from "zod"
 import { CANONICAL_TYPES } from "./canonical.js"
+import { bulkRulesSchema } from "./bulk-rules.js"
 
 /** Pipeline definition: how every source table maps to the target. Stored as JSON. */
 
@@ -130,6 +131,8 @@ export type TableMapping = z.infer<typeof tableMappingSchema>
 
 export const pipelineDefinitionSchema = z.object({
   tables: z.array(tableMappingSchema).min(1, "Pilih minimal satu tabel"),
+  /** Aturan massal (docs/rancangan/aturan-massal.md); a value set per table wins. */
+  rules: bulkRulesSchema.optional(),
 })
 export type PipelineDefinition = z.infer<typeof pipelineDefinitionSchema>
 

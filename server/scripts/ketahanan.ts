@@ -1011,7 +1011,7 @@ async function waitCdc(id: string, timeoutMs = 10 * 60_000) {
 }
 
 /** DB baru + seed + koneksi + pipeline + job. */
-async function setupJob(opts: { rows?: number; settings?: Row; tables?: string[]; srcCreds?: ConnCreds; beforeConn?: () => Promise<void>; waitCdcPhase?: boolean; preJob?: () => Promise<void> }): Promise<Ctx> {
+async function setupJob(opts: { rows?: number; settings?: Row; tables?: string[]; srcCreds?: ConnCreds; beforeConn?: () => Promise<void>; waitCdcPhase?: boolean; preJob?: () => Promise<void>; editDefinition?: (def: any) => void }): Promise<Ctx> {
   const ctx: Ctx = { jobId: "", ids: {}, srcCreds: opts.srcCreds ?? {} }
   live = ctx
   await createDb(srcEng, SRC_DB)
@@ -1027,6 +1027,7 @@ async function setupJob(opts: { rows?: number; settings?: Row; tables?: string[]
   const tables = (opts.tables ?? ["kt_items", "kt_logs"]).map((t) => tableKey(srcEng, SRC_DB, t))
   await api("GET", `/api/connections/${ctx.ids.src}/schema?tables=${encodeURIComponent(tables.join(","))}&refresh=1`)
   const draft = await api("POST", "/api/pipelines/draft", { sourceConnectionId: ctx.ids.src, targetConnectionId: ctx.ids.tgt, tables, targetNamespace: tgtEng === "pg" ? "public" : tgtEng === "sql" ? "dbo" : TGT_DB })
+  opts.editDefinition?.(draft.definition)
   ctx.definition = draft.definition
   const plan = await api("POST", "/api/pipelines/plan", { sourceConnectionId: ctx.ids.src, targetConnectionId: ctx.ids.tgt, definition: draft.definition })
   if (plan.errors?.length) throw Object.assign(new Error(`rencana pipeline error: ${JSON.stringify(plan.errors).slice(0, 800)}`), { planErrors: plan.errors })
@@ -1402,6 +1403,80 @@ async function newTableScenario(disturb: "none" | "jeda" | "putus" | "mati"): Pr
       ? `kt_baru dibuat di sumber saat CDC, ditambahkan otomatis${what}${srcEng === "ora" || srcEng === "sql" ? " sesudah perintah DBA" : ""}; ${rounds} putaran tulis; kt_items, kt_logs, kt_baru identik`
       : `data tidak sama sesudah tabel baru${what}`,
     { r, rb, rl, dbaShown, rounds }
+  )
+}
+
+// ───────────────────────── aturan massal (docs/rancangan/aturan-massal.md) ─────────────────────────
+const RULES = {
+  tableNames: [{ tables: "kt_logs", suffix: "_arsip" }],
+  columnNames: [{ tables: "kt_items", columns: "note", prefix: "c_" }],
+  masks: [{ tables: "kt_logs", columns: "msg", mode: "full" }],
+}
+
+/** Every target msg is the source msg masked in full (same length, only "*"); same keys on both sides. */
+async function maskedSame(timeoutMs: number) {
+  const start = Date.now()
+  let note = ""
+  while (Date.now() - start < timeoutMs) {
+    const [src, tgt] = await Promise.all([readAll(srcEng, SRC_DB, "kt_logs"), readAll(tgtEng, TGT_DB, "kt_logs_arsip")])
+    const t = new Map(tgt.map((r) => [keyOf(r[tgtKey]), r]))
+    const bad = src.filter((r) => {
+      const msg = r.msg == null ? null : String(r.msg)
+      const got = t.get(keyOf(r[srcKey]))?.msg
+      return msg === null ? got != null : got !== "*".repeat([...msg].length)
+    })
+    if (!bad.length && src.length === tgt.length) return { ok: true, ms: Date.now() - start }
+    note = `${bad.length} baris msg tidak termasking sesuai sumber, sumber ${src.length} / target ${tgt.length}`
+    await sleep(2000)
+  }
+  return { ok: false, ms: Date.now() - start, note }
+}
+
+/**
+ * Pipeline dengan aturan massal: kt_logs → kt_logs_arsip dengan msg dimasking penuh, kt_items.note → c_note. Snapshot
+ * lalu CDC dengan tulis terus-menerus; gangguan opsional saat CDC: jeda, koneksi sumber diputus, proses dibunuh.
+ */
+async function rulesScenario(disturb: "none" | "jeda" | "putus" | "mati"): Promise<Outcome> {
+  const ctx = await setupJob({ rows: 3000, editDefinition: (def) => (def.rules = RULES) })
+  let writing = true
+  let rounds = 0
+  const writer = (async () => {
+    while (writing) {
+      const r = rounds++
+      await churn(3, `aturan${r}`)
+      await insertRows(srcEng, SRC_DB, "kt_logs", [{ id: 50_000 + r, msg: `rahasia ${r} ✓` }])
+      await updateRows(srcEng, SRC_DB, "kt_logs", [1 + (r % 100)], { msg: `ubah ${r}` })
+      await sleep(300)
+    }
+  })()
+  try {
+    await sleep(2000)
+    if (disturb === "jeda") {
+      await api("POST", `/api/jobs/${ctx.jobId}/pause`)
+      await waitFor("job dijeda", 120_000, async () => (await jobDetail(ctx.jobId)).job.status === "paused")
+      await sleep(3000)
+      await api("POST", `/api/jobs/${ctx.jobId}/resume`)
+    } else if (disturb === "putus") await cutSourceConnections()
+    else if (disturb === "mati") await killApi()
+    await sleep(3000)
+    await waitCdc(ctx.jobId)
+  } finally {
+    writing = false
+    await writer.catch(() => {})
+  }
+  await churn(5, "aturan-akhir")
+  const r = await waitSame("kt_items", ITEM_COLS, 10 * 60_000, "kt_items", { note: "c_note" })
+  const rl = await waitSame("kt_logs", ["id"], 5 * 60_000, "kt_logs_arsip")
+  const rm = await maskedSame(5 * 60_000)
+  const h = await health(ctx.jobId)
+  const what = disturb === "none" ? "" : disturb === "jeda" ? " (dijeda saat CDC)" : disturb === "putus" ? " (koneksi sumber diputus saat CDC)" : " (proses dibunuh saat CDC)"
+  return judge(
+    r.ok && rl.ok && rm.ok,
+    h,
+    r.ok && rl.ok && rm.ok
+      ? `aturan massal berlaku di snapshot dan CDC${what}: kt_logs_arsip termasking penuh, kt_items.c_note sama dengan sumber; ${rounds} putaran tulis`
+      : `hasil aturan massal tidak sesuai${what}${rm.ok ? "" : `: ${rm.note}`}`,
+    { r, rl, rm, rounds }
   )
 }
 
@@ -2122,6 +2197,26 @@ const scenarios: Scenario[] = [
     id: "tabel_baru_mati",
     title: "Tabel baru: proses aplikasi dibunuh (kill -9) saat tabel baru disalin",
     run: () => newTableScenario("mati"),
+  },
+  {
+    id: "aturan_massal",
+    title: "Aturan massal (ganti nama tabel/kolom, masking) di snapshot dan CDC",
+    run: () => rulesScenario("none"),
+  },
+  {
+    id: "aturan_massal_jeda",
+    title: "Aturan massal: job dijeda saat CDC lalu dilanjutkan",
+    run: () => rulesScenario("jeda"),
+  },
+  {
+    id: "aturan_massal_putus",
+    title: "Aturan massal: koneksi sumber diputus paksa saat CDC",
+    run: () => rulesScenario("putus"),
+  },
+  {
+    id: "aturan_massal_mati",
+    title: "Aturan massal: proses aplikasi dibunuh (kill -9) saat CDC",
+    run: () => rulesScenario("mati"),
   },
   {
     id: "tulis_saat_snapshot",

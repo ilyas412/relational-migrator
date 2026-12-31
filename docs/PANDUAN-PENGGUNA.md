@@ -106,6 +106,28 @@ Buka tab **Pratinjau** dan klik **Jalankan pratinjau** untuk melihat contoh bari
 
 ![Processor filter](gambar/13-processor-filter.png)
 
+**Aturan massal (banyak tabel sekaligus).** Klik **Aturan massal** di atas editor. Aturan berlaku untuk semua tabel
+yang cocok. Itu termasuk tabel yang ditambahkan nanti dan tabel baru saat CDC (lihat bagian 7).
+
+- **Ganti nama tabel target**: cari-ganti (teks biasa, atau regex bila dicentang), lalu awalan dan akhiran. Contohnya
+  awalan `stg_` membuat `pelanggan` menjadi `stg_pelanggan`. Regex tidak mendukung backreference (`\1`) dan lookaround; grup `$1` di pengganti didukung.
+- **Ganti nama kolom target**: sama, untuk kolom yang namanya cocok pola. Contohnya kolom `telp*` diganti `telp` →
+  `telepon`.
+- **Ganti tipe kolom**: misalnya semua kolom `saldo*` menjadi `text`, atau hanya kolom bertipe asal `varchar*`.
+- **Masking berdasarkan nama kolom**: misalnya semua kolom `*email*` dimasking sebagian di semua tabel.
+
+Pola memakai `*` dan `?`, tanpa membedakan huruf besar/kecil. Klik **Pratinjau** untuk melihat apa yang berubah di
+setiap tabel. Yang tidak diterapkan ikut ditampilkan beserta alasannya. **Terapkan ke pipeline** baru bisa diklik
+sesudah pratinjau. Setelah itu klik **Simpan pipeline**.
+
+Beberapa batasan aturan massal:
+
+- Pengaturan yang diubah sendiri di satu tabel selalu menang atas aturan massal. Contohnya nama target, tipe kolom,
+  atau processor masking untuk kolom itu.
+- Kolom kunci tidak dimasking dan tidak diubah tipenya.
+- Masking hanya berlaku untuk kolom teks.
+- Nama di tab pemetaan tetap nama asal. Nama yang benar-benar dipakai tampil di pratinjau aturan dan di **Cek rencana**.
+
 **Cek rencana.** Klik **Cek rencana** sebelum menyimpan. Portage memeriksa pemetaan, tipe kolom, perintah pembuatan tabel di target, dan prasyarat sumber. Nyalakan **Periksa prasyarat CDC** bila pipeline akan dipakai dengan CDC.
 
 ![Hasil cek rencana](gambar/14-cek-rencana.png)
