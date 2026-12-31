@@ -54,10 +54,9 @@ Sama dengan "Ulangi snapshot" (`snapshotTable`):
   dokumen induk di-unset lalu diisi lagi. Array yang dipecah ke tabel lain ikut tabelnya.
 - **Foreign key di target.**
   - Tabel yang ditimpa di tempat: tidak ada masalah.
-  - Tabel yang harus dikosongkan padahal dirujuk FK dari tabel lain di job: ditolak sebelum apa pun dihapus. Log dan UI
-    menjelaskan: hapus FK itu sementara atau ulangi seluruh snapshot. Tabel lain tetap jalan.
-  - FK dari tabel di luar job tidak terlihat. TRUNCATE ditolak database target, tabel itu gagal dengan pesan database,
-    dan target tidak berubah.
+  - Tabel yang harus dikosongkan padahal dirujuk FK dari tabel lain di target (di job maupun di luar job): ditolak
+    sebelum apa pun dihapus. Log dan UI menjelaskan: hapus FK itu sementara atau ulangi seluruh snapshot. Tabel lain
+    tetap jalan. FK dicari di katalog database target (`targetReferencingTables`), bukan hanya antar tabel job.
   - Beberapa tabel yang diulang bersama disalin induk dulu (`snapshotStages`).
 - **Tanpa primary key.** Butuh titik konsisten, sama dengan snapshot awal (MySQL: hak LOCK TABLES). Target
   dikosongkan, lalu disalin.

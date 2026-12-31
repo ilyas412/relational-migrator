@@ -659,12 +659,11 @@ export class JobRunner {
     if (added.length) await this.log("info", `Ulangi tabel: ${added.join(", ")} ikut diulang karena disematkan di dokumen tabel induk yang diulang`)
     const refused = new Map<string, string[]>()
     const mustEmpty = [...chosen.values()].filter((t) => t.plan && !t.embed && !this.canRerunInPlace(t))
-    if (mustEmpty.length && this.target.targetForeignKeys) {
-      const planned = this.compiled.tables.filter((t) => t.plan && !t.embed)
-      const edges = await this.target.targetForeignKeys(planned.map((t) => t.plan!))
-      const byPlan = new Map(planned.map((t) => [t.plan!.id, t]))
+    if (mustEmpty.length && this.target.targetReferencingTables) {
+      // any FK in the target counts, also from tables outside the job: TRUNCATE/DELETE would fail there (QA ulangi-tabel 1e)
+      const edges = await this.target.targetReferencingTables(mustEmpty.map((t) => t.plan!))
       for (const t of mustEmpty) {
-        const children = edges.filter((e) => e.parent === t.plan!.id && e.child !== e.parent).map((e) => byPlan.get(e.child)?.plan?.name ?? e.child)
+        const children = [...new Set(edges.filter((e) => e.parent === t.plan!.id).map((e) => e.child))]
         if (children.length) refused.set(t.key, children)
       }
     }

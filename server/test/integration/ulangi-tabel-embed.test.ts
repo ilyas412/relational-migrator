@@ -118,14 +118,15 @@ describe.skipIf(!hasCluster)("Ulangi tabel: embed MongoDB", () => {
       const before = await get(job.id)
       const att = (d: any, k: string) => d.tables.find((t: any) => t.tableKey === k).attempt
       await api.post(`/api/jobs/${job.id}/resnapshot-tables`, { tables: ["public.orders"] })
-      await waitFor(async () => ((await get(job.id)).tables.find((t) => t.tableKey === "public.orders").resnapshot ? true : null), 60_000, "orders menunggu diulang")
+      // the resnapshot flag is only set while the table is being copied (a few seconds here): wait for the new attempt instead
+      await waitFor(async () => (att(await get(job.id), "public.orders") > att(before, "public.orders") ? true : null), 120_000, "orders mulai diulang")
       await waitCdc(job.id, "CDC lagi sesudah induk diulang")
       const mid = await get(job.id)
       expect(att(mid, "public.orders")).toBe(att(before, "public.orders") + 1)
       expect(att(mid, "public.lines")).toBe(att(before, "public.lines") + 1)
 
       await api.post(`/api/jobs/${job.id}/resnapshot-tables`, { tables: ["public.lines"] })
-      await waitFor(async () => ((await get(job.id)).tables.find((t) => t.tableKey === "public.lines").resnapshot ? true : null), 60_000, "lines menunggu diulang")
+      await waitFor(async () => (att(await get(job.id), "public.lines") > att(mid, "public.lines") ? true : null), 120_000, "lines mulai diulang")
       await waitCdc(job.id, "CDC lagi sesudah anak diulang")
       writing = false
       await writer
