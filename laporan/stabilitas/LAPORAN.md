@@ -213,7 +213,7 @@ Catatan:
 - Kemiringan +15 MB/jam di ringkasan sampler stress memuat fase validasi akhir sesudah menit 180. Angka di tabel
   memakai `rssTrend` stress.ts.
 
-Bukti: `hasil/bocor-target/` (JSON tiap skrip, `stress-t7-pg-my-pg-mg.json.gz`, `sampler.tsv`, log, skrip run).
+Bukti: `hasil/bocor-target/` (JSON tiap skrip, `stress-t7-pg-my-pg-mg.json.gz`, `sampler.tsv`, log `0[1-4]-*.log` dan `run.log`, skrip run).
 
 ## Yang tidak diuji
 

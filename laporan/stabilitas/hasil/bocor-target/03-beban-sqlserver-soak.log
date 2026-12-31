@@ -1,0 +1,48 @@
+[soak pg-sql +8s] sumber diisi 200.000 baris dalam 2 dtk
+[soak pg-sql +432s] menit 5: 96.000 operasi ditulis, lag 0.5 dtk
+[soak pg-sql +432s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +732s] menit 10: 192.000 operasi ditulis, lag 0.5 dtk
+[soak pg-sql +732s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +1033s] job dijeda 10 mnt; sumber tetap ditulis 300/dtk
+[soak pg-sql +1763s] backlog 192.000 operasi tersusul dalam 130 dtk (sumber tetap ditulis)
+[soak pg-sql +1763s] menit 15: 521.600 operasi ditulis, lag 0.5 dtk
+[soak pg-sql +1763s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +2063s] menit 32: 617.600 operasi ditulis, lag 0.5 dtk
+[soak pg-sql +2063s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +2363s] menit 37: 713.600 operasi ditulis, lag 0.0 dtk
+[soak pg-sql +2363s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +2663s] menit 42: 809.600 operasi ditulis, lag 0.3 dtk
+[soak pg-sql +2663s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +2964s] menit 47: 905.600 operasi ditulis, lag 0.3 dtk
+[soak pg-sql +2964s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +3264s] menit 52: 1.001.600 operasi ditulis, lag 0.2 dtk
+[soak pg-sql +3264s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +3564s] menit 57: 1.097.600 operasi ditulis, lag 1.1 dtk
+[soak pg-sql +3564s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +3864s] menit 62: 1.193.600 operasi ditulis, lag 0.9 dtk
+[soak pg-sql +3864s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +4165s] menit 67: 1.289.600 operasi ditulis, lag 0.8 dtk
+[soak pg-sql +4165s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +4465s] menit 72: 1.385.600 operasi ditulis, lag 0.6 dtk
+[soak pg-sql +4465s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +4765s] menit 77: 1.481.600 operasi ditulis, lag 0.5 dtk
+[soak pg-sql +4765s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +5065s] menit 82: 1.577.600 operasi ditulis, lag 0.0 dtk
+[soak pg-sql +5065s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +5365s] menit 87: 1.673.600 operasi ditulis, lag 0.4 dtk
+[soak pg-sql +5365s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +5666s] menit 92: 1.769.600 operasi ditulis, lag 0.3 dtk
+[soak pg-sql +5666s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +5966s] menit 97: 1.865.600 operasi ditulis, lag 0.3 dtk
+[soak pg-sql +5966s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +6266s] menit 102: 1.961.600 operasi ditulis, lag 0.3 dtk
+[soak pg-sql +6266s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +6566s] menit 107: 2.057.600 operasi ditulis, lag 0.0 dtk
+[soak pg-sql +6566s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +6867s] menit 112: 2.153.600 operasi ditulis, lag 0.0 dtk
+[soak pg-sql +6867s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +7167s] menit 117: 2.249.600 operasi ditulis, lag 0.9 dtk
+[soak pg-sql +7167s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +7368s] soak 120 mnt, 2.304.000 operasi; perbandingan penuh: identik (1350980 vs 1350980)
+[soak pg-sql +7368s] hasil: laporan/sqlserver/hasil/beban-soak-pg-sql.json
+[soak pg-sql +7378s] selesai: LOLOS

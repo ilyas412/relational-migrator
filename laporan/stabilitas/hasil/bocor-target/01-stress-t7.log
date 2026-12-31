@@ -1,0 +1,40 @@
+[t7 +351s] menit 5: RSS 230 MB, lag maks 1773 ms, koneksi PG 14 MySQL 8, WAL 22.6 MB
+[t7 +651s] menit 10: RSS 232 MB, lag maks 1674 ms, koneksi PG 17 MySQL 8, WAL 46.2 MB
+[t7 +1019s] menit 15: jeda 60 dtk lalu lanjutkan
+[t7 +1254s] menit 20: RSS 289 MB, lag maks 61871 ms, koneksi PG 12 MySQL 3, WAL 55 MB
+[t7 +1554s] menit 25: RSS 289 MB, lag maks 1740 ms, koneksi PG 13 MySQL 3, WAL 47.6 MB
+[t7 +1859s] menit 30: restart rm-api; job berjalan lagi {"pg-my":4.9,"pg-mg":4.9} dtk
+[t7 +1927s] menit 30: jeda 60 dtk lalu lanjutkan
+[t7 +2152s] menit 35: RSS 238 MB, lag maks 62864 ms, koneksi PG 13 MySQL 3, WAL 31.6 MB
+[t7 +2452s] menit 40: RSS 239 MB, lag maks 1562 ms, koneksi PG 13 MySQL 4, WAL 43 MB
+[t7 +2821s] menit 45: jeda 60 dtk lalu lanjutkan
+[t7 +3056s] menit 50: RSS 201 MB, lag maks 55116 ms, koneksi PG 13 MySQL 4, WAL 65.8 MB
+[t7 +3356s] menit 55: RSS 203 MB, lag maks 1483 ms, koneksi PG 12 MySQL 4, WAL 51.6 MB
+[t7 +3656s] menit 60: RSS 203 MB, lag maks 1569 ms, koneksi PG 13 MySQL 4, WAL 21 MB
+[t7 +3956s] menit 65: RSS 203 MB, lag maks 1537 ms, koneksi PG 12 MySQL 4, WAL 30 MB
+[t7 +4256s] menit 70: RSS 203 MB, lag maks 1646 ms, koneksi PG 12 MySQL 4, WAL 29.6 MB
+[t7 +4556s] menit 75: RSS 203 MB, lag maks 1456 ms, koneksi PG 13 MySQL 4, WAL 29.8 MB
+[t7 +4856s] menit 80: RSS 204 MB, lag maks 2293 ms, koneksi PG 13 MySQL 4, WAL 92 MB
+[t7 +5156s] menit 85: RSS 204 MB, lag maks 1774 ms, koneksi PG 13 MySQL 4, WAL 24.6 MB
+[t7 +5451s] menit 90: RSS 204 MB, lag maks 2598 ms, koneksi PG 12 MySQL 4, WAL 55.4 MB
+[t7 +5751s] menit 95: RSS 205 MB, lag maks 1714 ms, koneksi PG 13 MySQL 4, WAL 43 MB
+[t7 +6052s] menit 100: RSS 205 MB, lag maks 2160 ms, koneksi PG 13 MySQL 4, WAL 39.4 MB
+[t7 +6352s] menit 105: RSS 205 MB, lag maks 2090 ms, koneksi PG 13 MySQL 4, WAL 36.6 MB
+[t7 +6652s] menit 110: RSS 205 MB, lag maks 2047 ms, koneksi PG 14 MySQL 4, WAL 28.4 MB
+[t7 +6952s] menit 115: RSS 205 MB, lag maks 2387 ms, koneksi PG 14 MySQL 4, WAL 33.2 MB
+[t7 +7252s] menit 120: RSS 205 MB, lag maks 4983 ms, koneksi PG 17 MySQL 4, WAL 70.8 MB
+[t7 +7552s] menit 125: RSS 205 MB, lag maks 2938 ms, koneksi PG 14 MySQL 4, WAL 57.4 MB
+[t7 +7852s] menit 130: RSS 205 MB, lag maks 2902 ms, koneksi PG 16 MySQL 4, WAL 64.6 MB
+[t7 +8152s] menit 135: RSS 205 MB, lag maks 7664 ms, koneksi PG 14 MySQL 4, WAL 58.4 MB
+[t7 +8452s] menit 140: RSS 205 MB, lag maks 5494 ms, koneksi PG 13 MySQL 4, WAL 38.4 MB
+[t7 +8752s] menit 145: RSS 205 MB, lag maks 7806 ms, koneksi PG 13 MySQL 4, WAL 109 MB
+[t7 +9052s] menit 150: RSS 205 MB, lag maks 6852 ms, koneksi PG 13 MySQL 4, WAL 39.4 MB
+[t7 +9353s] menit 155: RSS 205 MB, lag maks 3509 ms, koneksi PG 12 MySQL 4, WAL 28.4 MB
+[t7 +9653s] menit 160: RSS 205 MB, lag maks 4029 ms, koneksi PG 13 MySQL 4, WAL 21.8 MB
+[t7 +9953s] menit 165: RSS 205 MB, lag maks 17411 ms, koneksi PG 13 MySQL 4, WAL 55.3 MB
+[t7 +10253s] menit 170: RSS 206 MB, lag maks 29027 ms, koneksi PG 13 MySQL 4, WAL 65.30000000000001 MB
+[t7 +10554s] menit 175: RSS 206 MB, lag maks 62997 ms, koneksi PG 14 MySQL 4, WAL 73.1 MB
+[t7 +10854s] menit 180: RSS 206 MB, lag maks 148588 ms, koneksi PG 13 MySQL 4, WAL 190.1 MB
+[t7 +11216s] pg-my: 3240892 perubahan, kejar 132.5 dtk, validasi passed beda 0
+[t7 +11227s] pg-mg: 3240929 perubahan, kejar 4 dtk, validasi passed beda 0
+[t7 +11243s] hasil: ../laporan/stres/hasil/t7.json (guard: -, restart rm-api terdeteksi: 1)

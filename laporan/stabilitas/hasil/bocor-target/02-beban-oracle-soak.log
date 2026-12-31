@@ -1,0 +1,16 @@
+[soak pg-ora +3s] sumber diisi 200.000 baris dalam 1 dtk
+[soak pg-ora +630s] hasil: laporan/stres/hasil/oracle-soak-pg-ora.json
+[soak pg-ora +1231s] hasil: laporan/stres/hasil/oracle-soak-pg-ora.json
+[soak pg-ora +1832s] hasil: laporan/stres/hasil/oracle-soak-pg-ora.json
+[soak pg-ora +2432s] hasil: laporan/stres/hasil/oracle-soak-pg-ora.json
+[soak pg-ora +3032s] hasil: laporan/stres/hasil/oracle-soak-pg-ora.json
+[soak pg-ora +3632s] hasil: laporan/stres/hasil/oracle-soak-pg-ora.json
+[soak pg-ora +4232s] hasil: laporan/stres/hasil/oracle-soak-pg-ora.json
+[soak pg-ora +4832s] hasil: laporan/stres/hasil/oracle-soak-pg-ora.json
+[soak pg-ora +5432s] hasil: laporan/stres/hasil/oracle-soak-pg-ora.json
+[soak pg-ora +6032s] hasil: laporan/stres/hasil/oracle-soak-pg-ora.json
+[soak pg-ora +6632s] hasil: laporan/stres/hasil/oracle-soak-pg-ora.json
+[soak pg-ora +7232s] hasil: laporan/stres/hasil/oracle-soak-pg-ora.json
+[soak pg-ora +7270s] soak 120 mnt, 2.291.760 operasi; perbandingan penuh: identik (1344477 vs 1344477)
+[soak pg-ora +7270s] hasil: laporan/stres/hasil/oracle-soak-pg-ora.json
+[soak pg-ora +7291s] selesai: LOLOS
