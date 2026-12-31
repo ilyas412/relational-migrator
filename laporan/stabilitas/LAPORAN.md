@@ -80,6 +80,32 @@ dikejar di bagian ini.
 Kode yang diuji: layanan produksi `rm-api` (build `origin/main` 6d73947). Perbaikan B12 tidak memengaruhi
 jalur ini (hanya jendela awal CDC saat ada jeda/batal).
 
+### 9 arah tambahan (30 Desember)
+
+Perintah dan syarat LOLOS sama. Kode `main` c95c740, dijalankan sesi Testing terhadap instans uji (unit systemd
+sementara `rm-api-uji` di :4700, meta DB `rm_test_meta`; `KETAHANAN_API`/`KETAHANAN_API_UNIT`), bukan produksi.
+PID unit uji tidak berubah sepanjang uji; PID `rm-api` produksi sama di awal dan akhir tiap arah. Oracle dan SQL
+Server hidup bersamaan. Bukti per run ada di `hasil/throughput/<arah>-<n>.json`, ringkasannya di `<arah>.tsv`.
+
+| Arah | LOLOS | Baris hilang/beda | Durasi run min / median / maks (dtk) | Identik setelah commit transaksi besar (dtk) |
+|---|---|---|---|---|
+| my-my | 15/15 | 0 | 29 / 33 / 38 | 2.2–10.6 |
+| sql-ora | 15/15 | 0 | 446 / 472 / 591 | 2.7–7.5 |
+| ora-sql | 15/15 | 0 | 151 / 168 / 352 | 3.1–4.6 |
+| pg-my | 15/15 | 0 | 25 / 27 / 31 | 2.2–6.5 |
+| pg-mg | 15/15 | 0 | 23 / 24 / 27 | 2.3–2.4 |
+| my-mg | 15/15 | 0 | 27 / 32 / 40 | 2.3–2.4 |
+| mg-my | 15/15 | 0 | 343 / 372 / 393 | 2.3–5.2 |
+| mg-mg | 15/15 | 0 | 412 / 443 / 527 | 2.4–2.6 |
+| sql-sql | 15/15 | 0 | 456 / 470 / 502 | 3.7–6.3 |
+
+Sumber SQL Server dan MongoDB lagi-lagi lambat ditulis skrip uji (~11–14 baris/dtk), Oracle ~47 baris/dtk. Itu
+sebabnya run sql-ora, sql-sql, mg-my, mg-mg lama. Puncak 10,6 dtk di my-my hanya satu run; 5 dari 15 run 2,2 dtk, sisanya 4,4–5,0 dtk (median 4,4 dtk).
+Sesudah uji tidak ada sisa: 0 job aktif, 0 slot, 0 DB uji, unit uji dihentikan.
+
+Belum diuji karena anggaran 8 jam habis: ora-ora, ora-my, my-ora, ora-mg, mg-ora, sql-my, my-sql, sql-mg, mg-sql.
+Estimasi ~8–9 jam lagi. Sudah diantrekan ke sesi Testing (`uji-throughput-9-sisa`).
+
 ## Kebocoran sumber daya (60 menit)
 
 Perintah: `npx tsx server/scripts/uji-bocor.ts 60 200 20`. Job PG→PG snapshot+CDC (50.000 baris awal) di
@@ -193,5 +219,5 @@ skrip berhenti sebelum selesai).
 - Kebocoran lebih dari 12 jam (uji 24 jam dihentikan di jam ke-12, lihat di atas); perbandingan data dan galat
   `rm-web` pada uji 12 jam tidak terukur. Target selain PostgreSQL tidak diuji untuk kebocoran.
 - Throughput berulang hanya skenario `throughput_cdc`; 12 skenario ketahanan lain tidak diulang 15×.
-- Arah throughput di luar 7 arah yang diminta (mis. my-my, sql-ora, ora-sql).
+- Throughput 9 arah: ora-ora, ora-my, my-ora, ora-mg, mg-ora, sql-my, my-sql, sql-mg, mg-sql (16 dari 25 arah sudah 15/15).
 - Suite integrasi dijalankan di VM ini saja; perilaku di mesin lain dengan disk cepat tidak diukur.

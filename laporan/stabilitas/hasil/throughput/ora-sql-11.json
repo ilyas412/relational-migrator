@@ -1,0 +1,63 @@
+{
+  "putaran": 11,
+  "exit": 0,
+  "detik": 352,
+  "waktu": "2026-12-29T22:04:36.451Z",
+  "title": "Throughput CDC: 3.000 transaksi kecil vs 1 transaksi berisi 3.000 baris",
+  "verdict": "LOLOS",
+  "note": "3.000 insert kecil: ~20 baris/dtk; 1 transaksi 3.000 insert: identik 4.6 dtk setelah commit (~572 baris/dtk); 1.500 update + 499 delete kecil: ditulis 156.8 dtk, identik 4.5 dtk kemudian (~12 op/dtk)",
+  "seconds": 350,
+  "teardown": [],
+  "details": {
+    "a": {
+      "ok": true,
+      "ms": 3468,
+      "cmp": {
+        "same": true,
+        "sourceCount": 5000,
+        "targetCount": 5000,
+        "missing": 0,
+        "extra": 0,
+        "diffs": 0,
+        "examples": []
+      }
+    },
+    "b": {
+      "ok": true,
+      "ms": 4573,
+      "cmp": {
+        "same": true,
+        "sourceCount": 8000,
+        "targetCount": 8000,
+        "missing": 0,
+        "extra": 0,
+        "diffs": 0,
+        "examples": []
+      }
+    },
+    "c": {
+      "ok": true,
+      "ms": 4549,
+      "cmp": {
+        "same": true,
+        "sourceCount": 7501,
+        "targetCount": 7501,
+        "missing": 0,
+        "extra": 0,
+        "diffs": 0,
+        "examples": []
+      }
+    },
+    "job": {
+      "status": "running",
+      "phase": "cdc",
+      "error": null,
+      "retryCount": 0,
+      "cdcState": null,
+      "errorRecords": 0,
+      "errorSamples": [],
+      "warnLogs": [],
+      "cdc": "{\"start\":{\"scn\":\"31214841\",\"xids\":[],\"commitScn\":\"31214841\"},\"position\":{\"scn\":\"31247956\",\"xids\":[\"07000600EF130000\"],\"minedScn\":\"31247956\",\"commitScn\":\"31247913\"},\"resources\":{\"pdb\":\"FREEPDB1\"},\"positionLabel\":\"SCN 31247956 · commit 31247913\"}"
+    }
+  }
+}

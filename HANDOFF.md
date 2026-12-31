@@ -137,7 +137,7 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
 **Stabilitas** (`laporan/stabilitas/LAPORAN.md`, "Yang tidak diuji"):
 - Kebocoran lebih dari 12 jam: uji 24 jam dihentikan di jam ke-12 (sesi skrip kedaluwarsa, lalu keputusan pemilik memakai data 12 jam). `rm-web` tidak bocor dalam 12 jam (156 → 114 MB). Target selain PostgreSQL tidak diuji untuk kebocoran.
 - Throughput berulang hanya skenario `throughput_cdc`; 12 skenario ketahanan lain tidak diulang 15×.
-- Arah throughput di luar 7 arah yang diminta (mis. my-my, sql-ora, ora-sql).
+- Throughput 9 arah belum diulang 15×: ora-ora, ora-my, my-ora, ora-mg, mg-ora, sql-my, my-sql, sql-mg, mg-sql. 16 arah lain 15/15 (9 arah tambahan 30-12, `laporan/stabilitas/LAPORAN.md`).
 - Suite integrasi dijalankan di VM ini saja; perilaku di mesin lain dengan disk cepat tidak diukur.
 
 **Keamanan** (`laporan/keamanan/LAPORAN.md`, `laporan/keamanan-lanjutan/LAPORAN.md`):
