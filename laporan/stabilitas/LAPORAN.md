@@ -12,6 +12,7 @@ SQL Server 2022 Developer). Nomor temuan melanjutkan `laporan/stres/LAPORAN.md` 
 | Suite integrasi penuh 3× berturut-turut (sebelum perbaikan, dengan instrumen) | 110/110, 110/110, 110/110 |
 | Suite integrasi penuh 3× berturut-turut (sesudah perbaikan + tes baru) | **111/111, 111/111, 111/111** (1.826 / 1.795 / 1.830 dtk, `TEST_SLOW_FACTOR=4`) |
 | `ketahanan.ts <arah> throughput_cdc` 15× untuk 7 arah | **105/105 LOLOS**, 0 baris hilang, 0 baris beda |
+| `ketahanan.ts <arah> throughput_cdc` 15× untuk 18 arah lain (30–31 Desember) | **270/270 LOLOS**; bersama 7 arah awal semua 25 arah 15/15 |
 | Kebocoran 60 mnt pg-pg ±200 op/dtk + 20 siklus jeda/lanjut | **Tidak ada kebocoran**: koneksi dan fd kembali ke dasar, slot dibersihkan, data identik |
 | Kebocoran 180 mnt, 5 sumber sekaligus (pg, my, mg, ora, sql → PG) + 5 siklus jeda/lanjut + beban `rm-web` (2026-12-28) | **Tidak ada kebocoran**: RSS `rm-api` +0,9 MB/jam, `rm-web` +2,7 MB/jam, fd dan koneksi kembali ke dasar, data 5 arah identik |
 | Kebocoran **12 jam** (rencana 24 jam, dihentikan) pg+my → PG + 23 siklus jeda/lanjut + beban `rm-web` (2026-12-28/29) | **Tidak ada kebocoran**: RSS `rm-web` 156 → 114 MB, `rm-api` 294 → 196 MB, fd 37–44 tanpa tren; data akhir tidak dibandingkan |
@@ -103,8 +104,30 @@ Sumber SQL Server dan MongoDB lagi-lagi lambat ditulis skrip uji (~11–14 baris
 sebabnya run sql-ora, sql-sql, mg-my, mg-mg lama. Puncak 10,6 dtk di my-my hanya satu run; 5 dari 15 run 2,2 dtk, sisanya 4,4–5,0 dtk (median 4,4 dtk).
 Sesudah uji tidak ada sisa: 0 job aktif, 0 slot, 0 DB uji, unit uji dihentikan.
 
-Belum diuji karena anggaran 8 jam habis: ora-ora, ora-my, my-ora, ora-mg, mg-ora, sql-my, my-sql, sql-mg, mg-sql.
-Estimasi ~8–9 jam lagi. Sudah diantrekan ke sesi Testing (`uji-throughput-9-sisa`).
+Sembilan arah sisanya tidak sempat karena anggaran 8 jam habis. Hasilnya di bagian berikut.
+
+### 9 arah sisa (30–31 Desember)
+
+Perintah dan syarat LOLOS sama. Kode `main` 0a96db5 (kode engine sama dengan c95c740), instans uji yang sama
+(`rm-api-uji` :4700, meta DB `rm_test_meta` baru), bukan produksi. PID unit uji tidak berubah sepanjang uji; PID
+`rm-api` produksi sama di awal dan akhir tiap arah. Oracle dan SQL Server hidup bersamaan. Mulai 30-12 00:15,
+selesai 31-12 09:50 (9 j 34 m). Bukti per run di `hasil/throughput/<arah>-<n>.json`, ringkasan di `<arah>.tsv`.
+
+| Arah | LOLOS | Baris hilang/beda | Durasi run min / median / maks (dtk) | Identik setelah commit transaksi besar (dtk) |
+|---|---|---|---|---|
+| my-ora | 15/15 | 0 | 26 / 31 / 42 | 0.6–2.8 (median 2.7) |
+| my-sql | 15/15 | 0 | 38 / 43 / 49 | 2.3–3.3 (median 2.4) |
+| ora-ora | 15/15 | 0 | 136 / 142 / 173 | 2.6–3.0 (median 2.7) |
+| ora-my | 15/15 | 0 | 151 / 161 / 174 | 2.5–5.5 (median 4.9) |
+| ora-mg | 15/15 | 0 | 131 / 140 / 156 | 2.7–2.8 (median 2.7) |
+| mg-ora | 15/15 | 0 | 376 / 388 / 402 | 0.5–3.0 (median 2.8) |
+| mg-sql | 15/15 | 0 | 376 / 393 / 453 | 2.6–3.3 (median 2.9) |
+| sql-my | 15/15 | 0 | 480 / 506 / 581 | 4.5–8.9 (median 6.8) |
+| sql-mg | 15/15 | 0 | 458 / 473 / 512 | 2.5–6.9 (median 4.7) |
+
+Run ora-*, mg-* dan sql-* lama karena skrip uji menulis sumber lambat (Oracle ~47 baris/dtk, MongoDB dan SQL Server
+~11–14 baris/dtk), bukan karena migrator: data identik 0,5–8,9 dtk sesudah commit. Sesudah uji: 0 slot, unit uji
+dihentikan. Dengan 7 arah awal dan 9 arah tambahan, semua 25 arah sudah 15/15.
 
 ## Kebocoran sumber daya (60 menit)
 
@@ -219,5 +242,4 @@ skrip berhenti sebelum selesai).
 - Kebocoran lebih dari 12 jam (uji 24 jam dihentikan di jam ke-12, lihat di atas); perbandingan data dan galat
   `rm-web` pada uji 12 jam tidak terukur. Target selain PostgreSQL tidak diuji untuk kebocoran.
 - Throughput berulang hanya skenario `throughput_cdc`; 12 skenario ketahanan lain tidak diulang 15×.
-- Throughput 9 arah: ora-ora, ora-my, my-ora, ora-mg, mg-ora, sql-my, my-sql, sql-mg, mg-sql (16 dari 25 arah sudah 15/15).
 - Suite integrasi dijalankan di VM ini saja; perilaku di mesin lain dengan disk cepat tidak diukur.
