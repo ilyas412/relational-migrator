@@ -75,7 +75,11 @@ export const hasRole = (user: SessionUser, min: Role) => rank[user.role] >= rank
  * Simple in-memory limiter for failed logins, per 15 minutes: 5 failures per ip+email, and 20 per email from any
  * address (an attacker who changes IP still cannot keep guessing one account's password).
  */
-const failures = new Map<string, { count: number; first: number }>()
+type Limiter = { entries: Map<string, { count: number; first: number }>; lastSweep: number }
+const loginLimiter: Limiter = { entries: new Map(), lastSweep: Date.now() }
+// Tes koneksi di map sendiri: banjir tes koneksi (operator/viewer) tidak bisa membuang kunci login orang lain.
+const connTestLimiter: Limiter = { entries: new Map(), lastSweep: Date.now() }
+const limiterFor = (key: string) => (key.startsWith("conntest|") ? connTestLimiter : loginLimiter)
 const WINDOW_MS = 15 * 60_000
 const MAX_FAILURES = 5
 export const MAX_ACCOUNT_FAILURES = 20
@@ -86,6 +90,7 @@ export function loginKeys(ip: string, email: string) {
 }
 
 export function loginBlocked(key: string, max = MAX_FAILURES): boolean {
+  const failures = limiterFor(key).entries
   const entry = failures.get(key)
   if (!entry) return false
   if (Date.now() - entry.first > WINDOW_MS) {
@@ -95,12 +100,31 @@ export function loginBlocked(key: string, max = MAX_FAILURES): boolean {
   return entry.count >= max
 }
 
+/** Batas ukuran tiap map: kunci memuat nilai dari peminta (email, id koneksi), jadi tanpa batas map bisa tumbuh terus. */
+export const MAX_LIMITER_ENTRIES = 100_000
+
 export function recordLoginFailure(key: string) {
+  const limiter = limiterFor(key)
+  const failures = limiter.entries
+  const now = Date.now()
   const entry = failures.get(key)
-  if (!entry || Date.now() - entry.first > WINDOW_MS) failures.set(key, { count: 1, first: Date.now() })
-  else entry.count++
+  if (entry && now - entry.first <= WINDOW_MS) {
+    entry.count++
+    return
+  }
+  failures.delete(key) // dimasukkan ulang di akhir, supaya urutan map tetap dari yang paling lama
+  // Sapuan O(n) paling sering sekali per 15 menit; saat penuh hanya buang entri tertua, O(1) per kunci baru.
+  if (now - limiter.lastSweep > WINDOW_MS) {
+    limiter.lastSweep = now
+    for (const [k, e] of failures) if (now - e.first > WINDOW_MS) failures.delete(k)
+  }
+  if (failures.size >= MAX_LIMITER_ENTRIES) failures.delete(failures.keys().next().value!)
+  failures.set(key, { count: 1, first: now })
 }
 
+/** Untuk tes: jumlah entri limiter login dan tes koneksi. */
+export const limiterSize = () => loginLimiter.entries.size + connTestLimiter.entries.size
+
 export function clearLoginFailures(key: string) {
-  failures.delete(key)
+  limiterFor(key).entries.delete(key)
 }
