@@ -40,6 +40,7 @@ import {
   toSqlServerBind,
 } from "./types.js"
 import { compareSqlServerPoints, describeSqlServerPosition, sqlServerCdcBacklog, startSqlServerStream } from "./cdc.js"
+import { referencingTables, type FkRow } from "../fk.js"
 
 type Pool = sql.ConnectionPool
 
@@ -1120,6 +1121,15 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
 
   registerPlans(plans: TargetTablePlan[]) {
     for (const p of plans) this.targetPlans.set(p.id, p)
+  }
+
+  /** Every foreign key in the target database pointing at the given tables (plan ids), including from tables outside the job. */
+  async targetReferencingTables(plans: TargetTablePlan[]): Promise<{ parent: string; child: string }[]> {
+    const rows = await this.query<FkRow>(
+      `SELECT SCHEMA_NAME(c.schema_id) AS cs, c.name AS ct, SCHEMA_NAME(p.schema_id) AS ps, p.name AS pt
+         FROM sys.foreign_keys f JOIN sys.tables c ON c.object_id = f.parent_object_id JOIN sys.tables p ON p.object_id = f.referenced_object_id`
+    )
+    return referencingTables(rows, plans, "dbo")
   }
 
   async targetForeignKeys(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]> {

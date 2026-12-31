@@ -17,7 +17,7 @@ export interface JobRow {
   definition: PipelineDefinition
   mode: JobMode
   status: JobStatus
-  desired_state: "pause" | "cancel" | "stop" | null
+  desired_state: "pause" | "cancel" | "stop" | "restart" | null
   priority: number
   depends_on: string[]
   schedule_cron: string | null
@@ -30,6 +30,8 @@ export interface JobRow {
   finished_at: string | null
   snapshot_completed_at: string | null
   restart_snapshot: boolean
+  /** tables waiting for a snapshot of their own (docs/rancangan/ulangi-tabel.md) */
+  resnapshot_tables: string[]
   run_count: number
   retry_count: number
   not_before: string | null
@@ -61,6 +63,8 @@ export interface JobTableRow {
   rows_error: string
   chunks: unknown[]
   needs_clear: boolean
+  /** reset for a snapshot of its own (docs/rancangan/ulangi-tabel.md) */
+  resnapshot: boolean
   last_refresh_at: string | null
   error: string | null
 }

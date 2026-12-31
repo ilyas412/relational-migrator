@@ -58,7 +58,8 @@ const TABS: Tab[] = [
 
 // Module-level so its identity is stable: SWR restarts the polling timer whenever refreshInterval
 // changes, and this page re-renders every second (retry countdown).
-const detailRefresh = (d?: JobDetail) => (!d || ["running", "queued"].includes(d.job.status) ? 2000 : 10000)
+const detailRefresh = (d?: JobDetail) =>
+  !d || ["running", "queued"].includes(d.job.status) ? 2000 : 10000
 
 function JobDetailInner() {
   const { id } = useParams<{ id: string }>()
@@ -107,19 +108,31 @@ function JobDetailInner() {
   const latestVersion = pipeline?.pipeline.version
   const actions = availableActions(job, latestVersion, job.pipelineVersion)
   const sourceType = job.source?.type
-  const retrying = job.status === "queued" && job.retryCount > 0 && Boolean(job.error)
+  const retrying =
+    job.status === "queued" && job.retryCount > 0 && Boolean(job.error)
   const retryIn = job.notBefore && now ? Date.parse(job.notBefore) - now : null
   const metricsLabel = data.metrics?.cdc?.writer?.positionLabel
-  const cdcCheckpoint = data.cdc.positionLabel ?? (metricsLabel && metricsLabel !== "–" ? metricsLabel : null)
-  const snapshotTables = data.tables.filter((t) => t.phase === "snapshotting" || t.phase === "failed")
+  const cdcCheckpoint =
+    data.cdc.positionLabel ??
+    (metricsLabel && metricsLabel !== "–" ? metricsLabel : null)
+  const snapshotTables = data.tables.filter(
+    (t) => t.phase === "snapshotting" || t.phase === "failed"
+  )
   // the server's message names the remedy when resuming cannot help (target table dropped, binlog/WAL/oplog gone…)
-  const needsResnapshot = job.status === "failed" && /Ulangi snapshot/.test(job.error ?? "")
+  const needsResnapshot =
+    job.status === "failed" && /Ulangi snapshot/.test(job.error ?? "")
   const resumeFrom =
-    job.mode !== "snapshot" && job.snapshotCompletedAt && cdcCheckpoint && cdcCheckpoint !== "–"
+    job.mode !== "snapshot" &&
+    job.snapshotCompletedAt &&
+    cdcCheckpoint &&
+    cdcCheckpoint !== "–"
       ? `CDC ${cdcCheckpoint}`
       : snapshotTables.length
         ? `snapshot ${snapshotTables
-            .map((t) => `${t.tableKey} ${t.chunks.filter((c) => c.done).length}/${t.chunks.length} bagian`)
+            .map(
+              (t) =>
+                `${t.tableKey} ${t.chunks.filter((c) => c.done).length}/${t.chunks.length} bagian`
+            )
             .join(", ")}`
         : job.mode === "cdc" && cdcCheckpoint && cdcCheckpoint !== "–"
           ? `CDC ${cdcCheckpoint}`
@@ -193,8 +206,10 @@ function JobDetailInner() {
               <span>
                 {job.error}
                 <span className="mt-1 block text-muted-foreground">
-                  Percobaan {job.retryCount}/{job.settings.maxRetries}. Job lanjut dari checkpoint terakhir
-                  {resumeFrom ? ` (${resumeFrom})` : ""}; data yang sudah tersalin tidak diulang.
+                  Percobaan {job.retryCount}/{job.settings.maxRetries}. Job
+                  lanjut dari checkpoint terakhir
+                  {resumeFrom ? ` (${resumeFrom})` : ""}; data yang sudah
+                  tersalin tidak diulang.
                 </span>
               </span>
             </span>
@@ -236,7 +251,9 @@ function JobDetailInner() {
               ))
             }
           >
-            <span className="block break-words">{job.error ?? "Penyebab tidak diketahui; lihat tab Log."}</span>
+            <span className="block break-words">
+              {job.error ?? "Penyebab tidak diketahui; lihat tab Log."}
+            </span>
             <span className="mt-1 block text-muted-foreground">
               {needsResnapshot
                 ? "Melanjutkan dari checkpoint tidak memulihkan keadaan ini. Pilih “Ulangi snapshot”: semua tabel disalin ulang, lalu CDC diteruskan."
@@ -282,7 +299,13 @@ function JobDetailInner() {
       />
 
       {tab === "overview" && <JobOverview detail={data} onGoTo={changeTab} />}
-      {tab === "tables" && <JobTables detail={data} />}
+      {tab === "tables" && (
+        <JobTables
+          detail={data}
+          canOperate={canOperate}
+          onChanged={() => void mutate()}
+        />
+      )}
       {tab === "stages" && <JobStages detail={data} />}
       {tab === "logs" && (
         <JobLogs jobId={job.id} live={job.status === "running"} />

@@ -275,7 +275,9 @@ export interface JobSummary {
   mode: JobMode
   status: JobStatus
   statusLabel: string
-  desiredState: "pause" | "cancel" | "stop" | null
+  desiredState: "pause" | "cancel" | "stop" | "restart" | null
+  /** tables waiting for "Ulangi tabel" (copied at the job's next start) */
+  resnapshotTables: string[]
   priority: number
   dependsOn: { id: string; name: string }[]
   /** dependencies outside the user's access: counted, never named */
@@ -324,6 +326,8 @@ export interface JobTable {
   rowsError: number
   chunks: { id: string; done: boolean; rowsRead: number }[]
   lastRefreshAt: string | null
+  /** reset by "Ulangi tabel" and not copied yet */
+  resnapshot: boolean
   error: string | null
   updatedAt: string
 }

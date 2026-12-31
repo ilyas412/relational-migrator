@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { ArrowRightIcon } from "lucide-react"
+import { ArrowRightIcon, RotateCcwIcon } from "lucide-react"
+import { api, errorMessage } from "@/lib/api"
 import type { JobDetail, StageCounter } from "@/lib/types"
 import {
   PHASE_LABEL,
@@ -13,6 +14,10 @@ import {
 import { cn } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/ui/dialog"
+import { Checkbox } from "@/components/ui/form"
+import { useToast } from "@/components/ui/toast"
 import { DataTable, EmptyState, Progress } from "@/components/ui/misc"
 import { PROCESSOR_META } from "@/components/pipeline/processor-meta"
 
@@ -31,9 +36,68 @@ const PHASE_VARIANT: Record<
 // Once a job has ended, no table is following changes any more: "streaming" there means CDC ran until the end.
 const ENDED = new Set(["completed", "cancelled", "failed"])
 
-export function JobTables({ detail }: { detail: JobDetail }) {
-  const { tables, metrics } = detail
-  const ended = ENDED.has(detail.job.status)
+/** "Ulangi tabel" (docs/rancangan/ulangi-tabel.md): jobs whose CDC resources still exist, or finished snapshot jobs. */
+function canResnapshot(job: JobDetail["job"]) {
+  if (
+    job.mode === "cdc" ||
+    job.status === "draft" ||
+    job.status === "cancelled"
+  )
+    return false
+  return !(job.status === "completed" && job.mode !== "snapshot")
+}
+
+export function JobTables({
+  detail,
+  canOperate = false,
+  onChanged,
+}: {
+  detail: JobDetail
+  canOperate?: boolean
+  onChanged?: () => void
+}) {
+  const { tables, metrics, job } = detail
+  const ended = ENDED.has(job.status)
+  const toast = useToast()
+  const [selected, setSelected] = React.useState<string[]>([])
+  const [confirm, setConfirm] = React.useState(false)
+  const [busy, setBusy] = React.useState(false)
+  const selectable = canOperate && canResnapshot(job)
+  const waiting = new Set([
+    ...(job.resnapshotTables ?? []),
+    ...tables.filter((t) => t.resnapshot).map((t) => t.tableKey),
+  ])
+  const toggle = (key: string, on: boolean) =>
+    setSelected((cur) =>
+      on ? [...new Set([...cur, key])] : cur.filter((k) => k !== key)
+    )
+  const resnapshot = async () => {
+    setBusy(true)
+    try {
+      await api(`/api/jobs/${job.id}/resnapshot-tables`, {
+        body: { tables: selected },
+      })
+      toast({
+        tone: "success",
+        title: `${selected.length} tabel akan disalin ulang`,
+        description:
+          job.status === "running"
+            ? "Job berhenti sebentar lalu langsung antre lagi."
+            : "Job sudah diantrekan.",
+      })
+      setSelected([])
+      setConfirm(false)
+      onChanged?.()
+    } catch (err) {
+      toast({
+        tone: "error",
+        title: "Tidak bisa mengulang tabel",
+        description: errorMessage(err),
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
   if (!tables.length)
     return (
       <EmptyState
@@ -42,105 +106,191 @@ export function JobTables({ detail }: { detail: JobDetail }) {
       />
     )
   return (
-    <DataTable>
-      <thead>
-        <tr>
-          <th>Tabel</th>
-          <th>Fase</th>
-          <th className="min-w-48">Progres</th>
-          <th className="text-right">Dibaca</th>
-          <th className="text-right">Ditulis</th>
-          <th className="text-right">Gagal</th>
-          <th className="text-right">CDC</th>
-          <th>Chunk</th>
-        </tr>
-      </thead>
-      <tbody>
-        {tables.map((t) => {
-          const m = metrics?.tables[t.tableKey]
-          const progress =
-            t.estimatedRows > 0
-              ? Math.min(1, t.rowsWritten / t.estimatedRows)
-              : t.phase === "snapshotted" || t.phase === "streaming"
-                ? 1
-                : 0
-          const doneChunks = t.chunks.filter((c) => c.done).length
-          return (
-            <tr key={t.tableKey}>
-              <td>
-                <span className="font-mono text-[13px] font-medium">
-                  {t.tableKey}
-                </span>
-                {t.attempt > 1 && (
-                  <span className="block text-xs text-muted-foreground">
-                    percobaan snapshot ke-{t.attempt}
+    <>
+      {selectable && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">
+            Pilih tabel untuk disalin ulang tanpa menyalin tabel lain
+            {job.mode === "snapshot_cdc"
+              ? "; tabel lain melanjutkan CDC dari checkpoint."
+              : "."}
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!selected.length || busy}
+            onClick={() => setConfirm(true)}
+          >
+            <RotateCcwIcon />
+            Ulangi tabel terpilih
+            {selected.length ? ` (${selected.length})` : ""}
+          </Button>
+        </div>
+      )}
+      <DataTable>
+        <thead>
+          <tr>
+            {selectable && (
+              <th className="w-8">
+                <Checkbox
+                  aria-label="Pilih semua tabel"
+                  checked={selected.length === tables.length}
+                  onChange={(e) =>
+                    setSelected(
+                      e.currentTarget.checked
+                        ? tables.map((t) => t.tableKey)
+                        : []
+                    )
+                  }
+                />
+              </th>
+            )}
+            <th>Tabel</th>
+            <th>Fase</th>
+            <th className="min-w-48">Progres</th>
+            <th className="text-right">Dibaca</th>
+            <th className="text-right">Ditulis</th>
+            <th className="text-right">Gagal</th>
+            <th className="text-right">CDC</th>
+            <th>Chunk</th>
+          </tr>
+        </thead>
+        <tbody>
+          {tables.map((t) => {
+            const m = metrics?.tables[t.tableKey]
+            const progress =
+              t.estimatedRows > 0
+                ? Math.min(1, t.rowsWritten / t.estimatedRows)
+                : t.phase === "snapshotted" || t.phase === "streaming"
+                  ? 1
+                  : 0
+            const doneChunks = t.chunks.filter((c) => c.done).length
+            return (
+              <tr key={t.tableKey}>
+                {selectable && (
+                  <td>
+                    <Checkbox
+                      aria-label={`Pilih ${t.tableKey}`}
+                      checked={selected.includes(t.tableKey)}
+                      onChange={(e) =>
+                        toggle(t.tableKey, e.currentTarget.checked)
+                      }
+                    />
+                  </td>
+                )}
+                <td>
+                  <span className="font-mono text-[13px] font-medium">
+                    {t.tableKey}
                   </span>
-                )}
-                {t.lastRefreshAt && (
-                  <span className="block text-xs text-muted-foreground">
-                    full refresh {formatRelative(t.lastRefreshAt)}
+                  {waiting.has(t.tableKey) && (
+                    <span className="block text-xs text-info">
+                      menunggu disalin ulang
+                    </span>
+                  )}
+                  {t.attempt > 1 && (
+                    <span className="block text-xs text-muted-foreground">
+                      percobaan snapshot ke-{t.attempt}
+                    </span>
+                  )}
+                  {t.lastRefreshAt && (
+                    <span className="block text-xs text-muted-foreground">
+                      full refresh {formatRelative(t.lastRefreshAt)}
+                    </span>
+                  )}
+                  {t.error && (
+                    <span className="mt-1 block max-w-md text-xs break-words text-danger">
+                      {t.error}
+                    </span>
+                  )}
+                </td>
+                <td>
+                  {ended && t.phase === "streaming" ? (
+                    <Badge variant="sage">CDC selesai</Badge>
+                  ) : (
+                    <Badge variant={PHASE_VARIANT[t.phase] ?? "neutral"}>
+                      {PHASE_LABEL[t.phase] ?? t.phase}
+                    </Badge>
+                  )}
+                </td>
+                <td>
+                  <div className="flex items-center gap-2">
+                    <Progress
+                      value={progress}
+                      className="h-1.5"
+                      tone={
+                        t.phase === "failed"
+                          ? "danger"
+                          : t.phase === "snapshotted" || t.phase === "streaming"
+                            ? "sage"
+                            : "primary"
+                      }
+                      label={`Progres ${t.tableKey}`}
+                    />
+                    <span className="tabular w-10 shrink-0 text-right text-xs">
+                      {formatPercent(progress)}
+                    </span>
+                  </div>
+                  <span className="tabular text-xs text-muted-foreground">
+                    dari ~{formatNumber(t.estimatedRows)}
                   </span>
-                )}
-                {t.error && (
-                  <span className="mt-1 block max-w-md text-xs break-words text-danger">
-                    {t.error}
-                  </span>
-                )}
-              </td>
-              <td>
-                {ended && t.phase === "streaming" ? (
-                  <Badge variant="sage">CDC selesai</Badge>
-                ) : (
-                  <Badge variant={PHASE_VARIANT[t.phase] ?? "neutral"}>
-                    {PHASE_LABEL[t.phase] ?? t.phase}
-                  </Badge>
-                )}
-              </td>
-              <td>
-                <div className="flex items-center gap-2">
-                  <Progress
-                    value={progress}
-                    className="h-1.5"
-                    tone={
-                      t.phase === "failed"
-                        ? "danger"
-                        : t.phase === "snapshotted" || t.phase === "streaming"
-                          ? "sage"
-                          : "primary"
-                    }
-                    label={`Progres ${t.tableKey}`}
-                  />
-                  <span className="tabular w-10 shrink-0 text-right text-xs">
-                    {formatPercent(progress)}
-                  </span>
-                </div>
-                <span className="tabular text-xs text-muted-foreground">
-                  dari ~{formatNumber(t.estimatedRows)}
-                </span>
-              </td>
-              <td className="tabular text-right">{formatNumber(t.rowsRead)}</td>
-              <td className="tabular text-right">
-                {formatNumber(t.rowsWritten)}
-              </td>
-              <td
-                className={cn(
-                  "tabular text-right",
-                  t.rowsError > 0 && "font-semibold text-danger"
-                )}
-              >
-                {formatNumber(t.rowsError)}
-              </td>
-              <td className="tabular text-right">
-                {formatNumber(m?.cdcEvents ?? 0)}
-              </td>
-              <td className="tabular text-xs">
-                {t.chunks.length ? `${doneChunks}/${t.chunks.length}` : "–"}
-              </td>
-            </tr>
-          )
-        })}
-      </tbody>
-    </DataTable>
+                </td>
+                <td className="tabular text-right">
+                  {formatNumber(t.rowsRead)}
+                </td>
+                <td className="tabular text-right">
+                  {formatNumber(t.rowsWritten)}
+                </td>
+                <td
+                  className={cn(
+                    "tabular text-right",
+                    t.rowsError > 0 && "font-semibold text-danger"
+                  )}
+                >
+                  {formatNumber(t.rowsError)}
+                </td>
+                <td className="tabular text-right">
+                  {formatNumber(m?.cdcEvents ?? 0)}
+                </td>
+                <td className="tabular text-xs">
+                  {t.chunks.length ? `${doneChunks}/${t.chunks.length}` : "–"}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </DataTable>
+      <ConfirmDialog
+        open={confirm}
+        onOpenChange={setConfirm}
+        title={`Ulangi snapshot ${selected.length} tabel?`}
+        description={
+          <span className="space-y-2">
+            <span className="block font-mono text-xs">
+              {selected.join(", ")}
+            </span>
+            <span className="block">
+              Hanya tabel ini yang disalin ulang dari sumber. Tabel berkunci
+              ditimpa dengan data terbaru lalu baris yang sudah tidak ada di
+              sumber dihapus; tabel tanpa kunci, target MongoDB, atau tabel
+              dengan prosesor filter/flatten/lookup dikosongkan dulu. Tabel yang
+              disematkan (embed) ke tabel terpilih ikut diulang.
+            </span>
+            {job.mode === "snapshot_cdc" && (
+              <span className="block">
+                Selama penyalinan, CDC semua tabel menunggu, lalu melanjutkan
+                dari checkpoint: perubahan tidak hilang dan tidak ganda.{" "}
+                {job.status === "running"
+                  ? "Job berhenti sebentar lalu langsung antre lagi."
+                  : "Job diantrekan."}
+              </span>
+            )}
+          </span>
+        }
+        confirmLabel="Ulangi tabel"
+        busy={busy}
+        onConfirm={() => void resnapshot()}
+      />
+    </>
   )
 }
 

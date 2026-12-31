@@ -1222,6 +1222,94 @@ async function oraCredentialScenario(): Promise<Outcome> {
 
 /** Skenario yang sudah diadaptasi untuk arah dengan Oracle; selebihnya LEWAT (dicatat). */
 
+
+// ───────────────────────── ulangi tabel (docs/rancangan/ulangi-tabel.md) ─────────────────────────
+/** Source sessions cut at once: replication/log reader and the snapshot reader on the source database. */
+async function cutSourceConnections() {
+  if (srcEng === "pg") await sql("pg", "postgres", `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()`, [SRC_DB])
+  else if (srcEng === "ora") oraRoot(ORA_KILL_CDC)
+  else if (srcEng === "sql") {
+    await msDo("master", async (p) => {
+      // only the migrator's sessions (appName "relational-migrator"): killing this script's own writer sessions crashed
+      // the script mid-run and left its job behind (QA tabel-baru-cdc ulang)
+      const r = await p.request().query(
+        `SELECT session_id FROM sys.dm_exec_sessions WHERE session_id <> @@SPID AND program_name = N'relational-migrator' AND (login_name = N'rm_cdc' OR database_id = DB_ID(N'${SRC_DB}'))`
+      )
+      for (const x of r.recordset) await p.request().query(`KILL ${Number(x.session_id)}`).catch(() => {})
+    })
+  } else if (srcEng === "my") {
+    const rows = await sql("my", "mysql", `SELECT ID FROM information_schema.PROCESSLIST WHERE COMMAND LIKE 'Binlog Dump%' OR DB = ?`, [SRC_DB])
+    for (const r of rows) await sql("my", "mysql", `KILL ${Number(r.ID)}`).catch(() => {})
+  } else {
+    await mongoCut(true)
+    await sleep(8000)
+    await mongoCut(false)
+  }
+}
+
+/**
+ * kt_items diulang sementara sumber terus ditulis; kt_logs tidak boleh ikut disalin. Gangguan opsional di tengah
+ * penyalinan ulang: jeda lalu lanjut, koneksi sumber diputus, atau proses aplikasi dibunuh.
+ */
+async function resnapshotScenario(disturb: "none" | "jeda" | "putus" | "mati"): Promise<Outcome> {
+  const ctx = await setupJob({ rows: 15000 })
+  const items = tableKey(srcEng, SRC_DB, "kt_items")
+  const logs = tableKey(srcEng, SRC_DB, "kt_logs")
+  const attempt = async (k: string) => (await jobDetail(ctx.jobId)).tables.find((t: any) => t.tableKey === k)?.attempt as number
+  const [a0, l0] = [await attempt(items), await attempt(logs)]
+  // the target copy is damaged, so a real re-copy is visible
+  if (tgtEng === "mg") await (await mongo()).db(TGT_DB).collection("kt_items").deleteMany({ _id: { $in: range(1, 5) } as any })
+  else await sql(tgtEng, TGT_DB, `DELETE FROM kt_items WHERE ${tgtKey === "_id" ? (tgtEng === "pg" ? `"_id"` : tgtEng === "ora" ? `"_ID"` : "`_id`") : "id"} IN (1,2,3,4,5)`)
+  let writing = true
+  let rounds = 0
+  const writer = (async () => {
+    while (writing) {
+      await churn(5, `ulang${rounds++}`)
+      await sleep(300)
+    }
+  })()
+  try {
+    await api("POST", `/api/jobs/${ctx.jobId}/resnapshot-tables`, { tables: [items] })
+    await waitFor("kt_items mulai disalin ulang", 180_000, async () => {
+      const t = (await jobDetail(ctx.jobId)).tables.find((x: any) => x.tableKey === items)
+      return t?.resnapshot && t.rowsWritten > 0
+    }, 100)
+    if (disturb === "jeda") {
+      await api("POST", `/api/jobs/${ctx.jobId}/pause`)
+      await waitFor("job dijeda", 120_000, async () => (await jobDetail(ctx.jobId)).job.status === "paused")
+      await sleep(3000)
+      await api("POST", `/api/jobs/${ctx.jobId}/resume`)
+    } else if (disturb === "putus") await cutSourceConnections()
+    else if (disturb === "mati") await killApi()
+    await waitFor("kt_items selesai disalin ulang dan CDC jalan lagi", 15 * 60_000, async () => {
+      const d = await jobDetail(ctx.jobId)
+      if (d.job.status === "failed") throw fatal(`job gagal: ${d.job.error}`)
+      const t = d.tables.find((x: any) => x.tableKey === items)
+      return d.job.status === "running" && d.job.phase === "cdc" && t?.phase === "streaming" && !t.resnapshot
+    }, 1000)
+  } finally {
+    writing = false
+    await writer.catch(() => {})
+  }
+  await churn(10, "ulang-akhir")
+  const r = await waitSame("kt_items", ITEM_COLS, 10 * 60_000)
+  const rl = await waitSame("kt_logs", ["id", "msg"], 5 * 60_000)
+  const [a1, l1] = [await attempt(items), await attempt(logs)]
+  const h = await health(ctx.jobId)
+  const copiedOnce = a1 === a0 + 1 && l1 === l0
+  const what = disturb === "none" ? "" : disturb === "jeda" ? " (dijeda di tengah)" : disturb === "putus" ? " (koneksi sumber diputus di tengah)" : " (proses dibunuh di tengah)"
+  return judge(
+    r.ok && rl.ok && copiedOnce,
+    h,
+    r.ok && rl.ok
+      ? copiedOnce
+        ? `kt_items disalin ulang${what} selama ${rounds} putaran tulis; kt_items dan kt_logs identik; kt_logs tidak disalin ulang`
+        : `data identik, tetapi percobaan snapshot kt_items ${a0}→${a1}, kt_logs ${l0}→${l1}`
+      : `data tidak sama sesudah ulangi tabel${what}`,
+    { r, rl, attempts: { items: [a0, a1], logs: [l0, l1] }, rounds }
+  )
+}
+
 const scenarios: Scenario[] = [
   // ── DDL di sumber saat CDC berjalan
   {
@@ -1899,6 +1987,26 @@ const scenarios: Scenario[] = [
       const h = await health(ctx.jobId)
       return judge(r.ok, h, r.ok ? "snapshot diulang/dilanjutkan tanpa hilang/ganda" : "data tidak sama setelah proses dibunuh saat snapshot", { r })
     },
+  },
+  {
+    id: "ulangi_tabel",
+    title: "Ulangi snapshot satu tabel saat CDC berjalan dan sumber terus ditulis",
+    run: () => resnapshotScenario("none"),
+  },
+  {
+    id: "ulangi_tabel_jeda",
+    title: "Ulangi satu tabel: job dijeda di tengah penyalinan ulang lalu dilanjutkan",
+    run: () => resnapshotScenario("jeda"),
+  },
+  {
+    id: "ulangi_tabel_putus",
+    title: "Ulangi satu tabel: koneksi sumber diputus paksa di tengah penyalinan ulang",
+    run: () => resnapshotScenario("putus"),
+  },
+  {
+    id: "ulangi_tabel_mati",
+    title: "Ulangi satu tabel: proses aplikasi dibunuh (kill -9) di tengah penyalinan ulang",
+    run: () => resnapshotScenario("mati"),
   },
   {
     id: "tulis_saat_snapshot",

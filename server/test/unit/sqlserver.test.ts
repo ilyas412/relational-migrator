@@ -145,6 +145,9 @@ describe("SQL Server transient errors", () => {
     expect(isTransientError(Object.assign(new Error("Login failed for user 'rm_cdc'."), { code: "ELOGIN" }))).toBe(true)
     expect(isTransientError(Object.assign(new Error("Connection lost - read ECONNRESET"), { code: "ESOCKET" }))).toBe(true)
     expect(isTransientError(new Error("Transaction (Process ID 61) was deadlocked on lock resources with another process and has been chosen as the deadlock victim."))).toBe(true)
+    // session killed (KILL) while a table was copied: the next request on that connection
+    expect(isTransientError(Object.assign(new Error("Requests can only be made in the LoggedIn state, not the Final state"), { code: "EINVALIDSTATE" }))).toBe(true)
+    expect(isTransientError(Object.assign(new Error("Requests can only be made in the LoggedIn state, not the SentClientRequest state"), { code: "EINVALIDSTATE" }))).toBe(false)
     expect(isTransientError(new Error("Violation of PRIMARY KEY constraint 'PK_x'. Cannot insert duplicate key in object 'dbo.x'."))).toBe(false)
   })
 })

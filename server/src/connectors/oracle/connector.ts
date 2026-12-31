@@ -38,6 +38,7 @@ import {
   toOracleBind,
 } from "./types.js"
 import { describeScn, oracleCdcBacklog, startOracleStream } from "./cdc.js"
+import { referencingTables, type FkRow } from "../fk.js"
 
 type Conn = oracledb.Connection
 type Pool = oracledb.Pool
@@ -1116,6 +1117,17 @@ export class OracleConnector implements SourceConnector, TargetConnector {
       out.push(`Identity ${plan.name}.${c.C} dimajukan melewati ${m.M}`)
     }
     return out
+  }
+
+  /** Every foreign key in the target database pointing at the given tables (plan ids), including from tables outside the job. */
+  async targetReferencingTables(plans: TargetTablePlan[]): Promise<{ parent: string; child: string }[]> {
+    const rows = await this.query<FkRow>(
+      `SELECT c.owner AS "cs", c.table_name AS "ct", r.owner AS "ps", r.table_name AS "pt"
+         FROM all_constraints c JOIN all_constraints r ON r.owner = c.r_owner AND r.constraint_name = c.r_constraint_name
+        WHERE c.constraint_type = 'R' AND r.table_name IN (${plans.map((_, i) => `:${i + 1}`).join(", ")})`,
+      plans.map((p) => p.name)
+    )
+    return referencingTables(rows, plans, await this.currentSchema())
   }
 
   async targetForeignKeys(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]> {
