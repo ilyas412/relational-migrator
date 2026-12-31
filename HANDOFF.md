@@ -4,7 +4,7 @@ Proyek: **Portage**, alat migrasi DB dua arah antar 5 database: PostgreSQL, MySQ
 
 ## Status (Desember 2026)
 
-**Fase 5 selesai dan terpasang di VM**: `main` **bfe47f5** (merge PR #43–#45), dipasang 23 Desember 2026 pukul 14:11 WIB. Sesudahnya perbaikan QA dan CDC lewat PR #46–#58; lalu PR #59–#77 (28–30 Desember). Keadaan VM per 30 Desember 2026 01:11 WIB: lihat bagian "Keadaan VM" di bawah (gabungan c95c740 lolos uji ulang: integrasi penuh 212/212, 0 slot tersisa; tiap PR sesudahnya lolos uji sendiri). Bukti pemasangan: `laporan/deploy-fase5/LAPORAN.md`. Fase 4 terpasang 22 Desember (`laporan/deploy-fase4/LAPORAN.md`), Fase 3 terpasang 21 Desember (`laporan/deploy-fase3/LAPORAN.md`); Fase 2 (notifikasi, jadwal, hak akses, Oracle, SQL Server) sebelumnya. Nama produk: Portage.
+**Fase 5 selesai dan terpasang di VM**: `main` **bfe47f5** (merge PR #43–#45), dipasang 23 Desember 2026 pukul 14:11 WIB. Sesudahnya perbaikan QA dan CDC lewat PR #46–#58; lalu PR #59–#77 (28–30 Desember). Keadaan VM per 30 Desember 2026 01:11 WIB: lihat blok "Per 30 Desember 2026 01:11 WIB" di bagian "VM uji" (gabungan c95c740 lolos uji ulang: integrasi penuh 212/212, 0 slot tersisa; tiap PR sesudahnya lolos uji sendiri). Bukti pemasangan: `laporan/deploy-fase5/LAPORAN.md`. Fase 4 terpasang 22 Desember (`laporan/deploy-fase4/LAPORAN.md`), Fase 3 terpasang 21 Desember (`laporan/deploy-fase3/LAPORAN.md`); Fase 2 (notifikasi, jadwal, hak akses, Oracle, SQL Server) sebelumnya. Nama produk: Portage.
 
 - **Fase 1 (MVP):** snapshot + CDC dengan checkpoint, pipeline dan processor, Row Identity, validasi, error records, monitoring ala GoldenGate, peran pengguna.
 - **Fase 2, sudah di `main`:**
