@@ -8,6 +8,7 @@ import {
   secureCookieFor,
   sessionToken,
   MAX_ACCOUNT_FAILURES,
+  MAX_IP_FAILURES,
   clearLoginFailures,
   createSession,
   deleteSession,
@@ -63,7 +64,7 @@ export async function authRoutes(app: FastifyInstance) {
   app.post("/api/auth/login", async (req, reply) => {
     const body = parseBody(z.object({ email, password: z.string().min(1, "Password wajib diisi") }), req.body)
     const keys = loginKeys(req.ip, body.email)
-    if (loginBlocked(keys.pair) || loginBlocked(keys.account, MAX_ACCOUNT_FAILURES)) {
+    if (loginBlocked(keys.pair) || loginBlocked(keys.account, MAX_ACCOUNT_FAILURES) || loginBlocked(keys.ip, MAX_IP_FAILURES)) {
       throw new HttpError(429, "Terlalu banyak percobaan login. Coba lagi 15 menit lagi.")
     }
     const { rows } = await pool.query(
@@ -76,8 +77,10 @@ export async function authRoutes(app: FastifyInstance) {
     if (!row || !ok || !row.active) {
       recordLoginFailure(keys.pair)
       recordLoginFailure(keys.account)
+      recordLoginFailure(keys.ip)
       throw unauthorized(row && ok && !row.active ? "Akun ini dinonaktifkan" : "Email atau password salah")
     }
+    // only the pair key: a successful login with one's own account must not reset the ip-wide count
     clearLoginFailures(keys.pair)
     await pool.query("UPDATE users SET last_login_at = now() WHERE id = $1", [row.id])
     const session = await createSession(row.id, req.ip, req.headers["user-agent"])

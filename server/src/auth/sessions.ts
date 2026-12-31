@@ -72,8 +72,10 @@ const rank: Record<Role, number> = { viewer: 1, operator: 2, admin: 3 }
 export const hasRole = (user: SessionUser, min: Role) => rank[user.role] >= rank[min]
 
 /**
- * Simple in-memory limiter for failed logins, per 15 minutes: 5 failures per ip+email, and 20 per email from any
- * address (an attacker who changes IP still cannot keep guessing one account's password).
+ * Simple in-memory limiter for failed logins, per 15 minutes: 5 failures per ip+email, 20 per email from any
+ * address (an attacker who changes IP still cannot keep guessing one account's password), and 100 per ip over all
+ * emails (one address cannot spray many accounts). The ip is req.ip: the real client behind Nginx/Next.js, never a
+ * client-supplied X-Forwarded-For (see TRUST_PROXY in http/server.ts).
  */
 type Limiter = { entries: Map<string, { count: number; first: number }>; lastSweep: number }
 const loginLimiter: Limiter = { entries: new Map(), lastSweep: Date.now() }
@@ -83,10 +85,11 @@ const limiterFor = (key: string) => (key.startsWith("conntest|") ? connTestLimit
 const WINDOW_MS = 15 * 60_000
 const MAX_FAILURES = 5
 export const MAX_ACCOUNT_FAILURES = 20
+export const MAX_IP_FAILURES = 100
 
-/** Limiter keys for one login attempt: the ip+email key and the account-wide key. */
+/** Limiter keys for one login attempt: ip+email, account-wide, and ip-wide ("*" is never a valid email). */
 export function loginKeys(ip: string, email: string) {
-  return { pair: `${ip}|${email}`, account: `*|${email}` }
+  return { pair: `${ip}|${email}`, account: `*|${email}`, ip: `${ip}|*` }
 }
 
 export function loginBlocked(key: string, max = MAX_FAILURES): boolean {
