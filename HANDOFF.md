@@ -49,6 +49,14 @@ Proyek: **Portage**, alat migrasi DB dua arah antar 5 database: PostgreSQL, MySQ
   - Alur DEVELOPMENT/Testing lewat `~/antrian/{siap-uji,lolos,gagal}` (29 Desember): batas ganti password 5×/15 menit per pengguna (PR #64); batas tes koneksi 30×/15 menit per pengguna (PR #65); kebijakan password: minimal 10 karakter, huruf dan angka, tolak kata umum dan password yang memuat email atau nama (PR #66); slot replikasi sisa tes integrasi dihapus (PR #67); form koneksi menampilkan "Tes koneksi tidak dijalankan" saat tes ditolak atau API tak terjangkau (PR #68); `uji-hak-akses.ts` bisa diarahkan ke instans uji (`UJI_API`, `UJI_WEB`, `UJI_OUT`, PR #69); CDC PostgreSQL tidak lagi tampil idle saat transaksi besar masih diterima (monitoring B2, PR #72).
 - **Phase 1 (31 Desember, permintaan pemilik; rancangan di `docs/rancangan/`):**
   - `fitur/ulangi-tabel`: ulangi snapshot tabel terpilih dari tab Tabel (`POST /api/jobs/:id/resnapshot-tables`). Hanya tabel itu disalin ulang dengan titik konsisten baru; CDC lanjut dari checkpoint dan melewati perubahan tabel itu yang lebih tua dari salinannya. Embed MongoDB ikut induknya; tabel yang harus dikosongkan tetapi dirujuk FK ditolak. Migrasi `009_resnapshot_tables.sql`. Skenario ketahanan `ulangi_tabel`, `ulangi_tabel_jeda`, `ulangi_tabel_putus`, `ulangi_tabel_mati` untuk semua arah; integrasi `ulangi-tabel.test.ts`, `ulangi-tabel-embed.test.ts`.
+  - `fitur/tabel-baru-cdc` (di atas `fitur/ulangi-tabel`): pengaturan job `newTables` {abaikan (bawaan), beri tahu, tambahkan otomatis; pola nama}.
+    - Pemeriksaan tiap `RM_NEW_TABLE_POLL_SECONDS` (bawaan 60) selama CDC.
+    - Garis dasar `jobs.new_tables` diambil saat pertama aktif.
+    - Otomatis: definisi job ditambah pemetaan, lalu `resnapshot_tables` + restart, sehingga tabel dibuat, disalin, dan disambung lewat mekanisme ulangi tabel.
+    - `addCdcTables`: publication milik job di PG; `addedAt` di SQL Server, supaya capture instance baru tidak dianggap pengganti instance yang dihapus.
+    - Perintah DBA (prasyarat tingkat tabel, publication milik DBA) ditampilkan di log dan notifikasi `table.new`.
+    - Migrasi `010_new_tables.sql`.
+    - Skenario ketahanan `tabel_baru`, `tabel_baru_jeda`, `tabel_baru_putus`, `tabel_baru_mati`; integrasi `tabel-baru-cdc.test.ts`.
   - Diagnosis MongoDB lokal (hanya baca), lalu atas permintaan pemilik MongoDB lokal dipensiunkan 23 Desember: lihat `laporan/deploy-fase5/LAPORAN.md`.
 - Tes: `npm run lint`, `npm run typecheck`, dan `npm test --prefix server` (unit + integrasi). Di VM pakai `TEST_SLOW_FACTOR=4`. Oracle dan SQL Server tidak hidup bersamaan, jadi `oracle.test.ts` dijalankan terpisah saat Oracle hidup.
 

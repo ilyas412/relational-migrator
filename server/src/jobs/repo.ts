@@ -32,6 +32,8 @@ export interface JobRow {
   restart_snapshot: boolean
   /** tables waiting for a snapshot of their own (docs/rancangan/ulangi-tabel.md) */
   resnapshot_tables: string[]
+  /** Tabel baru saat CDC: source tables already seen, and those waiting for a DBA. NULL until the first check. */
+  new_tables: { seen: string[]; waiting: string[] } | null
   run_count: number
   retry_count: number
   not_before: string | null

@@ -876,6 +876,34 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     return { start: { lsn: start, parts }, resources }
   }
 
+  /** Tabel baru saat CDC: a publication the DBA owns must already publish the tables (the app never alters it). */
+  async cdcTableFixes(tables: TableSchema[], ctx: { resources: CdcResources; publication?: string }): Promise<string[]> {
+    const publication = ctx.publication || (ctx.resources.publication as string | undefined)
+    if (!publication || (ctx.resources.publicationCreated && !ctx.publication)) return []
+    const missing = await this.unpublished(publication, tables)
+    return missing.map((t) => `ALTER PUBLICATION ${quoteIdent(publication)} ADD TABLE ${tableRef(t)};`)
+  }
+
+  /** Tabel baru saat CDC: adds the tables to the publication this job created (its own resource, like at creation). */
+  async addCdcTables(tables: TableSchema[], ctx: { resources: CdcResources; publication?: string }): Promise<CdcResources> {
+    const publication = ctx.resources.publication as string | undefined
+    if (!publication || !ctx.resources.publicationCreated || ctx.publication) return ctx.resources
+    const missing = await this.unpublished(publication, tables)
+    if (missing.length) await (await this.getPool()).query(`ALTER PUBLICATION ${quoteIdent(publication)} ADD TABLE ${missing.map(tableRef).join(", ")}`)
+    return ctx.resources
+  }
+
+  private async unpublished(publication: string, tables: TableSchema[]): Promise<TableSchema[]> {
+    const { rows } = await (await this.getPool()).query<{ key: string }>(
+      `SELECT t AS key FROM unnest($2::text[]) AS t
+        WHERE NOT EXISTS (SELECT 1 FROM pg_publication p WHERE p.pubname = $1 AND p.puballtables)
+          AND NOT EXISTS (SELECT 1 FROM pg_publication_tables pt WHERE pt.pubname = $1 AND pt.schemaname || '.' || pt.tablename = t)`,
+      [publication, tables.map((t) => t.key)]
+    )
+    const keys = new Set(rows.map((r) => r.key))
+    return tables.filter((t) => keys.has(t.key))
+  }
+
   private versionNum: number | null = null
   private async serverVersionNum(): Promise<number> {
     if (this.versionNum === null) {

@@ -43,9 +43,10 @@ export const EVENT_META: Record<NotificationSubscription, { label: string; help:
   "validation.failed": { label: "Validasi gagal", help: "Isi sumber dan target berbeda, atau validasi tidak bisa selesai." },
   "job.completed": { label: "Job selesai", help: "Snapshot selesai, atau CDC dihentikan dengan \"Selesaikan\"." },
   "schedule.skipped": { label: "Jadwal dilewati", help: "Waktu jadwal tiba saat job masih berjalan." },
+  "table.new": { label: "Tabel baru di sumber", help: "Job yang memilih \"beri tahu\" atau \"tambahkan otomatis\" menemukan tabel baru, termasuk perintah yang perlu dijalankan DBA." },
 }
 const EVENT_ORDER = Object.keys(EVENT_META) as NotificationSubscription[]
-const DEFAULT_EVENTS: NotificationSubscription[] = ["job.failed", "job.retrying", "cdc.lag", "validation.failed"]
+const DEFAULT_EVENTS: NotificationSubscription[] = ["job.failed", "job.retrying", "cdc.lag", "validation.failed", "table.new"]
 
 const TYPE_META: Record<ChannelType, { label: string; icon: React.ReactNode; help: string }> = {
   telegram: { label: "Telegram", icon: <SendIcon />, help: "Pesan ke grup, kanal, atau chat pribadi lewat bot." },

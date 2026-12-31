@@ -6,7 +6,7 @@ import { pool, withTransaction } from "../db/pool.js"
 import { normalizeForCompare, type TableSchema } from "../core/canonical.js"
 import { compilePipeline, type CompiledPipeline, type CompiledTable } from "../core/compile.js"
 import { conflictsForCompiled, sameTableMessage } from "./same-table.js"
-import type { JobSettings } from "../core/definition.js"
+import type { JobSettings, TableMapping } from "../core/definition.js"
 import { transformEvents } from "../core/transform.js"
 import { decodeStorable, encodeStorable } from "../core/serde.js"
 import { createConnector, isPermissionError, isTransientError, type Connector } from "../connectors/registry.js"
@@ -18,7 +18,10 @@ import { whenAborted, JobMetrics, PgKeyMap, SourceClock, jobLog, saveErrorRecord
 import { TargetPermissionError, writeWithIsolation } from "./writer.js"
 import { approxRowBytes, batchMaxBytes } from "../connectors/batching.js"
 import { diffColumns, evolveMapping, isEmptyDiff, observedDrift, widenFromDocuments, type SchemaDiff } from "./schema-evolution.js"
-import { targetName } from "../core/draft.js"
+import { draftMapping, targetName } from "../core/draft.js"
+import { commonTargetNamespace, pickNewTables, type NewTablesMode } from "./new-tables.js"
+import { emitEvent } from "../notifications/service.js"
+import { messages } from "../notifications/messages.js"
 import { runValidation } from "../validation/validator.js"
 
 export type RunOutcome =
@@ -193,6 +196,8 @@ export class JobRunner {
       await this.setup()
       this.startTimers()
       await this.takeResnapshotRequests()
+      // tabel baru saat CDC: tables existing now are not "new" (a failed listing is retried by the check during CDC)
+      await this.checkNewTables().catch((err) => this.log("warn", `Daftar tabel sumber untuk "tabel baru" belum bisa dibaca: ${(err as Error).message}`))
       const cdc = this.job.mode !== "snapshot"
       let checkpoint = await getCheckpoint(this.job.id)
 
@@ -225,6 +230,8 @@ export class JobRunner {
       if (this.job.mode !== "cdc" && !snapshotDone) {
         await this.snapshotPhase()
       } else if (this.job.mode !== "cdc" && this.resnapshotTodo().length) {
+        // a table added to the job is registered with CDC before its snapshot point is taken (no gap)
+        if (cdc && checkpoint.cdc_start) checkpoint = await this.followAddedTables(checkpoint)
         await this.snapshotPhase(true)
       } else if (this.job.mode === "cdc") {
         await pool.query(
@@ -282,7 +289,7 @@ export class JobRunner {
         await this.log("info", "CDC dihentikan dan job diselesaikan")
         return { status: "completed" }
       case "restart":
-        await this.log("info", "Job dihentikan sebentar untuk mengulang snapshot tabel terpilih; langsung antre lagi")
+        await this.log("info", "Job dihentikan sebentar untuk menyalin tabel terpilih atau tabel baru; langsung antre lagi")
         return { status: "requeue", reason: "ulangi tabel" }
       default:
         return { status: "requeue", reason: "worker berhenti" }
@@ -448,6 +455,159 @@ export class JobRunner {
 
   private streamTables(): TableSchema[] {
     return this.compiled.tables.filter((t) => t.strategy !== "fullRefresh").map((t) => t.source)
+  }
+
+  // ───────────── tabel baru saat CDC (docs/rancangan/tabel-baru-cdc.md) ─────────────
+
+  private newTablesMode(): NewTablesMode {
+    const mode = this.settings.newTables?.mode ?? "ignore"
+    if (this.job.mode === "snapshot") return "ignore"
+    // a CDC-only job never copies table contents: rows written before a table is followed would be missing
+    return mode === "auto" && this.job.mode === "cdc" ? "notify" : mode
+  }
+
+  private async listSourceKeys(): Promise<string[]> {
+    const tables = this.source.listTables ? await this.source.listTables() : await this.source.introspect()
+    return tables.map((t) => t.key)
+  }
+
+  private startNewTableChecks() {
+    const seconds = Number(process.env.RM_NEW_TABLE_POLL_SECONDS) > 0 ? Number(process.env.RM_NEW_TABLE_POLL_SECONDS) : 60
+    let busy = false
+    let failing = false
+    const check = async () => {
+      if (busy || this.stop.signal.aborted) return
+      busy = true
+      try {
+        await this.checkNewTables()
+        failing = false
+      } catch (err) {
+        if (!failing) await this.log("warn", `Pemeriksaan tabel baru di sumber gagal: ${(err as Error).message}. Dicoba lagi tiap ${seconds} detik; CDC tetap jalan.`)
+        failing = true
+      } finally {
+        busy = false
+      }
+    }
+    this.timers.push(setInterval(() => void check(), seconds * 1000))
+  }
+
+  /**
+   * Finds source tables created since the job started watching (the first call records the existing ones) and, by the
+   * job's setting, reports them or adds them: the definition gets a mapping and the job restarts to create, copy and
+   * follow them with the "Ulangi tabel" mechanism. The app never prepares the source itself: commands a DBA must run
+   * are logged and notified, and the table is added on a later check once they have been run.
+   */
+  private async checkNewTables() {
+    const mode = this.newTablesMode()
+    if (mode === "ignore") return
+    const { rows } = await pool.query<{ new_tables: JobRow["new_tables"] }>("SELECT new_tables FROM jobs WHERE id = $1", [this.job.id])
+    const state = rows[0]?.new_tables
+    const listed = await this.listSourceKeys()
+    if (!state) {
+      await pool.query("UPDATE jobs SET new_tables = $2 WHERE id = $1 AND new_tables IS NULL", [this.job.id, JSON.stringify({ seen: listed, waiting: [] })])
+      await this.log(
+        "info",
+        `Tabel baru saat CDC: ${mode === "auto" ? "ditambahkan otomatis" : "diberitahukan"}. ${listed.length} tabel sumber yang sudah ada dicatat; hanya tabel yang dibuat sesudah ini dianggap baru.`
+      )
+      return
+    }
+    const patterns = this.settings.newTables?.patterns ?? []
+    const fresh = pickNewTables({ listed, inJob: this.job.definition.tables.map((m) => m.source), seen: state.seen, patterns })
+    if (!fresh.length) return
+    const ref = { id: this.job.id, name: this.job.name, mode: this.job.mode }
+    const seen = new Set(state.seen)
+    const waiting = new Set(state.waiting)
+    const save = (db: { query: typeof pool.query } = pool) =>
+      db.query("UPDATE jobs SET new_tables = $2 WHERE id = $1", [this.job.id, JSON.stringify({ seen: [...seen], waiting: [...waiting] })])
+
+    if (mode === "notify") {
+      for (const k of fresh) seen.add(k)
+      await save()
+      const how =
+        this.job.mode === "cdc"
+          ? "Job CDC saja tidak menyalin isi tabel, jadi tabel baru tidak ditambahkan otomatis; tambahkan lewat pipeline dan job Snapshot + CDC."
+          : 'Tambahkan lewat pipeline, atau pilih "Tambahkan otomatis" di pengaturan job.'
+      await this.log("warn", `Tabel baru di sumber: ${fresh.join(", ")}. Job ini tidak menyalinnya. ${how}`, { tables: fresh })
+      await emitEvent(messages.tableNew(ref, "warning", `tabel baru di sumber (${fresh.length})`, [`Tabel: ${fresh.join(", ")}`, `Job ini tidak menyalinnya. ${how}`], { tables: fresh }))
+      return
+    }
+
+    const checkpoint = await getCheckpoint(this.job.id)
+    const ctx = { resources: checkpoint.resources ?? {}, publication: this.settings.pgPublication }
+    const schemas = await this.source.introspect({ tables: fresh })
+    const def = structuredClone(this.job.definition)
+    const namespace = commonTargetNamespace(def.tables.map((m) => m.target.namespace))
+    const known = this.compiled.tables.map((t) => t.source)
+    const added: { mapping: TableMapping; schema: TableSchema }[] = []
+    const TABLE_CHECKS = new Set(["select", "replica_identity", "supplemental_tables", "iot", "cdc_tables", "cdc_access"])
+    for (const key of fresh) {
+      const t = schemas.find((s) => s.key === key)
+      if (!t) continue // dropped again before it could be read: checked again next time if it comes back
+      const prereq = (await this.source.checkPrerequisites([t], true)).filter((p) => !p.ok && p.severity === "error" && TABLE_CHECKS.has(p.key))
+      const fixes = [...prereq.map((p) => p.fix ?? `${p.label}: ${p.detail}`), ...((await this.source.cdcTableFixes?.([t], ctx)) ?? [])]
+      if (fixes.length) {
+        if (!waiting.has(key)) {
+          waiting.add(key)
+          await save()
+          const lines = [`Tabel baru ${key} belum bisa diikuti CDC. Portage tidak mengubah pengaturan sumber sendiri; minta DBA menjalankan:`, ...fixes]
+          await this.log("warn", `${lines.join("\n")}\nTabel ditambahkan otomatis begitu perintah ini dijalankan (diperiksa ulang berkala).`, { table: key, fixes })
+          await emitEvent(messages.tableNew(ref, "warning", `tabel baru ${key} butuh DBA`, [...lines, "Tabel ditambahkan otomatis begitu perintah ini dijalankan."], { table: key, fixes }))
+        }
+        continue
+      }
+      const mapping = draftMapping(t, this.source.type, this.target.type, namespace)
+      const trialDef = { ...def, tables: [...def.tables, ...added.map((a) => a.mapping), mapping] }
+      const trial = compilePipeline(trialDef, [...known, ...added.map((a) => a.schema), t], this.source.type, this.target)
+      const problem = trial.errors.length
+        ? trial.errors.map((e) => `${e.table ?? ""}${e.column ? `.${e.column}` : ""}: ${e.message}`).join("; ")
+        : (await conflictsForCompiled(this.source, this.target, trial)).length
+          ? "tabel targetnya adalah tabel sumber"
+          : null
+      seen.add(key)
+      waiting.delete(key)
+      if (problem) {
+        await save()
+        await this.log("warn", `Tabel baru ${key} tidak bisa ditambahkan otomatis: ${problem}. Tambahkan lewat pipeline.`, { table: key })
+        await emitEvent(messages.tableNew(ref, "warning", `tabel baru ${key} tidak bisa ditambahkan`, [problem, "Tambahkan lewat pipeline."], { table: key }))
+        continue
+      }
+      added.push({ mapping, schema: t })
+    }
+    if (!added.length) return void (await save())
+    const keys = added.map((a) => a.mapping.source)
+    def.tables.push(...added.map((a) => a.mapping))
+    await withTransaction(async (c) => {
+      await c.query(
+        `UPDATE jobs SET definition = $2, resnapshot_tables = ARRAY(SELECT DISTINCT unnest(resnapshot_tables || $3::text[])),
+                desired_state = COALESCE(desired_state, 'restart'), updated_at = now() WHERE id = $1`,
+        [this.job.id, JSON.stringify(def), keys]
+      )
+      await save(c)
+    })
+    // a schema change followed before the restart must not write back the definition without the new tables
+    this.job.definition = def
+    await this.log(
+      "info",
+      `Tabel baru ${keys.join(", ")} ditambahkan otomatis: job berhenti sebentar, membuat tabel target, menyalinnya, lalu melanjutkan CDC dari checkpoint tanpa celah`,
+      { tables: keys, targets: added.map((a) => a.mapping.target) }
+    )
+    await emitEvent(
+      messages.tableNew(ref, "info", `tabel baru ditambahkan (${keys.length})`, [
+        `Tabel: ${keys.map((k, i) => `${k} → ${added[i].mapping.target.namespace ? `${added[i].mapping.target.namespace}.` : ""}${added[i].mapping.target.name}`).join(", ")}`,
+        "Tabel target dibuat, disalin, lalu diikuti CDC.",
+      ], { tables: keys })
+    )
+  }
+
+  /** Registers tables waiting for their own copy with the running CDC (only the job's own resources change). */
+  private async followAddedTables<C extends { resources: Record<string, unknown> | null }>(checkpoint: C): Promise<C> {
+    if (!this.source.addCdcTables) return checkpoint
+    const tables = this.resnapshotTodo().filter((t) => t.strategy !== "fullRefresh").map((t) => t.source)
+    const before = checkpoint.resources ?? {}
+    const after = await this.source.addCdcTables(tables, { resources: before, publication: this.settings.pgPublication })
+    if (JSON.stringify(after) === JSON.stringify(before)) return checkpoint
+    await pool.query("UPDATE job_checkpoints SET resources = $2, updated_at = now() WHERE job_id = $1", [this.job.id, JSON.stringify(after)])
+    return { ...checkpoint, resources: after }
   }
 
   /** Tables reset by "Ulangi tabel" and not copied yet. */
@@ -1418,6 +1578,7 @@ export class JobRunner {
     })
     cdc.connectedAt = new Date().toISOString()
     cdc.state = "streaming"
+    if (this.newTablesMode() !== "ignore") this.startNewTableChecks()
     this.timers.push(
       setInterval(() => {
         if (buffer.length) void flush()

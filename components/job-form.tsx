@@ -37,9 +37,15 @@ export const CRON_PRESETS = [
 ]
 
 type SettingsForm = Record<
-  keyof Omit<JobSettings, "autoValidate" | "pgPublication">,
+  keyof Omit<JobSettings, "autoValidate" | "pgPublication" | "newTables">,
   string
-> & { autoValidate: JobSettings["autoValidate"]; pgPublication: string }
+> & {
+  autoValidate: JobSettings["autoValidate"]
+  pgPublication: string
+  newTablesMode: NonNullable<JobSettings["newTables"]>["mode"]
+  /** comma or newline separated patterns */
+  newTablesPatterns: string
+}
 
 export function toSettingsForm(s: Partial<JobSettings> = {}): SettingsForm {
   const v = { ...DEFAULT_SETTINGS, ...s }
@@ -51,6 +57,8 @@ export function toSettingsForm(s: Partial<JobSettings> = {}): SettingsForm {
     maxRetries: String(v.maxRetries),
     autoValidate: v.autoValidate,
     pgPublication: v.pgPublication ?? "",
+    newTablesMode: v.newTables?.mode ?? "ignore",
+    newTablesPatterns: (v.newTables?.patterns ?? []).join(", "),
   }
 }
 
@@ -81,6 +89,13 @@ export function parseSettingsForm(f: SettingsForm): {
     if (pub.length > 63) errors.pgPublication = "Maksimal 63 karakter"
     else out.pgPublication = pub
   }
+  const patterns = f.newTablesPatterns
+    .split(/[,\n]/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+  if (patterns.length > 50 || patterns.some((p) => p.length > 200))
+    errors.newTablesPatterns = "Maksimal 50 pola, masing-masing 200 karakter"
+  else out.newTables = { mode: f.newTablesMode, patterns }
   return { settings: Object.keys(errors).length ? null : out, errors }
 }
 
@@ -209,6 +224,45 @@ export function SettingsFields({
             <option value="count">Jumlah baris</option>
             <option value="none">Tidak ada</option>
           </Select>
+        </Field>
+      )}
+      {mode !== "snapshot" && (
+        <Field
+          label="Tabel baru saat CDC"
+          htmlFor="s-newt"
+          hint={
+            form.newTablesMode === "auto"
+              ? "Dibuat di target, disalin, lalu diikuti CDC"
+              : form.newTablesMode === "notify"
+                ? "Log + notifikasi, tidak disalin"
+                : "Tabel yang dibuat di sumber tidak diperiksa"
+          }
+        >
+          <Select
+            id="s-newt"
+            value={mode === "cdc" && form.newTablesMode === "auto" ? "notify" : form.newTablesMode}
+            onChange={(e) => set("newTablesMode", e.target.value)}
+          >
+            <option value="ignore">Abaikan</option>
+            <option value="notify">Beri tahu</option>
+            {/* CDC only never copies table contents: rows written before the table is followed would be missing */}
+            {mode === "snapshot_cdc" && <option value="auto">Tambahkan otomatis</option>}
+          </Select>
+        </Field>
+      )}
+      {mode !== "snapshot" && form.newTablesMode !== "ignore" && (
+        <Field
+          label="Pola nama tabel baru"
+          htmlFor="s-newt-pat"
+          error={errors.newTablesPatterns}
+          hint="Mis. order_*, public.log_2027_?; kosong = semua tabel di skema job"
+        >
+          <Input
+            id="s-newt-pat"
+            value={form.newTablesPatterns}
+            onChange={(e) => set("newTablesPatterns", e.target.value)}
+            className="font-mono text-[13px]"
+          />
         </Field>
       )}
       {mode !== "snapshot" && sourceType === "postgresql" && (
