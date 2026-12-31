@@ -1,9 +1,8 @@
 // Tabel baru saat CDC (docs/rancangan/tabel-baru-cdc.md): which source tables count as new for a job.
+import { globMatch } from "../core/glob.js"
 
 export type NewTablesMode = "ignore" | "notify" | "auto"
 
-const globToRegex = (glob: string) =>
-  new RegExp(`^${glob.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`, "i")
 
 const splitKey = (key: string) => {
   const i = key.indexOf(".") // MongoDB: database names have no dots, collection names may
@@ -18,7 +17,7 @@ export function matchesNewTablePatterns(key: string, patterns: string[], jobName
   const { ns, name } = splitKey(key)
   const inJobNs = [...jobNamespaces].some((n) => n.toLowerCase() === ns.toLowerCase())
   if (!patterns.length) return inJobNs
-  return patterns.some((p) => (p.includes(".") ? globToRegex(p).test(key) : inJobNs && globToRegex(p).test(name)))
+  return patterns.some((p) => (p.includes(".") ? globMatch(p, key) : inJobNs && globMatch(p, name)))
 }
 
 /** Source tables that are new for the job: not in its definition, not seen before, matching its patterns. */
