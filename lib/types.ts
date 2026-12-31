@@ -199,6 +199,31 @@ export interface TableMapping {
 
 export interface PipelineDefinition {
   tables: TableMapping[]
+  /** Aturan massal; a value set per table wins. */
+  rules?: BulkRules
+}
+
+export interface RenameRule {
+  tables: string
+  find: string
+  replace: string
+  regex: boolean
+  prefix: string
+  suffix: string
+}
+export interface BulkRules {
+  tableNames: RenameRule[]
+  columnNames: (RenameRule & { columns: string })[]
+  columnTypes: { tables: string; columns: string; sourceType?: string; type: string; nativeType?: string }[]
+  masks: { tables: string; columns: string; mode: "full" | "partial" | "email" | "hash" | "null"; keepStart: number; keepEnd: number; maskChar: string }[]
+}
+export interface RuleChange {
+  table: string
+  kind: "tableName" | "columnName" | "columnType" | "mask"
+  column?: string
+  before: string
+  after: string
+  skipped?: string
 }
 
 export interface Pipeline {

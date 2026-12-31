@@ -9,7 +9,8 @@ import { audit } from "../audit.js"
 import { pipelineDefinitionSchema, type PipelineDefinition } from "../core/definition.js"
 import { draftMapping, suggestEmbeds } from "../core/draft.js"
 import { getConnection, getSchemaFor } from "../connections/repo.js"
-import { buildPlan, previewTable } from "./service.js"
+import { buildPlan, compileFor, previewTable } from "./service.js"
+import { applyBulkRules } from "../core/bulk-rules.js"
 
 const upsertSchema = z.object({
   name: z.string().trim().min(1, "Nama pipeline wajib diisi").max(120),
@@ -193,6 +194,28 @@ export async function pipelineRoutes(app: FastifyInstance) {
     )
     await assertConnectionAccess(user, body.sourceConnectionId, body.targetConnectionId)
     return buildPlan(body.definition, body.sourceConnectionId, body.targetConnectionId, body.cdc)
+  })
+
+  // Aturan massal: what the rules would do to every table, before the pipeline is saved (no row values involved)
+  app.post("/api/pipelines/rules-preview", async (req) => {
+    const user = requireUser(req)
+    const body = parseBody(
+      z.object({ sourceConnectionId: z.string().uuid(), targetConnectionId: z.string().uuid(), definition: pipelineDefinitionSchema }),
+      req.body
+    )
+    await assertConnectionAccess(user, body.sourceConnectionId, body.targetConnectionId)
+    const { compiled, schema, sourceType, targetType } = await compileFor(body.definition, body.sourceConnectionId, body.targetConnectionId)
+    const { changes } = applyBulkRules(body.definition, { sourceType, targetType, schemas: new Map(schema.map((t) => [t.key, t])) })
+    return {
+      changes,
+      errors: compiled.errors,
+      tables: compiled.tables.map((t) => ({
+        source: t.key,
+        target: t.embed ? `${t.embed.parent.mapping.target.name}.${t.embed.config.field}[]` : (t.plan?.name ?? ""),
+        columns: t.columns.map((c) => ({ source: c.source, target: c.target, type: c.type })),
+        masked: t.mapping.processors.filter((p) => p.kind === "mask" && p.id.startsWith("aturan-mask-")).map((p) => (p as { field: string }).field),
+      })),
+    }
   })
 
   app.post("/api/pipelines/preview", async (req) => {

@@ -538,7 +538,7 @@ export class JobRunner {
     const def = structuredClone(this.job.definition)
     const namespace = commonTargetNamespace(def.tables.map((m) => m.target.namespace))
     const known = this.compiled.tables.map((t) => t.source)
-    const added: { mapping: TableMapping; schema: TableSchema }[] = []
+    const added: { mapping: TableMapping; schema: TableSchema; target: string }[] = []
     const TABLE_CHECKS = new Set(["select", "replica_identity", "supplemental_tables", "iot", "cdc_tables", "cdc_access"])
     for (const key of fresh) {
       const t = schemas.find((s) => s.key === key)
@@ -571,7 +571,9 @@ export class JobRunner {
         await emitEvent(messages.tableNew(ref, "warning", `tabel baru ${key} tidak bisa ditambahkan`, [problem, "Tambahkan lewat pipeline."], { table: key }))
         continue
       }
-      added.push({ mapping, schema: t })
+      // the target name after the pipeline's bulk rules (aturan massal), as the job will create it
+      const plan = trial.byKey.get(key)?.plan
+      added.push({ mapping, schema: t, target: plan ? `${plan.namespace ? `${plan.namespace}.` : ""}${plan.name}` : mapping.target.name })
     }
     if (!added.length) return void (await save())
     const keys = added.map((a) => a.mapping.source)
@@ -589,11 +591,11 @@ export class JobRunner {
     await this.log(
       "info",
       `Tabel baru ${keys.join(", ")} ditambahkan otomatis: job berhenti sebentar, membuat tabel target, menyalinnya, lalu melanjutkan CDC dari checkpoint tanpa celah`,
-      { tables: keys, targets: added.map((a) => a.mapping.target) }
+      { tables: keys, targets: added.map((a) => a.target) }
     )
     await emitEvent(
       messages.tableNew(ref, "info", `tabel baru ditambahkan (${keys.length})`, [
-        `Tabel: ${keys.map((k, i) => `${k} → ${added[i].mapping.target.namespace ? `${added[i].mapping.target.namespace}.` : ""}${added[i].mapping.target.name}`).join(", ")}`,
+        `Tabel: ${keys.map((k, i) => `${k} → ${added[i].target}`).join(", ")}`,
         "Tabel target dibuat, disalin, lalu diikuti CDC.",
       ], { tables: keys })
     )
