@@ -100,7 +100,7 @@ Server hidup bersamaan. Bukti per run ada di `hasil/throughput/<arah>-<n>.json`,
 | sql-sql | 15/15 | 0 | 456 / 470 / 502 | 3.7–6.3 |
 
 Sumber SQL Server dan MongoDB lagi-lagi lambat ditulis skrip uji (~11–14 baris/dtk), Oracle ~47 baris/dtk. Itu
-sebabnya run sql-ora, sql-sql, mg-my, mg-mg lama. Puncak 10,6 dtk di my-my hanya satu run; median arah itu 2,2 dtk.
+sebabnya run sql-ora, sql-sql, mg-my, mg-mg lama. Puncak 10,6 dtk di my-my hanya satu run; 5 dari 15 run 2,2 dtk, sisanya 4,4–5,0 dtk (median 4,4 dtk).
 Sesudah uji tidak ada sisa: 0 job aktif, 0 slot, 0 DB uji, unit uji dihentikan.
 
 Belum diuji karena anggaran 8 jam habis: ora-ora, ora-my, my-ora, ora-mg, mg-ora, sql-my, my-sql, sql-mg, mg-sql.
