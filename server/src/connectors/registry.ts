@@ -123,6 +123,9 @@ export function isTransientError(err: unknown): boolean {
   // under load: the batch was written row by row and the row landed in error records instead of being retried
   // (laporan/sqlserver-2019, temuan 17)
   if (/Failed to acquire a connection from the pool/i.test(msg)) return true
+  // tedious: a request on a connection whose session was killed (KILL, failover) ends in the Final state. Only that
+  // state: EINVALIDSTATE for a request sent while another one runs is a code bug, not a dead link (QA tabel-baru-cdc)
+  if (code === "EINVALIDSTATE" && /not the Final state/i.test(msg)) return true
   if (Array.isArray(e?.errorLabels) && e.errorLabels.some((l) => /Retryable|TransientTransaction/i.test(l))) return true
   return /Connection terminated|connection.*(closed|reset|lost)|socket hang up|timeout exceeded when trying to connect|Too many connections|closed state|server has gone away|terminating connection|server closed the connection|connection error|not queryable|Connection terminated unexpectedly|read ECONNRESET|write EPIPE|replication slot .* is active for PID|ORA-0(3113|3114|3135|1033|1034|1089|1090|1092|1109|0028|1012|2396)\b|ORA-16331\b|ORA-125(14|16|18|19|20|28|37|41|43|70|71)\b|ORA-12170\b|ORA-25408\b|NJS-(500|501|503|510|511|518|521|040)\b|DPI-1080\b|Failed to connect to .*:\d+|Connection lost|Login failed .*(script upgrade mode|recovery)|is being recovered|database .* cannot be opened|chosen as the deadlock victim|Server is in script upgrade mode/i.test(msg)
 }
