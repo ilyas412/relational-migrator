@@ -175,6 +175,30 @@ Tombol lain:
 - **Ulangi snapshot**: salin ulang semua tabel, lalu teruskan CDC.
 - **Batalkan**: hentikan permanen.
 
+### Mengulang satu tabel saja
+
+Bila hanya satu atau beberapa tabel yang perlu disalin ulang (misalnya isinya di target sempat diubah orang), buka tab
+**Tabel**, centang tabelnya, lalu klik **Ulangi tabel terpilih**. Tombol ini ada untuk Operator dan Admin pada job
+Snapshot + CDC yang belum dibatalkan atau diselesaikan, dan pada job Snapshot sekali.
+
+- Hanya tabel yang dicentang yang disalin ulang dari sumber. Tabel lain tidak disentuh.
+- Job yang sedang berjalan berhenti sebentar lalu langsung antre lagi. Badge job menampilkan **Menyiapkan ulang tabel…**.
+- Selama penyalinan, CDC semua tabel menunggu. Sesudahnya CDC melanjutkan dari checkpoint terakhir. Perubahan tabel
+  yang diulang tidak hilang, tidak ganda, dan tidak tertimpa data lama: perubahan sebelum salinan baru dilewati, perubahan
+  sesudahnya diterapkan. Tabel lain menyusul perubahan yang tertunda.
+- Tabel yang punya kunci (antar database relasional) ditimpa di tempat, lalu baris yang sudah tidak ada di sumber dihapus.
+  Pembaca di target tidak melihat tabel kosong.
+- Tabel tanpa kunci utama, tabel di target MongoDB, dan tabel dengan prosesor filter, flatten, atau lookup dikosongkan
+  dulu, lalu diisi ulang.
+- MongoDB: tabel yang disematkan (embed) ke tabel yang dicentang ikut diulang. Tabel anak boleh diulang sendiri; dokumen
+  induknya tidak disalin ulang.
+- Bila tabel yang harus dikosongkan dirujuk foreign key dari tabel lain di target, permintaan untuk tabel itu ditolak dan
+  tidak ada yang diubah. Log job menjelaskan alasannya. Hapus foreign key itu sementara, atau pakai **Ulangi snapshot**.
+- Bila penyalinan ulang satu tabel gagal, tabel lain tetap jalan. Tabel itu tidak mengikuti CDC sampai berhasil diulang,
+  dan dicoba lagi saat job dijalankan ulang.
+- Jeda, koneksi putus, atau aplikasi mati di tengah penyalinan: setelah dilanjutkan, penyalinan diteruskan dari checkpoint
+  bagian terakhir (tabel tanpa kunci dimulai lagi dari awal).
+
 ## 8. Memeriksa hasil dengan validasi
 
 Buka tab **Validasi** di halaman job, pilih jenisnya, lalu klik **Mulai validasi**. Hasil muncul sendiri setelah selesai; tidak perlu memuat ulang halaman.

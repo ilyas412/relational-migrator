@@ -2,7 +2,7 @@ import { fillUnchangedColumns } from "./unchanged.js"
 import { foreignKeyLevels } from "./fk-order.js"
 import { CascadeExpander, describeCascadeIssue } from "./cascade.js"
 import { SourceProgress } from "./source-lag.js"
-import { pool } from "../db/pool.js"
+import { pool, withTransaction } from "../db/pool.js"
 import { normalizeForCompare, type TableSchema } from "../core/canonical.js"
 import { compilePipeline, type CompiledPipeline, type CompiledTable } from "../core/compile.js"
 import { conflictsForCompiled, sameTableMessage } from "./same-table.js"
@@ -79,7 +79,7 @@ export class JobRunner {
   /** Set when run() has ended (stops the repeated cancelling of running statements). */
   private finished = false
   private cancelling: Promise<void> | null = null
-  private stopReason: "pause" | "cancel" | "stop" | "shutdown" | null = null
+  private stopReason: "pause" | "cancel" | "stop" | "restart" | "shutdown" | null = null
   readonly metrics = new JobMetrics()
   private readonly keyMap: PgKeyMap
   private source!: Connector
@@ -192,6 +192,7 @@ export class JobRunner {
       await this.metrics.persist(this.job.id).catch(() => {})
       await this.setup()
       this.startTimers()
+      await this.takeResnapshotRequests()
       const cdc = this.job.mode !== "snapshot"
       let checkpoint = await getCheckpoint(this.job.id)
 
@@ -223,6 +224,8 @@ export class JobRunner {
       const snapshotDone = Boolean(fresh.rows[0]?.snapshot_completed_at)
       if (this.job.mode !== "cdc" && !snapshotDone) {
         await this.snapshotPhase()
+      } else if (this.job.mode !== "cdc" && this.resnapshotTodo().length) {
+        await this.snapshotPhase(true)
       } else if (this.job.mode === "cdc") {
         await pool.query(
           `UPDATE job_tables SET phase = 'streaming', updated_at = now() WHERE job_id = $1 AND phase IN ('pending', 'snapshotting')`,
@@ -278,6 +281,9 @@ export class JobRunner {
         await this.cleanupResources()
         await this.log("info", "CDC dihentikan dan job diselesaikan")
         return { status: "completed" }
+      case "restart":
+        await this.log("info", "Job dihentikan sebentar untuk mengulang snapshot tabel terpilih; langsung antre lagi")
+        return { status: "requeue", reason: "ulangi tabel" }
       default:
         return { status: "requeue", reason: "worker berhenti" }
     }
@@ -367,8 +373,15 @@ export class JobRunner {
     // Continuing CDC after a restart: a target table that vanished (dropped outside the app) must not be silently
     // re-created empty: everything copied before would be gone while the job looks healthy.
     if (this.job.snapshot_completed_at && !this.job.restart_snapshot && this.target.targetIds) {
-      const ids = await this.target.targetIds(this.mainPlans())
-      const missing = this.mainPlans().filter((p) => !ids[p.id])
+      // tables waiting for a snapshot of their own are copied again anyway (also into a re-created target)
+      const { rows: again } = await pool.query<{ table_key: string }>(
+        "SELECT table_key FROM job_tables WHERE job_id = $1 AND resnapshot UNION SELECT unnest(resnapshot_tables) FROM jobs WHERE id = $1",
+        [this.job.id]
+      )
+      const skip = new Set(again.flatMap((r) => this.resnapshotGroup(r.table_key).flatMap((t) => [t.plan?.id, ...t.arrays.map((a) => a.plan.id)])))
+      const plans = this.mainPlans().filter((p) => !skip.has(p.id))
+      const ids = await this.target.targetIds(plans)
+      const missing = plans.filter((p) => !ids[p.id])
       if (missing.length) {
         throw new JobConfigError(
           `Tabel/koleksi target ${missing.map((p) => p.name).join(", ")} tidak ada lagi (dihapus di luar aplikasi?). Data yang sudah disalin ikut hilang; pilih "Ulangi snapshot" untuk menyalin ulang.`
@@ -415,7 +428,7 @@ export class JobRunner {
       setInterval(async () => {
         try {
           const { rows } = await pool.query("SELECT desired_state FROM jobs WHERE id = $1", [this.job.id])
-          const desired = rows[0]?.desired_state as "pause" | "cancel" | "stop" | null
+          const desired = rows[0]?.desired_state as "pause" | "cancel" | "stop" | "restart" | null
           if (desired && !this.stopReason) {
             this.stopReason = desired
             this.stop.abort()
@@ -437,17 +450,104 @@ export class JobRunner {
     return this.compiled.tables.filter((t) => t.strategy !== "fullRefresh").map((t) => t.source)
   }
 
+  /** Tables reset by "Ulangi tabel" and not copied yet. */
+  private resnapshotTodo(): CompiledTable[] {
+    return this.compiled.tables.filter((t) => {
+      const row = this.tableRows.get(t.key)
+      return row?.resnapshot && row.phase !== "snapshotted" && row.phase !== "streaming"
+    })
+  }
+
+  /** A table and the tables embedded in it (emptying a parent collection removes its embedded children too). */
+  private resnapshotGroup(key: string): CompiledTable[] {
+    const t = this.compiled.byKey.get(key)
+    if (!t) return []
+    return [t, ...this.compiled.tables.filter((c) => c.embed?.parent.key === key)]
+  }
+
+  /**
+   * "Ulangi tabel" (docs/rancangan/ulangi-tabel.md): resets the requested tables for a snapshot of their own. A table
+   * that has to be emptied while a foreign key of another job table points at it is refused before anything is touched.
+   */
+  private async takeResnapshotRequests() {
+    const { rows } = await pool.query<{ resnapshot_tables: string[] }>("SELECT resnapshot_tables FROM jobs WHERE id = $1", [this.job.id])
+    const requested = rows[0]?.resnapshot_tables ?? []
+    // a full "Ulangi snapshot" copies every table anyway (resetForRestart clears the list)
+    if (!requested.length || this.job.restart_snapshot) return
+    const finish = (keys: string[]) =>
+      pool.query(
+        "UPDATE jobs SET resnapshot_tables = ARRAY(SELECT unnest(resnapshot_tables) EXCEPT SELECT unnest($2::text[])), updated_at = now() WHERE id = $1",
+        [this.job.id, keys]
+      )
+    if (this.job.mode === "cdc") {
+      await this.log("warn", `Ulangi tabel diabaikan: job mode CDC saja tidak punya snapshot (${requested.join(", ")})`)
+      return void (await finish(requested))
+    }
+    const unknown = requested.filter((k) => !this.compiled.byKey.has(k))
+    if (unknown.length) await this.log("warn", `Ulangi tabel: ${unknown.join(", ")} tidak ada lagi di job ini, diabaikan`)
+    const chosen = new Map<string, CompiledTable>()
+    const added: string[] = []
+    for (const k of requested) {
+      for (const t of this.resnapshotGroup(k)) {
+        if (!chosen.has(t.key) && !requested.includes(t.key)) added.push(t.key)
+        chosen.set(t.key, t)
+      }
+    }
+    if (added.length) await this.log("info", `Ulangi tabel: ${added.join(", ")} ikut diulang karena disematkan di dokumen tabel induk yang diulang`)
+    const refused = new Map<string, string[]>()
+    const mustEmpty = [...chosen.values()].filter((t) => t.plan && !t.embed && !this.canRerunInPlace(t))
+    if (mustEmpty.length && this.target.targetForeignKeys) {
+      const planned = this.compiled.tables.filter((t) => t.plan && !t.embed)
+      const edges = await this.target.targetForeignKeys(planned.map((t) => t.plan!))
+      const byPlan = new Map(planned.map((t) => [t.plan!.id, t]))
+      for (const t of mustEmpty) {
+        const children = edges.filter((e) => e.parent === t.plan!.id && e.child !== e.parent).map((e) => byPlan.get(e.child)?.plan?.name ?? e.child)
+        if (children.length) refused.set(t.key, children)
+      }
+    }
+    for (const [key, children] of refused) {
+      chosen.delete(key)
+      await this.log(
+        "error",
+        `Ulangi tabel ${key} ditolak: tabel target harus dikosongkan (tanpa kunci utama, target MongoDB, atau ada prosesor filter/flatten/lookup), padahal dirujuk foreign key dari ${children.join(", ")}. Hapus foreign key itu sementara, atau pakai "Ulangi snapshot" untuk seluruh job. Tidak ada yang diubah.`
+      )
+    }
+    const keys = [...chosen.keys()]
+    await withTransaction(async (c) => {
+      if (keys.length)
+        await c.query(
+          `UPDATE job_tables SET phase = 'pending', resnapshot = true, snapshot_point = NULL, chunks = '[]'::jsonb, needs_clear = true,
+                  error = NULL, rows_read = 0, rows_written = 0, rows_error = 0, updated_at = now()
+            WHERE job_id = $1 AND table_key = ANY($2)`,
+          [this.job.id, keys]
+        )
+      await c.query(
+        "UPDATE jobs SET resnapshot_tables = ARRAY(SELECT unnest(resnapshot_tables) EXCEPT SELECT unnest($2::text[])), updated_at = now() WHERE id = $1",
+        [this.job.id, requested]
+      )
+    })
+    for (const row of await getJobTables(this.job.id)) {
+      if (!keys.includes(row.table_key)) continue
+      this.tableRows.set(row.table_key, row)
+      const m = this.metrics.table(row.table_key)
+      m.read = 0
+      m.written = 0
+      m.errors = 0
+      m.finishedAt = null
+    }
+  }
+
   private async resetForRestart() {
     await pool.query(
       `UPDATE job_tables SET phase = 'pending', snapshot_point = NULL, chunks = '[]'::jsonb, needs_clear = true, error = NULL,
-              rows_read = 0, rows_written = 0, rows_error = 0, updated_at = now()
+              rows_read = 0, rows_written = 0, rows_error = 0, resnapshot = false, updated_at = now()
         WHERE job_id = $1`,
       [this.job.id]
     )
     await pool.query("UPDATE job_checkpoints SET cdc_start = NULL, cdc_position = NULL, updated_at = now() WHERE job_id = $1", [
       this.job.id,
     ])
-    await pool.query("UPDATE jobs SET restart_snapshot = false, snapshot_completed_at = NULL WHERE id = $1", [this.job.id])
+    await pool.query("UPDATE jobs SET restart_snapshot = false, snapshot_completed_at = NULL, resnapshot_tables = '{}' WHERE id = $1", [this.job.id])
     for (const row of await getJobTables(this.job.id)) {
       this.tableRows.set(row.table_key, row)
       const c = this.metrics.table(row.table_key)
@@ -460,15 +560,27 @@ export class JobRunner {
 
   // ------------------------------------------------------------------ snapshot
 
-  private async snapshotPhase() {
+  /**
+   * partial: only the tables reset by "Ulangi tabel" (docs/rancangan/ulangi-tabel.md), on a job whose snapshot is done.
+   * CDC continues from its checkpoint afterwards; a table that fails here is left out of CDC (its changes are skipped
+   * until it is copied again, which skips them anyway) instead of stopping every other table.
+   */
+  private async snapshotPhase(partial = false) {
     this.metrics.phase = "snapshot"
-    const todo = this.compiled.tables
-      .filter((t) => {
-        const phase = this.tableRows.get(t.key)?.phase
-        return phase !== "snapshotted" && phase !== "streaming"
-      })
-      .sort((a, b) => Number(Boolean(a.embed)) - Number(Boolean(b.embed)))
-    await this.log("info", `Snapshot ${todo.length} tabel (paralel ${this.settings.tableParallelism})`)
+    const todo = (
+      partial
+        ? this.resnapshotTodo()
+        : this.compiled.tables.filter((t) => {
+            const phase = this.tableRows.get(t.key)?.phase
+            return phase !== "snapshotted" && phase !== "streaming"
+          })
+    ).sort((a, b) => Number(Boolean(a.embed)) - Number(Boolean(b.embed)))
+    await this.log(
+      "info",
+      partial
+        ? `Ulangi snapshot ${todo.length} tabel: ${todo.map((t) => t.key).join(", ")}${this.job.mode === "snapshot_cdc" ? ". Tabel lain menunggu dan melanjutkan CDC dari checkpoint sesudahnya (perubahan sumber tetap tertahan di log sumber)" : ""}`
+        : `Snapshot ${todo.length} tabel (paralel ${this.settings.tableParallelism})`
+    )
     const stages = await this.snapshotStages(todo)
     const progressTimer = this.startSnapshotProgress()
 
@@ -502,6 +614,18 @@ export class JobRunner {
     clearInterval(progressTimer)
     const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult | undefined
     if (rejected) throw rejected.reason
+    if (partial) {
+      if (failures.length) {
+        await this.log(
+          "error",
+          `Ulangi snapshot gagal untuk ${failures.length} tabel: ${failures.join(" | ")}. Tabel itu tidak mengikuti CDC sampai berhasil diulang (dicoba lagi saat job dijalankan ulang); tabel lain tetap jalan.`
+        )
+        return
+      }
+      await pool.query("UPDATE jobs SET snapshot_completed_at = now(), updated_at = now() WHERE id = $1", [this.job.id])
+      await this.log("info", `Ulangi snapshot selesai: ${todo.map((t) => t.key).join(", ")}`)
+      return
+    }
     if (failures.length) throw new JobConfigError(`Snapshot gagal untuk ${failures.length} tabel: ${failures.join(" | ")}`)
 
     await pool.query("UPDATE jobs SET snapshot_completed_at = now(), updated_at = now() WHERE id = $1", [this.job.id])
@@ -805,8 +929,9 @@ export class JobRunner {
       }
       await this.advanceSequences(t)
       const phase = "snapshotted"
-      await pool.query("UPDATE job_tables SET phase = $3, updated_at = now() WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key, phase])
+      await pool.query("UPDATE job_tables SET phase = $3, resnapshot = false, updated_at = now() WHERE job_id = $1 AND table_key = $2", [this.job.id, t.key, phase])
       row.phase = phase
+      row.resnapshot = false
       row.snapshot_point = point
       counters.finishedAt = new Date().toISOString()
       this.metrics.checkpointedCounters.delete(t.key)
@@ -1044,12 +1169,18 @@ export class JobRunner {
     this.checkStop()
     this.metrics.phase = "cdc"
     const skipPoints = new Map<string, SnapshotPoint>()
+    /** tables whose "Ulangi tabel" copy failed: not followed until copied again (that copy skips these changes anyway) */
+    const notFollowed = new Set<string>()
     for (const t of this.compiled.tables) {
       const row = this.tableRows.get(t.key)
       if (row?.snapshot_point) skipPoints.set(t.key, row.snapshot_point as SnapshotPoint)
+      if (row?.resnapshot && row.phase !== "snapshotted") notFollowed.add(t.key)
     }
+    if (notFollowed.size)
+      await this.log("warn", `Tabel ${[...notFollowed].join(", ")} tidak mengikuti CDC sampai snapshot-nya berhasil diulang`)
     await pool.query(
-      `UPDATE job_tables SET phase = 'streaming', updated_at = now() WHERE job_id = $1 AND phase IN ('snapshotted', 'pending')`,
+      // a table still waiting for its own copy stays out (it would otherwise be followed without that copy)
+      `UPDATE job_tables SET phase = 'streaming', updated_at = now() WHERE job_id = $1 AND phase IN ('snapshotted', 'pending') AND NOT resnapshot`,
       [this.job.id]
     )
     const from = (checkpoint.cdc_position ?? checkpoint.cdc_start) as CdcPosition
@@ -1174,7 +1305,7 @@ export class JobRunner {
           const counters = this.metrics.table(t.key)
           counters.cdcEvents++
           const point = skipPoints.get(t.key)
-          if (point && this.source.comparePoints(tx.commit, point) < 0) {
+          if (notFollowed.has(t.key) || (point && this.source.comparePoints(tx.commit, point) < 0)) {
             counters.skipped++
             return
           }

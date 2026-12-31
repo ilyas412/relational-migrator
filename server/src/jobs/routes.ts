@@ -112,6 +112,7 @@ async function summarize(jobs: JobRow[], user: SessionUser) {
       status: j.status,
       statusLabel: STATUS_LABEL[j.status] ?? j.status,
       desiredState: j.desired_state,
+      resnapshotTables: j.resnapshot_tables ?? [],
       priority: j.priority,
       dependsOn: (j.depends_on ?? []).filter(canSee).map((id) => ({ id, name: depNames.get(id) ?? id })),
       hiddenDependencies: (j.depends_on ?? []).filter((id) => !canSee(id)).length,
@@ -311,6 +312,7 @@ export async function jobRoutes(app: FastifyInstance) {
           rowsRead: c.rowsRead,
         })),
         lastRefreshAt: t.last_refresh_at,
+        resnapshot: Boolean(t.resnapshot),
         error: canSeeRowValues(user) ? t.error : maskRowValues(t.error),
         updatedAt: t.updated_at,
       })),
@@ -450,6 +452,43 @@ export async function jobRoutes(app: FastifyInstance) {
   app.post("/api/jobs/:id/stop", (req) => transition(req, "stop"))
   app.post("/api/jobs/:id/restart-snapshot", (req) => transition(req, "restart-snapshot"))
   app.post("/api/jobs/:id/use-latest-pipeline", (req) => transition(req, "use-latest-pipeline"))
+
+  // Ulangi snapshot tabel terpilih (docs/rancangan/ulangi-tabel.md): the runner resets them at its next start; a running
+  // job is stopped and queued again right away, any other job is queued.
+  app.post("/api/jobs/:id/resnapshot-tables", async (req) => {
+    const user = requireUser(req, "operator")
+    const { id } = parseBody(uuidParam, req.params)
+    const body = parseBody(z.object({ tables: z.array(z.string().min(1).max(500)).min(1, "Pilih minimal satu tabel").max(2000) }), req.body)
+    const tables = [...new Set(body.tables)]
+    const result = await withTransaction(async (c) => {
+      const { rows } = await c.query<JobRow>("SELECT * FROM jobs WHERE id = $1 FOR UPDATE", [id])
+      const job = rows[0]
+      if (!job) throw notFound("Job tidak ditemukan")
+      if (job.mode === "cdc") throw badRequest("Job mode CDC saja tidak punya snapshot untuk diulang")
+      if (job.status === "draft") throw conflict("Job belum pernah dijalankan; jalankan job untuk menyalin semua tabel")
+      // their CDC slot/stream is gone: continuing from the old checkpoint would lose changes
+      if (job.status === "cancelled" || (job.status === "completed" && job.mode !== "snapshot"))
+        throw conflict("Job ini sudah dibatalkan atau CDC-nya diselesaikan; sumber daya CDC di sumber sudah dihapus. Pakai \"Mulai\" untuk menyalin ulang semua tabel")
+      const known = new Set(job.definition.tables.map((t) => t.source))
+      const unknown = tables.filter((t) => !known.has(t))
+      if (unknown.length) throw badRequest(`Tabel tidak ada di job ini: ${unknown.join(", ")}`)
+      const queue =
+        job.status === "running"
+          ? "desired_state = CASE WHEN desired_state IS NULL THEN 'restart' ELSE desired_state END"
+          : job.status === "queued"
+            ? "desired_state = desired_state"
+            : "status = 'queued', queued_at = now(), desired_state = NULL, error = NULL, retry_count = 0, not_before = NULL"
+      const res = await c.query<JobRow>(
+        `UPDATE jobs SET resnapshot_tables = ARRAY(SELECT DISTINCT unnest(resnapshot_tables || $2::text[])), ${queue}, updated_at = now()
+          WHERE id = $1 RETURNING *`,
+        [id, tables]
+      )
+      return res.rows[0]
+    })
+    await jobLog(id, "info", `Ulangi snapshot diminta untuk ${tables.join(", ")}`, { tables, by: user.email })
+    await audit(user, "job_resnapshot_tables", "job", id, { tables })
+    return { job: (await summarize([result], user))[0] }
+  })
 
   app.delete("/api/jobs/:id", async (req) => {
     const user = requireUser(req, "operator")

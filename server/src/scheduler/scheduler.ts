@@ -225,6 +225,8 @@ export class Scheduler {
 
   /** Pause/cancel requested for jobs that are not running yet. */
   private async applyQueuedCommands() {
+    // 'restart' (Ulangi tabel) on a job that is already queued again: nothing left to stop, it just runs
+    await pool.query(`UPDATE jobs SET desired_state = NULL, updated_at = now() WHERE status = 'queued' AND desired_state = 'restart'`)
     await pool.query(
       `UPDATE jobs SET status = CASE desired_state WHEN 'pause' THEN 'paused' ELSE 'cancelled' END,
               desired_state = NULL, finished_at = CASE WHEN desired_state = 'pause' THEN finished_at ELSE now() END, updated_at = now()

@@ -19,7 +19,7 @@ export function JobStatusBadge({
   openErrors = 0,
 }: {
   status: JobStatus
-  desiredState?: "pause" | "cancel" | "stop" | null
+  desiredState?: "pause" | "cancel" | "stop" | "restart" | null
   /** QA Q20: a completed job with open error rows says so instead of a plain "Selesai" */
   openErrors?: number
 }) {
@@ -28,6 +28,7 @@ export function JobStatusBadge({
       pause: "Sedang menjeda…",
       cancel: "Sedang membatalkan…",
       stop: "Sedang menyelesaikan…",
+      restart: "Menyiapkan ulang tabel…",
     }[desiredState]
     return (
       <Badge variant="warning">
