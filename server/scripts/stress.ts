@@ -1897,7 +1897,7 @@ async function stageT7() {
         const minute = Math.round((m - sFrom) / 60_000)
         if (minute === 30) {
           const at = Date.now()
-          sampleNote = "restart rm-api"
+          sampleNote = `restart ${API_UNIT}`
           const pidBefore = apiPid
           execFileSync("sudo", ["-n", "systemctl", "restart", API_UNIT])
           await waitHealth(180_000)
@@ -1908,7 +1908,7 @@ async function stageT7() {
             back[d.dir] = sec(Date.now() - at)
           }
           events.push({ minute, type: "restart", pidBefore, apiBackS: sec(Date.now() - at), jobsRunningAfterS: back })
-          say(`menit ${minute}: restart rm-api; job berjalan lagi ${JSON.stringify(back)} dtk`)
+          say(`menit ${minute}: restart ${API_UNIT}; job berjalan lagi ${JSON.stringify(back)} dtk`)
         }
         // jeda/lanjutkan setiap 15 menit (juga setelah restart di menit 30)
         const at = Date.now()
@@ -2127,7 +2127,7 @@ async function main() {
     await stopSampler()
     if (apiPidChanges.length) result.journalOnRestart = await journalTail(new Date(t0).toISOString(), 200)
     const f = save()
-    say(`hasil: ${path.relative(process.cwd(), f)} (guard: ${guardReason ?? "-"}, restart rm-api terdeteksi: ${apiPidChanges.length})`)
+    say(`hasil: ${path.relative(process.cwd(), f)} (guard: ${guardReason ?? "-"}, restart ${API_UNIT} terdeteksi: ${apiPidChanges.length})`)
     await mongoClient?.close().catch(() => {})
   }
 }
