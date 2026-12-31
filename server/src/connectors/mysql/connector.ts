@@ -31,6 +31,7 @@ import type {
 } from "../types.js"
 import { canonicalMysqlRow, canonicalToMysql, takeZeroDates, mysqlSelectList, mysqlToCanonical, qualifiedMy, quoteId, toMysqlParam } from "./types.js"
 import { startMysqlStream } from "./cdc.js"
+import { referencingTables, type FkRow } from "../fk.js"
 
 export function mysqlOptions(cfg: ConnectionConfig): mysql.PoolOptions {
   const ssl =
@@ -1132,6 +1133,16 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
 
   registerPlans(plans: TargetTablePlan[]) {
     for (const p of plans) this.targetPlans.set(p.id, p)
+  }
+
+  /** Every foreign key in the target database pointing at the given tables (plan ids), including from tables outside the job. */
+  async targetReferencingTables(plans: TargetTablePlan[]): Promise<{ parent: string; child: string }[]> {
+    const [rows] = await this.getPool().query<RowDataPacket[]>(
+      `SELECT CONSTRAINT_SCHEMA AS cs, TABLE_NAME AS ct, UNIQUE_CONSTRAINT_SCHEMA AS ps, REFERENCED_TABLE_NAME AS pt
+         FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE REFERENCED_TABLE_NAME IN (?)`,
+      [plans.map((p) => p.name)]
+    )
+    return referencingTables(rows as FkRow[], plans, this.cfg.database)
   }
 
   async targetForeignKeys(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]> {

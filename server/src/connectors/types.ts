@@ -328,6 +328,8 @@ export interface TargetConnector {
   advanceSequences?(plan: TargetTablePlan): Promise<string[]>
   /** QA Q16: foreign keys between the given target tables (plan ids), to copy parents before children. */
   targetForeignKeys?(plans: TargetTablePlan[]): Promise<{ child: string; parent: string }[]>
+  /** Foreign keys from any target table (also outside the job) pointing at the given plans; child is "schema.table". */
+  targetReferencingTables?(plans: TargetTablePlan[]): Promise<{ parent: string; child: string }[]>
   keyCollationIssues?(plans: TargetTablePlan[]): Promise<string[]>
   /**
    * Identity of each target table/collection (plan id → id, null = missing). MongoDB: collection UUID, so a collection

@@ -124,6 +124,18 @@ function startWriter() {
 const keyed = async (db: string, t: string) => (await sql(db, `SELECT md5(string_agg(x::text, ',' ORDER BY id)) h, count(*)::int n FROM ${t} x`)).rows[0]
 const bag = async (db: string) => (await sql(db, `SELECT md5(string_agg(v::text || s, ',' ORDER BY v, s)) h, count(*)::int n FROM nokey`)).rows[0]
 
+/**
+ * Waits until the re-copy of `key` really runs: a new snapshot attempt with more than `rows` rows written. Between the
+ * request and the next run only job.resnapshotTables holds the request, and job_tables still shows the old counts.
+ */
+async function recopying(id: string, key: string, rows: number) {
+  const prev = (await table(id, key)).attempt
+  return { started: () => waitFor(async () => {
+    const t = await table(id, key)
+    return t.attempt > prev && t.phase === "snapshotting" && t.rowsWritten > rows ? t : null
+  }, 120_000, `${key} setengah tersalin ulang`) }
+}
+
 async function waitSame(label: string) {
   return waitFor(
     async () => {
@@ -185,8 +197,9 @@ describe("Ulangi tabel: PostgreSQL → PostgreSQL", () => {
       await waitCdc(id, "snapshot awal")
       await damageTargetA()
       const w = startWriter()
+      const copy = await recopying(id, "public.a", 5_000)
       await api.post(`/api/jobs/${id}/resnapshot-tables`, { tables: ["public.a"] })
-      await waitFor(async () => ((await table(id, "public.a")).rowsWritten > 5_000 ? true : null), 120_000, "a setengah tersalin")
+      await copy.started()
       await api.post(`/api/jobs/${id}/pause`)
       await waitFor(async () => ((await get(id)).job.status === "paused" ? true : null), 60_000, "dijeda")
       expect((await table(id, "public.a")).resnapshot).toBe(true)
@@ -212,8 +225,9 @@ describe("Ulangi tabel: PostgreSQL → PostgreSQL", () => {
       await waitCdc(id, "snapshot awal")
       await damageTargetA()
       const w = startWriter()
+      const copy = await recopying(id, "public.a", 5_000)
       await api.post(`/api/jobs/${id}/resnapshot-tables`, { tables: ["public.a", "public.nokey"] })
-      await waitFor(async () => ((await table(id, "public.a")).rowsWritten > 5_000 ? true : null), 120_000, "a setengah tersalin")
+      await copy.started()
       await server.kill()
       await new Promise((r) => setTimeout(r, 2000))
       await restartServer(false)

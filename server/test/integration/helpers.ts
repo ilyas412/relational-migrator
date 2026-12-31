@@ -114,28 +114,28 @@ export async function startServer(
       // not yet
     }
     if (healthy) break
-    if (child.exitCode !== null) throw new Error(`server exited: ${output}`)
+    if (child.exitCode !== null || child.signalCode !== null) throw new Error(`server exited: ${output}`)
     if (Date.now() - startedAt > startupMs) {
       child.kill("SIGKILL")
       throw new Error(`server on port ${port} not healthy after ${startupMs} ms: ${output}`)
     }
     await new Promise((r) => setTimeout(r, 200))
   }
+  // a process killed by a signal has exitCode null and signalCode set; waiting for "exit" again would hang forever
+  const exited = () => child.exitCode !== null || child.signalCode !== null
+  const end = async (signal: NodeJS.Signals) => {
+    if (exited()) return
+    const done = new Promise((r) => child.once("exit", r))
+    child.kill(signal)
+    await done
+  }
   return {
     base,
     logs: () => output,
     pid: child.pid!,
-    exited: () => child.exitCode !== null || child.signalCode !== null,
-    stop: async () => {
-      if (child.exitCode !== null) return
-      child.kill("SIGTERM")
-      await new Promise((r) => child.once("exit", r))
-    },
-    kill: async () => {
-      if (child.exitCode !== null) return
-      child.kill("SIGKILL")
-      await new Promise((r) => child.once("exit", r))
-    },
+    exited,
+    stop: () => end("SIGTERM"),
+    kill: () => end("SIGKILL"),
   }
 }
 
