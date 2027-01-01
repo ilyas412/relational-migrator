@@ -152,7 +152,8 @@ Belum dicek: batas khusus database target yang baru ketahuan saat menulis (misal
 **Aturan kualitas data.** Buka tab **Kualitas** untuk tabel terpilih, lalu klik **+ Aturan**. Tulis syarat yang harus
 benar untuk setiap baris, dengan bahasa yang sama dengan processor Filter. Contohnya `total >= 0` atau
 `email != null && length(email) > 3`. Syarat dinilai sesudah processor dan sebelum pemetaan. Insert dan update
-dinilai; delete tidak.
+dinilai; delete tidak. Nama kolom di syarat memakai nama di sumber (atau kolom hasil processor). Untuk sumber
+selain MongoDB, nama kolom yang tidak ada di tabel ditolak di **Cek rencana** dan saat menyimpan.
 
 Pilih yang terjadi bila syarat dilanggar:
 
@@ -168,7 +169,8 @@ dikirim sekali per aturan setiap job berjalan, dan paling sering sekali per jam.
 di detail job, tab **Tabel → Metrik per tahap**.
 
 Update yang ditolak tidak ditulis, jadi target tetap menyimpan versi sebelumnya. Aturan hanya melihat satu baris;
-syarat antarbaris (misalnya unik) belum bisa.
+syarat antarbaris (misalnya unik) belum bisa. Validasi tidak menghitung baris yang ditolak aturan (Baris gagal atau
+jeda) sebagai selisih; hasil validasi menyebut bahwa tabel punya aturan yang menolak baris.
 
 **Cek rencana.** Klik **Cek rencana** sebelum menyimpan. Portage memeriksa pemetaan, tipe kolom, perintah pembuatan tabel di target, dan prasyarat sumber. Nyalakan **Periksa prasyarat CDC** bila pipeline akan dipakai dengan CDC.
 

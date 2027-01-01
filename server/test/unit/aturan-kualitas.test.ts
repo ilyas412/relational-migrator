@@ -10,6 +10,7 @@ import { transformEvents } from "../../src/core/transform.js"
 import { JobMetrics } from "../../src/engine/support.js"
 import { messages } from "../../src/notifications/messages.js"
 import { typeMapperFor } from "../../src/pipelines/service.js"
+import { expectedFor } from "../../src/validation/validator.js"
 
 const src = {
   key: "public.pesanan",
@@ -53,6 +54,27 @@ describe("aturan kualitas", () => {
     expect(() => rule({ expression: "total >=" })).toThrow(/Syarat tidak valid/)
     const { c } = compiled([rule({}), rule({})])
     expect(c.errors.map((e) => e.message)).toContain("ID aturan kualitas ganda: r")
+  })
+
+  it("kolom yang tidak ada di tabel sumber jadi galat rencana; kolom turunan processor boleh", () => {
+    // cek terpasang: salah ketik nama kolom lolos Cek rencana lalu menolak seluruh tabel ke Baris gagal
+    const { c } = compiled([rule({ expression: "kolom_tidak_ada > 0 && total >= 0" })])
+    expect(c.errors.map((e) => e.message)).toEqual(['Aturan kualitas "total positif": kolom kolom_tidak_ada tidak ada di tabel public.pesanan'])
+    const ok = compiled([rule({ expression: "besar == true && total >= 0" })], [
+      { id: "s", kind: "set", enabled: true, field: "besar", expression: "total > 100" },
+    ])
+    expect(ok.c.errors).toEqual([])
+  })
+
+  it("validasi: baris yang ditolak aturan (Baris gagal / jeda) tidak diharapkan di target; catat saja tetap diharapkan", () => {
+    // cek terpasang: validasi penuh melaporkan baris yang sengaja ditolak aturan sebagai "tidak ada di target"
+    for (const action of ["reject", "pause"]) {
+      const { t } = compiled([rule({ action })])
+      expect(expectedFor(t, { id: 1, email: "a@b.id", total: -5 })).toBeNull()
+      expect(expectedFor(t, { id: 2, email: "a@b.id", total: 5 })).toMatchObject({ id: 2, total: 5 })
+    }
+    const { t } = compiled([rule({ action: "log" })])
+    expect(expectedFor(t, { id: 1, email: "a@b.id", total: -5 })).toMatchObject({ id: 1, total: -5 })
   })
 
   it("catat saja: baris tetap ditulis, pelanggaran dihitung", async () => {

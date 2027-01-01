@@ -354,6 +354,16 @@ export function compilePipeline(
       if (qids.has(q.id)) errors.push({ table: tk, message: `ID aturan kualitas ganda: ${q.id}` })
       qids.add(q.id)
     }
+    // A misspelled column reads as null and silently fails the rule for every row (cek terpasang: a reject rule sent
+    // a whole table to Baris gagal). Schemaful sources know their columns; MongoDB documents may lack a field.
+    if (!sourceIsMongo) {
+      for (const q of quality) {
+        for (const f of new Set(q.expr.fields.map((p) => p[0]))) {
+          if (!findColumn(source, f) && !processors.some((p) => p.writes.some((w) => splitPath(w)[0] === f)))
+            errors.push({ table: tk, column: f, message: `Aturan kualitas "${q.name}": kolom ${f} tidak ada di tabel ${tk}` })
+        }
+      }
+    }
     const ids = new Set<string>()
     for (const p of mapping.processors) {
       if (ids.has(p.id)) errors.push({ table: tk, message: `ID processor ganda: ${p.id}` })
