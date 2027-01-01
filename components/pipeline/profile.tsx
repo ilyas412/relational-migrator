@@ -45,6 +45,13 @@ interface ProfileResult {
 
 const FULL_MAX = [100_000, 1_000_000]
 
+/** Hasil profil terakhir satu tabel, disimpan editor supaya tidak hilang saat pindah tab. */
+export interface ProfileSnapshot {
+  result: ProfileResult
+  /** definisi (JSON) saat profil dibuat; beda dengan sekarang = basi */
+  lastRun: string
+}
+
 /** Profil data satu tabel (docs/rancangan/profil-data.md). Viewer melihat jumlah saja, tanpa nilai. */
 export function ProfilePanel({
   sourceConnectionId,
@@ -52,19 +59,23 @@ export function ProfilePanel({
   definition,
   table,
   disabledReason,
+  saved,
+  onSaved,
 }: {
   sourceConnectionId: string
   targetConnectionId: string
   definition: PipelineDefinition
   table: string
   disabledReason?: string | null
+  saved?: ProfileSnapshot
+  onSaved: (snapshot: ProfileSnapshot) => void
 }) {
   const [mode, setMode] = React.useState("sample")
-  const [result, setResult] = React.useState<ProfileResult | null>(null)
+  const result = saved?.result ?? null
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
   const defJson = JSON.stringify(definition)
-  const [lastRun, setLastRun] = React.useState<string | null>(null)
+  const lastRun = saved?.lastRun ?? null
   const stale = lastRun !== null && lastRun !== defJson
 
   const run = async () => {
@@ -82,8 +93,7 @@ export function ProfilePanel({
           ...(full ? { maxRows: Number(mode) } : {}),
         },
       })
-      setResult(res)
-      setLastRun(defJson)
+      onSaved({ result: res, lastRun: defJson })
     } catch (err) {
       setError(errorMessage(err))
     } finally {
