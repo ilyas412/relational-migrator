@@ -1181,6 +1181,14 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
     }
   }
 
+  async deleteOlderThan(plan: TargetTablePlan, column: string, cutoff: Date): Promise<number> {
+    const ref = qualifiedMs(await this.schemaOf(plan), plan.name)
+    const [r] = await this.query<{ N: number }>(`DELETE FROM ${ref} WHERE ${quoteMs(column)} < @p0; SELECT @@ROWCOUNT AS N`, [
+      { type: sql.DateTimeOffset(7), value: cutoff },
+    ])
+    return Number(r?.N ?? 0)
+  }
+
   async swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void> {
     const schema = await this.schemaOf(plan)
     const old = `${plan.name}__rm_old`.slice(0, 128)

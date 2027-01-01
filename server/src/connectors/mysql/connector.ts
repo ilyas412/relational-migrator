@@ -1174,6 +1174,13 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     await pool.query(`TRUNCATE TABLE ${ref}`)
   }
 
+  async deleteOlderThan(plan: TargetTablePlan, column: string, cutoff: Date): Promise<number> {
+    const ref = qualifiedMy(plan.namespace ?? this.cfg.database, plan.name)
+    // session time zone is UTC; canonical timestamps are stored as UTC DATETIME(6)
+    const [r] = await this.getPool().query(`DELETE FROM ${ref} WHERE ${quoteId(column)} < ?`, [cutoff.toISOString().replace("T", " ").replace("Z", "")])
+    return (r as { affectedRows?: number }).affectedRows ?? 0
+  }
+
   async swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void> {
     const pool = this.getPool()
     const db = plan.namespace ?? this.cfg.database

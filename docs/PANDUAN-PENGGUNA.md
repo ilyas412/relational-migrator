@@ -11,7 +11,7 @@ Cara memasang Portage di server ada di [PEMASANGAN.md](PEMASANGAN.md). Panduan i
 1. [Istilah singkat](#1-istilah-singkat)
 2. [Membuat akun admin pertama](#2-membuat-akun-admin-pertama)
 3. [Menambah koneksi database](#3-menambah-koneksi-database)
-4. [Membuat pipeline: tabel, masking, filter](#4-membuat-pipeline-tabel-masking-filter) (termasuk profil data dan aturan kualitas)
+4. [Membuat pipeline: tabel, masking, filter](#4-membuat-pipeline-tabel-masking-filter) (termasuk profil data, aturan kualitas, dan riwayat perubahan)
 5. [Menjalankan job Snapshot + CDC](#5-menjalankan-job-snapshot--cdc)
 6. [Membaca status job dan lag](#6-membaca-status-job-dan-lag)
 7. [Menjeda dan melanjutkan job](#7-menjeda-dan-melanjutkan-job)
@@ -169,6 +169,27 @@ di detail job, tab **Tabel → Metrik per tahap**.
 
 Update yang ditolak tidak ditulis, jadi target tetap menyimpan versi sebelumnya. Aturan hanya melihat satu baris;
 syarat antarbaris (misalnya unik) belum bisa.
+
+**Riwayat perubahan.** Buka tab **Riwayat** untuk tabel terpilih, lalu nyalakan **Simpan riwayat perubahan**.
+Setiap insert, update, dan delete dari CDC juga ditulis ke tabel riwayat di target (bawaan `<nama target>_riwayat`):
+
+- `rm_op`: operasi.
+- `rm_commit_at`: waktu commit di sumber.
+- `rm_key`: kunci baris.
+- `rm_before` dan `rm_after`: nilai sebelum dan sesudah, dalam JSON. Masking dan processor lain tetap berlaku.
+
+Baris snapshot tidak dicatat karena bukan perubahan. Baris yang dibuang filter atau ditolak aturan kualitas juga
+tidak dicatat. Job yang lanjut dari checkpoint (sesudah jeda, koneksi putus, atau restart) tidak membuat baris
+ganda. **Masa simpan** (hari, 0 = selamanya) menghapus baris yang lebih tua setiap jam selama job CDC berjalan.
+"Ulangi snapshot" tidak mengosongkan riwayat.
+
+Nilai sebelum bergantung pada sumber:
+
+- **PostgreSQL**: hanya bila tabel memakai `REPLICA IDENTITY FULL`. Perintahnya tampil di Cek rencana.
+- **MySQL**: lengkap (`binlog_row_image=FULL`).
+- **SQL Server**: lengkap.
+- **MongoDB**: tidak ada. Delete hanya berisi kunci.
+- **Oracle**: tidak ada. Beberapa perubahan baris yang sama dalam satu transaksi menjadi satu baris riwayat. Tabel Oracle dengan riwayat dibaca per transaksi, jadi CDC-nya lebih lambat daripada tanpa riwayat.
 
 **Cek rencana.** Klik **Cek rencana** sebelum menyimpan. Portage memeriksa pemetaan, tipe kolom, perintah pembuatan tabel di target, dan prasyarat sumber. Nyalakan **Periksa prasyarat CDC** bila pipeline akan dipakai dengan CDC.
 

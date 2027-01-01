@@ -1694,6 +1694,106 @@ async function qualityScenario(disturb: "none" | "jeda" | "putus" | "mati"): Pro
   )
 }
 
+/**
+ * Riwayat perubahan (docs/rancangan/riwayat-perubahan.md): kt_items dengan riwayat (note dimasking). Skrip menulis
+ * insert/update/delete yang dihitung sendiri. Setiap perubahan satu transaksi, jadi juga satu baris riwayat di Oracle
+ * (efek bersih per transaksi). Gangguan di tengah. LOLOS: kt_items sama (tanpa note), jumlah baris riwayat per operasi
+ * untuk id skenario = jumlah perubahan yang ditulis (tanpa ganda walau dibaca ulang dari checkpoint), note termasking.
+ */
+async function historyScenario(disturb: "none" | "jeda" | "putus" | "mati"): Promise<Outcome> {
+  const itemsKey = tableKey(srcEng, SRC_DB, "kt_items")
+  const noteField = srcEng === "ora" ? "NOTE" : "note"
+  const ctx = await setupJob({
+    rows: 2000,
+    editDefinition: (def) => {
+      const t = def.tables.find((x: any) => x.source === itemsKey)
+      t.history = { enabled: true, retentionDays: 30 }
+      t.processors = [...(t.processors ?? []), { id: "mask_note", kind: "mask", enabled: true, field: noteField, mode: "full" }]
+    },
+  })
+  const inserted: number[] = []
+  const deleted = new Set<number>()
+  let updates = 0
+  let rounds = 0
+  let writing = true
+  const writer = (async () => {
+    while (writing) {
+      const r = rounds++
+      const ins = newIds(3)
+      await insertRows(srcEng, SRC_DB, "kt_items", ins.map((i) => item(i, { note: `riwayat ${i}` })))
+      inserted.push(...ins)
+      // update two earlier rows (not deleted), one statement each
+      const alive = inserted.filter((i) => !deleted.has(i) && !ins.includes(i))
+      for (const id of alive.slice(-2)) {
+        await updateRows(srcEng, SRC_DB, "kt_items", [id], { qty: 7000 + r, note: `ubah ${r}` })
+        updates++
+      }
+      // delete the oldest live row once enough exist
+      if (alive.length > 6) {
+        await deleteRows(srcEng, SRC_DB, "kt_items", [alive[0]])
+        deleted.add(alive[0])
+      }
+      await sleep(250)
+    }
+  })()
+  try {
+    await sleep(2500)
+    if (disturb === "jeda") {
+      await api("POST", `/api/jobs/${ctx.jobId}/pause`)
+      await waitFor("job dijeda", 120_000, async () => (await jobDetail(ctx.jobId)).job.status === "paused")
+      await sleep(3000)
+      await api("POST", `/api/jobs/${ctx.jobId}/resume`)
+    } else if (disturb === "putus") await cutSourceConnections()
+    else if (disturb === "mati") await killApi()
+    await sleep(4000)
+  } finally {
+    writing = false
+    await writer.catch(() => {})
+  }
+  await waitCdc(ctx.jobId)
+  const cols = ITEM_COLS.filter((c) => c !== "note")
+  const d = await waitSame("kt_items", cols, 10 * 60_000)
+  const mine = new Set(inserted.map(String))
+  const want = { insert: inserted.length, update: updates, delete: deleted.size }
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  const get = (r: Row, k: string) => r[Object.keys(r).find((x) => same(x, k)) ?? k]
+  const json = (v: unknown) => (typeof v === "string" ? JSON.parse(v) : v) as Row | null
+  let got: Record<string, number> = {}
+  let unmasked = 0
+  const until = Date.now() + 3 * 60_000
+  while (Date.now() < until) {
+    const rows = await readAll(tgtEng, TGT_DB, "kt_items_riwayat")
+    got = { insert: 0, update: 0, delete: 0 }
+    unmasked = 0
+    for (const r of rows) {
+      const key = json(get(r, "rm_key"))
+      const id = key ? String(Object.values(key)[0]) : ""
+      if (!mine.has(id)) continue
+      const op = String(get(r, "rm_op"))
+      got[op] = (got[op] ?? 0) + 1
+      for (const side of ["rm_before", "rm_after"]) {
+        const v = json(get(r, side))
+        const note = v ? get(v, "note") : null
+        if (typeof note === "string" && !/^\*+$/.test(note)) unmasked++
+      }
+    }
+    if (got.insert >= want.insert && got.update >= want.update && got.delete >= want.delete) break
+    await sleep(3000)
+  }
+  const countsOk = got.insert === want.insert && got.update === want.update && got.delete === want.delete
+  const h = await health(ctx.jobId)
+  const ok = d.ok && countsOk && unmasked === 0
+  const what = disturb === "none" ? "" : disturb === "jeda" ? " (dijeda lalu dilanjutkan)" : disturb === "putus" ? " (koneksi sumber diputus)" : " (proses dibunuh)"
+  return judge(
+    ok,
+    h,
+    ok
+      ? `riwayat perubahan${what}: ${want.insert} insert, ${want.update} update, ${want.delete} delete tercatat tepat sekali; note termasking; ${rounds} putaran`
+      : `riwayat tidak sesuai${what}: ${d.ok ? "" : "kt_items berbeda; "}riwayat ${JSON.stringify(got)} vs ditulis ${JSON.stringify(want)}${unmasked ? `; ${unmasked} nilai note tidak termasking` : ""}`,
+    { d, want, got, unmasked, rounds }
+  )
+}
+
 const scenarios: Scenario[] = [
   // ── DDL di sumber saat CDC berjalan
   {
@@ -2431,6 +2531,26 @@ const scenarios: Scenario[] = [
     id: "aturan_massal_mati",
     title: "Aturan massal: proses aplikasi dibunuh (kill -9) saat CDC",
     run: () => rulesScenario("mati"),
+  },
+  {
+    id: "riwayat",
+    title: "Riwayat perubahan: setiap insert/update/delete CDC tercatat sekali, termasking",
+    run: () => historyScenario("none"),
+  },
+  {
+    id: "riwayat_jeda",
+    title: "Riwayat perubahan: job dijeda dan dilanjutkan saat sumber ditulis",
+    run: () => historyScenario("jeda"),
+  },
+  {
+    id: "riwayat_putus",
+    title: "Riwayat perubahan: koneksi sumber diputus paksa saat CDC (dibaca ulang dari checkpoint)",
+    run: () => historyScenario("putus"),
+  },
+  {
+    id: "riwayat_mati",
+    title: "Riwayat perubahan: proses aplikasi dibunuh (kill -9) saat CDC",
+    run: () => historyScenario("mati"),
   },
   {
     id: "kualitas",

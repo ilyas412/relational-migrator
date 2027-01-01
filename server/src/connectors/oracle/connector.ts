@@ -958,8 +958,10 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     resources: CdcResources
     onTransaction: (tx: CdcTransaction) => Promise<void>
     onIdle?: (info: { position?: CdcPosition }) => void
+    exactTables?: string[]
   }): Promise<CdcStream> {
     return startOracleStream({
+      exactTables: ctx.exactTables,
       cfg: this.cfg,
       connector: this,
       from: ctx.from,
@@ -1161,6 +1163,14 @@ export class OracleConnector implements SourceConnector, TargetConnector {
         return
       }
       await conn.execute(`TRUNCATE TABLE ${ref}`)
+    })
+  }
+
+  async deleteOlderThan(plan: TargetTablePlan, column: string, cutoff: Date): Promise<number> {
+    const ref = qualifiedOra(await this.schemaOf(plan), plan.name)
+    return this.withConn(async (conn) => {
+      const r = await conn.execute(`DELETE FROM ${ref} WHERE ${quoteOra(column)} < :c`, { c: cutoff }, { autoCommit: true })
+      return r.rowsAffected ?? 0
     })
   }
 

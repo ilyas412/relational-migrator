@@ -86,6 +86,8 @@ export interface ChangeEvent {
   before?: Row | null
   /** Key columns of the row (delete/update without full before image). */
   key?: Row | null
+  /** Set by the engine for tables with change history: deterministic event id and source commit time. */
+  rm?: { id: string; commitMs: number | null }
 }
 
 export interface CdcTransaction {
@@ -222,6 +224,11 @@ export interface SourceConnector {
      * `position` (when given) is a later, safe resume point: an idle job can checkpoint it so the source frees its log.
      */
     onIdle?: (info: { position?: CdcPosition }) => void
+    /**
+     * Source tables (keys) whose events must carry the row state of their own commit, not a later one (change
+     * history). A source that batches several commits into one read (Oracle) reads these per commit.
+     */
+    exactTables?: string[]
   }): Promise<CdcStream>
   /** Measures the source log ahead of the job; `read` is the last position delivered, `applied` the last checkpoint. */
   cdcBacklog?(ctx: { resources: CdcResources; read: CdcPosition | null; applied: CdcPosition | null }): Promise<CdcBacklog>
@@ -349,6 +356,8 @@ export interface TargetConnector {
   /** Changes the type of existing target columns (source column widened while CDC runs). */
   alterColumnTypes?(plan: TargetTablePlan, columns: TargetColumn[]): Promise<void>
   clearTable(plan: TargetTablePlan): Promise<void>
+  /** Riwayat perubahan: deletes rows whose `column` (timestamp) is older than `cutoff`; returns how many. */
+  deleteOlderThan?(plan: TargetTablePlan, column: string, cutoff: Date): Promise<number>
   /** Replaces `plan` with the fully loaded `shadow` table atomically (fullRefresh). */
   swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void>
   /** Writes ops in order (one transaction for relational targets). */

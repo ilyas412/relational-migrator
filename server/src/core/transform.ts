@@ -227,6 +227,10 @@ export async function transformEvents(table: CompiledTable, events: ChangeEvent[
   for (let i = 0; i < events.length; i++) {
     const ev = events[i]
     const emit = (op: WriteOp) => result.ops.push({ op, eventIndex: i })
+    // riwayat perubahan: baris sesudah (termapping) dan apakah event ini diterapkan tanpa galat
+    let histAfter: Row | null = null
+    let failed = false
+    const opsBefore = result.ops.length
     try {
       // fullRefresh tables are copied by snapshot; CDC events are ignored.
       if (strategy === "fullRefresh" && ctx.phase === "cdc") {
@@ -262,6 +266,7 @@ export async function transformEvents(table: CompiledTable, events: ChangeEvent[
           mapping.in++
           const mapped = mapRecord(table, rec)
           mapping.out++
+          histAfter = mapped
           if (targetIsMongo) {
             if (strategy === "rowHash") {
               const hash = rowHash(table, row)
@@ -329,6 +334,7 @@ export async function transformEvents(table: CompiledTable, events: ChangeEvent[
       mapping.in++
       const mapped = mapRecord(table, rec)
       mapping.out++
+      histAfter = mapped
 
       if (table.embed) {
         const parentId = parentIdOf(table, after)
@@ -363,10 +369,65 @@ export async function transformEvents(table: CompiledTable, events: ChangeEvent[
         for (const c of childRows(table, rec, pk)) emit({ kind: "replaceChildren", table: c.table, parentKey: c.parentKey, rows: c.rows })
       }
     } catch (err) {
+      failed = true
       const stage = err instanceof StageError ? err.stage : "mapping"
       if (stage === "mapping") mapping.errors++
       result.errors.push({ eventIndex: i, stage, message: (err as Error).message })
+    } finally {
+      // only what was applied (not filtered, rejected, or failed) goes into the history; `continue` also ends here
+      if (table.history && ev.rm && ctx.phase === "cdc" && !failed && result.ops.length > opsBefore && ev.op !== "truncate") {
+        try {
+          emit(historyOp(table, ev, histAfter))
+        } catch (err) {
+          result.errors.push({ eventIndex: i, stage: "riwayat", message: `Riwayat perubahan: ${(err as Error).message}` })
+        }
+      }
     }
   }
   return result
+}
+
+/** Baris sumber lewat processor (tanpa metrik, supaya tidak dihitung dua kali) dan pemetaan; null bila tersaring/gagal. */
+function mapForHistory(table: CompiledTable, row: Row): Row | null {
+  try {
+    let rec: Row | null = row
+    for (const p of table.processors) {
+      rec = p.apply(rec)
+      if (rec === null) return null
+    }
+    return mapRecord(table, rec)
+  } catch {
+    return null
+  }
+}
+
+function historyOp(table: CompiledTable, ev: ChangeEvent, after: Row | null): WriteOp {
+  const h = table.history!
+  const c = h.cols
+  const srcKey = table.hasKey ? sourceKeyOf(table, ev) : null
+  const key = srcKey ? targetKey(table, srcKey) : null
+  const before = ev.before ? mapForHistory(table, ev.before) : null
+  const op = ev.op as "insert" | "update" | "delete"
+  const commitMs = ev.rm!.commitMs
+  if (table.targetType === "mongodb") {
+    return {
+      kind: "replaceDoc",
+      table: h.plan.id,
+      id: ev.rm!.id,
+      doc: { [c.op]: op, [c.commitAt]: commitMs ? new Date(commitMs) : null, [c.key]: key, [c.before]: before, [c.after]: op === "delete" ? null : after },
+    }
+  }
+  return {
+    kind: "upsert",
+    table: h.plan.id,
+    keyColumns: [c.id],
+    row: {
+      [c.id]: ev.rm!.id,
+      [c.op]: op,
+      [c.commitAt]: commitMs ? coerce(new Date(commitMs), "timestamptz") : null,
+      [c.key]: key ? toPlainJson(key) : null,
+      [c.before]: before ? toPlainJson(before) : null,
+      [c.after]: op !== "delete" && after ? toPlainJson(after) : null,
+    },
+  }
 }

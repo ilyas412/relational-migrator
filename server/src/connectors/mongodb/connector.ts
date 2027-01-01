@@ -578,6 +578,12 @@ export class MongoConnector implements SourceConnector, TargetConnector {
     await db.collection(plan.name).deleteMany({})
   }
 
+  async deleteOlderThan(plan: TargetTablePlan, column: string, cutoff: Date): Promise<number> {
+    const db = await this.db()
+    const r = await db.collection(plan.name).deleteMany({ [column]: { $lt: cutoff } })
+    return r.deletedCount ?? 0
+  }
+
   async swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void> {
     const db = await this.db()
     await db.collection(shadow.name).rename(plan.name, { dropTarget: true })
