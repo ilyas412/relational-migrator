@@ -189,7 +189,7 @@ Nilai sebelum bergantung pada sumber:
 - **MySQL**: lengkap (`binlog_row_image=FULL`).
 - **SQL Server**: lengkap.
 - **MongoDB**: tidak ada. Delete hanya berisi kunci.
-- **Oracle**: tidak ada. Beberapa perubahan baris yang sama dalam satu transaksi menjadi satu baris riwayat.
+- **Oracle**: tidak ada. Beberapa perubahan baris yang sama dalam satu transaksi menjadi satu baris riwayat. Tabel Oracle dengan riwayat dibaca per transaksi, jadi CDC-nya lebih lambat daripada tanpa riwayat.
 
 **Cek rencana.** Klik **Cek rencana** sebelum menyimpan. Portage memeriksa pemetaan, tipe kolom, perintah pembuatan tabel di target, dan prasyarat sumber. Nyalakan **Periksa prasyarat CDC** bila pipeline akan dipakai dengan CDC.
 

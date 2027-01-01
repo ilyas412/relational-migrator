@@ -87,6 +87,8 @@ export interface OracleStreamOptions {
   pdb: string | null
   onTransaction: (tx: CdcTransaction) => Promise<void>
   onIdle?: (info: { position?: CdcPosition }) => void
+  /** tables read at each transaction's own commit, never grouped (change history needs every intermediate state) */
+  exactTables?: string[]
 }
 
 const big = (v: unknown) => BigInt(String(v ?? "0"))
@@ -98,6 +100,7 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
   let stopped = false
   let wake: (() => void) | null = null
   const tables = new Map(o.tables.map((t) => [t.key, t]))
+  const exact = new Set(o.exactTables ?? [])
 
   const finish = async () => {
     try {
@@ -611,8 +614,11 @@ export async function startOracleStream(o: OracleStreamOptions): Promise<CdcStre
         const p = takeCommit(h.xid, h.scn, h.ts)
         if (!p) continue
         emitted = true
-        if (p.records.some((r) => r.op === OP.DDL)) {
-          // TRUNCATE / ALTER TABLE: the transactions before it are applied first, then this one on its own
+        // DDL (TRUNCATE / ALTER TABLE), or a table with change history: rows read at a later commit of the group
+        // would record values of the future, and a ROWID reused by a later insert would show up as an update of the
+        // new row (QA riwayat-perubahan ora-pg). Those transactions are applied on their own, read at their commit
+        if (p.records.some((r) => r.op === OP.DDL || exact.has(r.key))) {
+          // the transactions before it are applied first, then this one on its own
           await flushGroup(group)
           group = []
           await flushGroup([p])

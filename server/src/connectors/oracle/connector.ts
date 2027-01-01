@@ -959,8 +959,10 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     resources: CdcResources
     onTransaction: (tx: CdcTransaction) => Promise<void>
     onIdle?: (info: { position?: CdcPosition }) => void
+    exactTables?: string[]
   }): Promise<CdcStream> {
     return startOracleStream({
+      exactTables: ctx.exactTables,
       cfg: this.cfg,
       connector: this,
       from: ctx.from,

@@ -83,6 +83,11 @@ Cek rencana memberi peringatan per tabel sesuai sumber. Tab Riwayat di editor me
 ## Batasan
 - Riwayat dimulai saat CDC. Perubahan sebelum snapshot tabel selesai tidak ada.
 - Oracle dan MongoDB tanpa nilai sebelum. Urutan perubahan di dalam satu transaksi Oracle tidak terlihat.
+- Oracle: CDC biasanya membaca ulang baris sekali untuk sekelompok transaksi (hingga 1000, pada commit terakhir
+  kelompok). Itu aman untuk tabel utama (hasil akhirnya sama), tetapi riwayat akan mencatat nilai dari commit
+  berikutnya, dan ROWID yang dipakai ulang sesudah delete tampak sebagai update baris baru. Karena itu tabel dengan
+  riwayat dibaca per transaksi, pada commit-nya sendiri (opsi `exactTables` di `streamChanges`). Akibatnya CDC Oracle
+  untuk tabel itu lebih lambat (kira-kira kecepatan tanpa pengelompokan, ±200 transaksi kecil/dtk di VM uji).
 - Tabel riwayat tidak diubah otomatis saat kolom sumber berubah, karena isinya JSON.
 - Masa simpan dijalankan oleh job yang berjalan. Job yang dijeda atau selesai tidak menghapus riwayat lama.
 - Tabel array MongoDB (anak) dan tabel embed tidak punya riwayat sendiri; perubahan induk memuat dokumen utuh.
