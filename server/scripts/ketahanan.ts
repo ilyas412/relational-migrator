@@ -688,6 +688,11 @@ async function seed(rows: number, logs = 100) {
 
 /** target SQL Server: tabel → kolom berjenis json/array/document menurut rencana job terakhir (setupJob) */
 const msJsonCols = new Map<string, Set<string>>()
+function setJsonCols(plan: any) {
+  msJsonCols.clear()
+  for (const t of plan.tables ?? [])
+    msJsonCols.set(String(t.target).split(".").pop()!, new Set(t.columns.filter((c: any) => ["json", "array", "document"].includes(c.type)).map((c: any) => c.name)))
+}
 async function readAll(eng: Eng, db: string, table: string): Promise<Row[]> {
   if (eng === "pg") return pgDo(db, async (c) => (await c.query(`SELECT * FROM "${table}"`)).rows)
   if (eng === "my") return myDo(db, async (c) => (await c.query(`SELECT * FROM \`${table}\``))[0] as Row[])
@@ -1050,15 +1055,18 @@ async function setupJob(opts: { rows?: number; settings?: Row; tables?: string[]
   ctx.definition = draft.definition
   const plan = await api("POST", "/api/pipelines/plan", { sourceConnectionId: ctx.ids.src, targetConnectionId: ctx.ids.tgt, definition: draft.definition })
   if (plan.errors?.length) throw Object.assign(new Error(`rencana pipeline error: ${JSON.stringify(plan.errors).slice(0, 800)}`), { planErrors: plan.errors })
-  msJsonCols.clear()
-  for (const t of plan.tables ?? [])
-    msJsonCols.set(String(t.target).split(".").pop()!, new Set(t.columns.filter((c: any) => ["json", "array", "document"].includes(c.type)).map((c: any) => c.name)))
+  setJsonCols(plan)
   const { pipeline } = await api("POST", "/api/pipelines", { name: `kt ${arah} ${current}`, sourceConnectionId: ctx.ids.src, targetConnectionId: ctx.ids.tgt, definition: draft.definition })
   ctx.ids.pipeline = pipeline.id
   if (opts.preJob) await opts.preJob()
   const created = await api("POST", "/api/jobs", { name: `kt ${arah} ${current}`, pipelineId: pipeline.id, mode: "snapshot_cdc", start: true, settings: { autoValidate: "none", ...(opts.settings ?? {}) } })
   ctx.jobId = ctx.ids.job = created.job.id
-  if (opts.waitCdcPhase !== false) await waitCdc(ctx.jobId)
+  if (opts.waitCdcPhase !== false) {
+    await waitCdc(ctx.jobId)
+    // job membaca ulang skema sumber (Mongo: sampel acak baru) dan menyimpannya ke cache koneksi: jenis kolom yang
+    // benar-benar ditulis job ada di rencana sesudah ini, bukan di rencana sebelum job dibuat
+    setJsonCols(await api("POST", "/api/pipelines/plan", { sourceConnectionId: ctx.ids.src, targetConnectionId: ctx.ids.tgt, definition: ctx.definition }))
+  }
   return ctx
 }
 
