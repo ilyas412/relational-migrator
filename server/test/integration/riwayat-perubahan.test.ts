@@ -103,7 +103,7 @@ describe("Riwayat perubahan: PostgreSQL → PostgreSQL", () => {
       await waitFor(async () => (await n("SELECT count(*)::int AS n FROM pelanggan WHERE id > 2000")) > 30, slow(60_000), "sebagian tertulis")
       await server.kill()
       await writer
-      server = await startServer(META, PORT, ENV)
+      server = await startServer(META, PORT, ENV, false)
       await login()
       await waitFor(async () => (await n("SELECT count(*)::int AS n FROM pelanggan WHERE id > 2000")) === 200, slow(180_000), "200 baris sesudah restart")
       await waitFor(async () => (await n("SELECT count(*)::int AS n FROM pelanggan_riwayat WHERE rm_op = 'insert' AND (rm_key->>'id')::int > 2000")) >= 200, slow(60_000), "riwayat 200 insert")
