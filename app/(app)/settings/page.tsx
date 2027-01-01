@@ -34,9 +34,10 @@ import { Checkbox, Field, Input, Select } from "@/components/ui/form"
 import { Alert, DataTable, Skeleton, Spinner, Tabs } from "@/components/ui/misc"
 import { useToast } from "@/components/ui/toast"
 import { NotificationsTab } from "@/components/settings/notifications"
+import { AiSettingsTab } from "@/components/settings/ai"
 import { UserAccessFields, accessLabel } from "@/components/settings/user-access"
 
-type Tab = "profile" | "users" | "notifications" | "audit" | "workers"
+type Tab = "profile" | "users" | "notifications" | "ai" | "audit" | "workers"
 
 function ProfileTab() {
   const user = useUser()
@@ -713,6 +714,7 @@ export default function SettingsPage() {
       ? [
           { value: "users" as Tab, label: "Pengguna" },
           { value: "notifications" as Tab, label: "Notifikasi & jadwal" },
+          { value: "ai" as Tab, label: "AI" },
           { value: "audit" as Tab, label: "Audit log" },
         ]
       : []),
@@ -722,12 +724,13 @@ export default function SettingsPage() {
     <>
       <PageHeader
         title="Pengaturan"
-        description="Akun, pengguna, notifikasi, audit, dan worker."
+        description="Akun, pengguna, notifikasi, AI, audit, dan worker."
       />
       <Tabs value={tab} onChange={setTab} items={items} className="mb-5" />
       {tab === "profile" && <ProfileTab />}
       {tab === "users" && isAdmin && <UsersTab />}
       {tab === "notifications" && isAdmin && <NotificationsTab />}
+      {tab === "ai" && isAdmin && <AiSettingsTab />}
       {tab === "audit" && isAdmin && <AuditTab />}
       {tab === "workers" && <WorkersTab />}
     </>

@@ -24,6 +24,7 @@ import type {
   TargetConnector,
   TargetTablePlan,
   WriteOp,
+  SqlObject,
 } from "../types.js"
 import { PgTypeRegistry, builtinPgTypes, canonicalToPg, pgToCanonical, qualified, quoteIdent } from "./types.js"
 import { startPgStream } from "./cdc.js"
@@ -1373,6 +1374,47 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     const pool = await this.getPool()
     const r = await pool.query(`DELETE FROM ${qualified(plan.namespace, plan.name)} WHERE ${quoteIdent(column)} < $1`, [cutoff])
     return r.rowCount ?? 0
+  }
+
+  async listSqlObjects(): Promise<SqlObject[]> {
+    const pool = await this.getPool()
+    const schemas = this.cfg.options.schemas?.filter(Boolean)
+    const params: unknown[] = [SYSTEM_SCHEMAS]
+    let filter = ""
+    if (schemas?.length) {
+      params.push(schemas)
+      filter = " AND n.nspname = ANY($2)"
+    }
+    const noExt = (cls: string, col: string) => `NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid = '${cls}'::regclass AND d.objid = ${col} AND d.deptype = 'e')`
+    const { rows } = await pool.query<{ id: string; kind: SqlObject["kind"]; ns: string; name: string }>(
+      `SELECT c.oid::text AS id, CASE c.relkind WHEN 'v' THEN 'view' ELSE 'materialized_view' END AS kind, n.nspname AS ns, c.relname AS name
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE c.relkind IN ('v', 'm') AND n.nspname <> ALL($1) AND n.nspname NOT LIKE 'pg\\_%'${filter} AND ${noExt("pg_class", "c.oid")}
+       UNION ALL
+       SELECT p.oid::text, CASE p.prokind WHEN 'p' THEN 'procedure' ELSE 'function' END, n.nspname,
+              p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE p.prokind IN ('f', 'p') AND n.nspname <> ALL($1) AND n.nspname NOT LIKE 'pg\\_%'${filter} AND ${noExt("pg_proc", "p.oid")}
+        ORDER BY 3, 4`,
+      params
+    )
+    return rows.map((r) => ({ id: r.id, kind: r.kind, namespace: r.ns, name: r.name }))
+  }
+
+  async sqlObjectDefinition(obj: SqlObject): Promise<string | null> {
+    if (!/^\d+$/.test(obj.id)) return null
+    const pool = await this.getPool()
+    if (obj.kind === "view" || obj.kind === "materialized_view") {
+      const { rows } = await pool.query<{ ns: string; name: string; def: string; m: boolean }>(
+        `SELECT n.nspname AS ns, c.relname AS name, pg_get_viewdef(c.oid, true) AS def, c.relkind = 'm' AS m
+           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.oid = $1::oid AND c.relkind IN ('v', 'm')`,
+        [obj.id]
+      )
+      const r = rows[0]
+      return r ? `CREATE ${r.m ? "MATERIALIZED VIEW" : "VIEW"} ${qualified(r.ns, r.name)} AS\n${r.def}` : null
+    }
+    const { rows } = await pool.query<{ def: string }>("SELECT pg_get_functiondef(p.oid) AS def FROM pg_proc p WHERE p.oid = $1::oid AND p.prokind IN ('f', 'p')", [obj.id])
+    return rows[0]?.def ?? null
   }
 
   async swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void> {

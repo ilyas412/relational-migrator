@@ -50,6 +50,7 @@ import { useToast } from "@/components/ui/toast"
 import { DbIcon } from "@/components/db"
 import { ConnectionFormDialog } from "@/components/connection-form"
 import { PrerequisiteList } from "@/components/prerequisites"
+import { AiConvertCard } from "@/components/connection/ai-convert"
 
 function flatten(
   cols: ColumnDef[],
@@ -650,6 +651,7 @@ export default function ConnectionDetailPage() {
               )
             )}
           </Card>
+          {canEdit && conn.type !== "mongodb" && <AiConvertCard connectionId={conn.id} sourceType={conn.type} />}
         </div>
       </div>
 

@@ -13,6 +13,7 @@ import { jobRoutes } from "../jobs/routes.js"
 import { dashboardRoutes } from "../dashboard/routes.js"
 import { notificationRoutes } from "../notifications/routes.js"
 import { settingsRoutes } from "../settings/routes.js"
+import { aiRoutes } from "../ai/routes.js"
 import { pool } from "../db/pool.js"
 import { log } from "../logger.js"
 import { config } from "../config.js"
@@ -104,6 +105,7 @@ export async function buildServer(): Promise<FastifyInstance> {
   await app.register(dashboardRoutes)
   await app.register(notificationRoutes)
   await app.register(settingsRoutes)
+  await app.register(aiRoutes)
   return app
 }
 

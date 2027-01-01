@@ -454,3 +454,32 @@ Semua halaman bisa dipakai di layar HP. Menu dibuka dengan tombol ☰ di kanan a
 </p>
 
 Membuat pipeline lebih nyaman di layar lebar karena editor pemetaannya padat; memantau, menjeda, dan melanjutkan job nyaman dari HP.
+
+## Konversi SQL dengan AI
+
+Fitur ini membuat draf view, prosedur, fungsi, atau query di dialek database lain dengan Claude (Anthropic). Bawaannya
+mati.
+
+**Admin:**
+
+1. Buka Pengaturan → **AI**.
+2. Nyalakan sakelar, pilih model (bawaan Claude Opus 5.5), lalu isi kunci API Anthropic.
+3. Kunci disimpan terenkripsi dan tidak pernah ditampilkan lagi. Isi kolom hanya untuk mengganti kunci, atau klik
+   **Hapus kunci**.
+
+Biaya pemakaian ditagihkan ke akun kunci tersebut.
+
+**Operator**, di halaman koneksi sumber (bukan MongoDB), kartu **Konversi SQL dengan AI**:
+
+1. Pilih dialek target.
+2. Klik **Muat view & prosedur**, lalu centang objek yang mau dikonversi (maks. 20). Anda juga bisa menempel query.
+3. Klik **Lihat yang akan dikirim**. Teks yang tampil adalah persis yang dikirim: instruksi, definisi SQL, dan skema
+   tabel yang dirujuk (nama kolom dan tipe). Isi baris tidak pernah dikirim.
+4. Centang persetujuan, lalu klik **Kirim dan buat draf**.
+
+Hasilnya adalah draf dengan catatan per objek tentang bagian yang tidak punya padanan persis. Periksa draf itu dan
+jalankan sendiri di target. Portage tidak menjalankannya dan tidak menyimpannya, jadi gunakan **Salin**.
+
+Kalau pilihan atau pengaturan berubah sesudah pratinjau, kiriman ditolak dan Anda diminta meninjau ulang. Setiap
+kiriman tercatat di Audit log (jumlah objek, model, token), tanpa isi SQL.
+

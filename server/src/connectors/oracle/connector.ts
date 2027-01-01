@@ -20,6 +20,7 @@ import type {
   TargetConnector,
   TargetTablePlan,
   WriteOp,
+  SqlObject,
 } from "../types.js"
 import { SnapshotSchemaChangedError } from "../types.js"
 import {
@@ -1170,6 +1171,43 @@ export class OracleConnector implements SourceConnector, TargetConnector {
       const r = await conn.execute(`DELETE FROM ${ref} WHERE ${quoteOra(column)} < :c`, { c: cutoff }, { autoCommit: true })
       return r.rowsAffected ?? 0
     })
+  }
+
+  async listSqlObjects(): Promise<SqlObject[]> {
+    const out: SqlObject[] = []
+    const kinds: Record<string, SqlObject["kind"]> = { VIEW: "view", "MATERIALIZED VIEW": "materialized_view", PROCEDURE: "procedure", FUNCTION: "function", PACKAGE: "package" }
+    for (const schema of await this.schemas()) {
+      const rows = await this.query<{ T: string; N: string }>(
+        `SELECT object_type AS T, object_name AS N FROM all_objects
+          WHERE owner = :o AND object_type IN ('VIEW', 'MATERIALIZED VIEW', 'PROCEDURE', 'FUNCTION', 'PACKAGE') ORDER BY object_name`,
+        { o: schema }
+      )
+      for (const r of rows) out.push({ id: JSON.stringify([schema, r.T, r.N]), kind: kinds[r.T], namespace: schema, name: r.N })
+    }
+    return out
+  }
+
+  async sqlObjectDefinition(obj: SqlObject): Promise<string | null> {
+    let parts: unknown
+    try {
+      parts = JSON.parse(obj.id)
+    } catch {
+      return null
+    }
+    if (!Array.isArray(parts) || parts.length !== 3 || !parts.every((x) => typeof x === "string")) return null
+    const [owner, type, name] = parts as string[]
+    if (!name || !["VIEW", "MATERIALIZED VIEW", "PROCEDURE", "FUNCTION", "PACKAGE"].includes(type)) return null
+    try {
+      const rows = await this.query<{ D: string }>(`SELECT DBMS_METADATA.GET_DDL(:t, :n, :o) AS D FROM dual`, {
+        t: type.replace(" ", "_"),
+        n: name,
+        o: owner,
+      })
+      return rows[0]?.D?.trim() ?? null
+    } catch (err) {
+      if (/ORA-31603/.test((err as Error).message)) return null
+      throw err
+    }
   }
 
   async swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void> {
