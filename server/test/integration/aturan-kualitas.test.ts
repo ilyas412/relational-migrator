@@ -71,9 +71,10 @@ describe("Aturan kualitas: PostgreSQL → PostgreSQL", () => {
         { id: "email", name: "email terisi", expression: "email != null", action: "log", thresholdCount: 10 },
       ])
       await waitCdc(id)
-      // 20 baris total negatif ditolak; 25 baris email kosong tetap ditulis
+      // 20 baris total negatif ditolak; email kosong tetap ditulis: 25 baris, kecuali 5 (kelipatan 200) yang juga
+      // bertotal negatif sehingga ikut ditolak
       await waitFor(async () => (await count(TGT)) === 980, slow(60_000), "980 baris di target")
-      expect(await count(TGT, "email IS NULL")).toBe(25)
+      expect(await count(TGT, "email IS NULL")).toBe(20)
       expect(await count(TGT, "total < 0")).toBe(0)
       const e1 = await errorsOf(id)
       expect(e1.total).toBe(20)
