@@ -2,6 +2,7 @@ import { z } from "zod"
 import { CANONICAL_TYPES } from "./canonical.js"
 import { bulkRulesSchema } from "./bulk-rules.js"
 import { qualityRuleSchema } from "./quality.js"
+import { historySchema } from "./history.js"
 
 /** Pipeline definition: how every source table maps to the target. Stored as JSON. */
 
@@ -129,6 +130,8 @@ export const tableMappingSchema = z.object({
   targetAction: z.enum(["create", "truncate", "recreate"]).default("create"),
   /** Aturan kualitas data (docs/rancangan/aturan-kualitas.md); optional so stored definitions stay unchanged. */
   quality: z.array(qualityRuleSchema).max(50).optional(),
+  /** Riwayat perubahan (docs/rancangan/riwayat-perubahan.md); optional so stored definitions stay unchanged. */
+  history: historySchema.optional(),
 })
 export type TableMapping = z.infer<typeof tableMappingSchema>
 

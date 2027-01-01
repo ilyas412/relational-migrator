@@ -1369,6 +1369,12 @@ export class PostgresConnector implements SourceConnector, TargetConnector {
     await pool.query(`TRUNCATE TABLE ${qualified(plan.namespace, plan.name)}`)
   }
 
+  async deleteOlderThan(plan: TargetTablePlan, column: string, cutoff: Date): Promise<number> {
+    const pool = await this.getPool()
+    const r = await pool.query(`DELETE FROM ${qualified(plan.namespace, plan.name)} WHERE ${quoteIdent(column)} < $1`, [cutoff])
+    return r.rowCount ?? 0
+  }
+
   async swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void> {
     const pool = await this.getPool()
     const client = await pool.connect()

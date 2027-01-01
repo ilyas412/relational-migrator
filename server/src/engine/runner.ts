@@ -9,6 +9,8 @@ import { conflictsForCompiled, sameTableMessage } from "./same-table.js"
 import type { JobSettings, TableMapping } from "../core/definition.js"
 import { transformEvents } from "../core/transform.js"
 import { ACTION_LABEL, QUALITY_STAGE, thresholdReached } from "../core/quality.js"
+import { historyEventId } from "../core/history.js"
+import { sourceKeyOf } from "../core/transform.js"
 import { decodeStorable, encodeStorable } from "../core/serde.js"
 import { createConnector, isPermissionError, isTransientError, type Connector } from "../connectors/registry.js"
 import type { CdcPosition, CdcStream, CdcTransaction, ChangeEvent, ChunkState, SnapshotPoint } from "../connectors/types.js"
@@ -474,6 +476,40 @@ export class JobRunner {
   private async listSourceKeys(): Promise<string[]> {
     const tables = this.source.listTables ? await this.source.listTables() : await this.source.introspect()
     return tables.map((t) => t.key)
+  }
+
+  /**
+   * Masa simpan riwayat perubahan (docs/rancangan/riwayat-perubahan.md): baris riwayat lebih tua dari retentionDays
+   * dihapus saat CDC mulai dan tiap RM_HISTORY_PURGE_MINUTES (bawaan 60). Gagal hanya dicatat; CDC tetap jalan.
+   */
+  private startHistoryPurge() {
+    const minutes = Number(process.env.RM_HISTORY_PURGE_MINUTES) > 0 ? Number(process.env.RM_HISTORY_PURGE_MINUTES) : 60
+    let busy = false
+    const purge = async () => {
+      if (busy || this.stop.signal.aborted) return
+      busy = true
+      try {
+        for (const t of this.compiled.tables) {
+          const h = t.history
+          if (!h?.retentionDays) continue
+          if (!this.target.deleteOlderThan) {
+            await this.log("warn", `Masa simpan riwayat ${h.plan.name} belum didukung target ini`)
+            continue
+          }
+          const cutoff = new Date(Date.now() - h.retentionDays * 86_400_000)
+          try {
+            const n = await this.target.deleteOlderThan(h.plan, h.cols.commitAt, cutoff)
+            if (n > 0) await this.log("info", `Riwayat ${h.plan.name}: ${n} baris lebih tua dari ${h.retentionDays} hari dihapus`, { table: t.key, deleted: n })
+          } catch (err) {
+            await this.log("warn", `Masa simpan riwayat ${h.plan.name} gagal dijalankan: ${(err as Error).message}. Dicoba lagi tiap ${minutes} menit.`)
+          }
+        }
+      } finally {
+        busy = false
+      }
+    }
+    void purge()
+    this.timers.push(setInterval(() => void purge(), minutes * 60_000))
   }
 
   private startNewTableChecks() {
@@ -1513,9 +1549,16 @@ export class JobRunner {
         }
         let items: { table: CompiledTable; event: ChangeEvent }[] = []
         const all: { table: CompiledTable; event: ChangeEvent }[] = []
-        const take = (tx: CdcTransaction, ev: ChangeEvent) => {
+        const take = (tx: CdcTransaction, ev: ChangeEvent, index: string) => {
           const t = this.compiled.byKey.get(ev.tableKey)
           if (!t) return
+          // riwayat perubahan: id yang sama bila transaksi ini dibaca ulang dari checkpoint
+          if (t.history && ev.op !== "truncate") {
+            ev.rm = {
+              id: historyEventId(tx.commit, index, ev.tableKey, ev.op, (t.hasKey ? sourceKeyOf(t, ev) : null) ?? ev.before ?? ev.after ?? null),
+              commitMs: tx.timestampMs || null,
+            }
+          }
           const counters = this.metrics.table(t.key)
           counters.cdcEvents++
           const point = skipPoints.get(t.key)
@@ -1527,18 +1570,19 @@ export class JobRunner {
           all.push({ table: t, event: ev })
         }
         for (const tx of txs) {
-          for (const ev of tx.events) {
+          for (const [idx, ev] of tx.events.entries()) {
             if (cascade?.cascades(ev) && this.compiled.byKey.has(ev.tableKey)) {
               // the child rows are looked up in the target: everything before this change must be written first
               if (items.length) await applyCdc(items)
               items = []
               const extra = await cascade.expand(ev, cascadeWarn)
-              for (const e of extra.before) take(tx, e)
-              take(tx, ev)
-              for (const e of extra.after) take(tx, e)
+              // cascaded child events: the parent's position plus the child's own key keeps their ids stable
+              for (const e of extra.before) take(tx, e, `${idx}<`)
+              take(tx, ev, String(idx))
+              for (const e of extra.after) take(tx, e, `${idx}>`)
               continue
             }
-            take(tx, ev)
+            take(tx, ev, String(idx))
           }
         }
         await applyCdc(items)
@@ -1633,6 +1677,7 @@ export class JobRunner {
     cdc.connectedAt = new Date().toISOString()
     cdc.state = "streaming"
     if (this.newTablesMode() !== "ignore") this.startNewTableChecks()
+    if (this.compiled.tables.some((t) => t.history?.retentionDays)) this.startHistoryPurge()
     this.timers.push(
       setInterval(() => {
         if (buffer.length) void flush()

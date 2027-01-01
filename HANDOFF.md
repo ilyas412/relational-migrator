@@ -75,6 +75,13 @@ Proyek: **Portage**, alat migrasi DB dua arah antar 5 database: PostgreSQL, MySQ
     - Penghitung `kualitas:<id>` di metrik per tahap. `Runner.checkQuality`: saat ambang tercapai, log + notifikasi `quality.violated` (sekali per aturan per run, maks sekali per jam per job + aturan) + jeda (`desired_state`).
     - Migrasi `011_quality.sql` (langganan kanal `job.failed` + `quality.violated`). Tab **Kualitas** di editor pipeline.
     - Bench `scripts/bench-kualitas.ts`: tanpa aturan setara main. Skenario ketahanan `kualitas`, `kualitas_jeda`, `kualitas_putus`, `kualitas_mati`; integrasi `aturan-kualitas.test.ts`.
+  - `fitur/riwayat-perubahan` (di atas `fitur/aturan-kualitas`): `history` per tabel {enabled, table, retentionDays} (opsional).
+    - Rencana `<target>_riwayat` (`rm_id` PK, `rm_op`, `rm_commit_at`, `rm_key`, `rm_before`, `rm_after` JSON; huruf besar di Oracle; `_id` di MongoDB). Aksi selalu `create`.
+    - `Runner` memberi `ev.rm = {id, commitMs}` di `take()`. Id = sha256(titik commit, urutan event di transaksi, tabel, op, kunci), jadi pembacaan ulang dari checkpoint menulis id yang sama (upsert/replaceDoc).
+    - `transformEvents` menulis baris riwayat di `finally` hanya untuk event CDC yang diterapkan. before/after lewat processor + pemetaan (masking berlaku).
+    - Masa simpan: `TargetConnector.deleteOlderThan` (5 konektor), saat CDC mulai dan tiap `RM_HISTORY_PURGE_MINUTES` (60).
+    - Peringatan nilai sebelum per sumber di Cek rencana. Tab **Riwayat** di editor.
+    - Tanpa migrasi. Skenario ketahanan `riwayat`, `riwayat_jeda`, `riwayat_putus`, `riwayat_mati`; integrasi `riwayat-perubahan.test.ts`.
   - Diagnosis MongoDB lokal (hanya baca), lalu atas permintaan pemilik MongoDB lokal dipensiunkan 23 Desember: lihat `laporan/deploy-fase5/LAPORAN.md`.
 - Tes: `npm run lint`, `npm run typecheck`, dan `npm test --prefix server` (unit + integrasi). Di VM pakai `TEST_SLOW_FACTOR=4`. Oracle dan SQL Server tidak hidup bersamaan, jadi `oracle.test.ts` dijalankan terpisah saat Oracle hidup.
 

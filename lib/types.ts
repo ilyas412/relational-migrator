@@ -197,6 +197,8 @@ export interface TableMapping {
   processors: ProcessorConfig[]
   /** Aturan kualitas data (docs/rancangan/aturan-kualitas.md); absent on pipelines without rules. */
   quality?: QualityRule[]
+  /** Riwayat perubahan (docs/rancangan/riwayat-perubahan.md); absent when off. */
+  history?: { enabled: boolean; table?: string; retentionDays: number }
   extraColumn?: string
   arrayTables: {
     field: string

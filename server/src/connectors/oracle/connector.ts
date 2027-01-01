@@ -1164,6 +1164,14 @@ export class OracleConnector implements SourceConnector, TargetConnector {
     })
   }
 
+  async deleteOlderThan(plan: TargetTablePlan, column: string, cutoff: Date): Promise<number> {
+    const ref = qualifiedOra(await this.schemaOf(plan), plan.name)
+    return this.withConn(async (conn) => {
+      const r = await conn.execute(`DELETE FROM ${ref} WHERE ${quoteOra(column)} < :c`, { c: cutoff }, { autoCommit: true })
+      return r.rowsAffected ?? 0
+    })
+  }
+
   async swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void> {
     const schema = await this.schemaOf(plan)
     const old = `${plan.name}__rm_old`.slice(0, 128)

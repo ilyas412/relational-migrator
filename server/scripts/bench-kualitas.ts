@@ -1,6 +1,6 @@
 /**
- * Ukur biaya aturan kualitas di transformEvents (docs/rancangan/aturan-kualitas.md): event/detik tanpa aturan,
- * 1 aturan, dan 5 aturan, PG → PG, tanpa database. Dijalankan juga di main (tanpa aturan) untuk pembanding:
+ * Ukur biaya aturan kualitas dan riwayat perubahan di transformEvents (docs/rancangan/aturan-kualitas.md,
+ * riwayat-perubahan.md): event/detik tanpa fitur, 1 dan 5 aturan, riwayat; PG → PG, tanpa database. Dijalankan juga di main (tanpa aturan) untuk pembanding:
  *   npx tsx scripts/bench-kualitas.ts [jumlah_event]
  */
 import type { TableSchema } from "../src/core/canonical.js"
@@ -40,16 +40,20 @@ const events = Array.from({ length: N }, (_, i) => ({
   after: { id: i, email: `u${i}@contoh.id`, total: i % 97 === 0 ? -1 : i, status: ["baru", "kirim", "selesai"][i % 3] },
 }))
 
-async function run(label: string, quality: unknown[] | undefined) {
+const withRm = events.map((e, i) => ({ ...e, rm: { id: `${i}`.padStart(64, "0"), commitMs: Date.now() } }))
+
+async function run(label: string, quality: unknown[] | undefined, history = false) {
   const m: any = draftMapping(src, "postgresql", "postgresql")
   if (quality) m.quality = quality
+  if (history) m.history = { enabled: true, retentionDays: 30 }
+  const evs = history ? withRm : events
   const c = compilePipeline(pipelineDefinitionSchema.parse({ tables: [m] }), [src], "postgresql", typeMapperFor("postgresql"))
   const t = c.byKey.get("public.t")!
   const best: number[] = []
   for (let round = 0; round < 5; round++) {
     const metrics = new JobMetrics()
     const t0 = performance.now()
-    for (let i = 0; i < N; i += 1000) await transformEvents(t, events.slice(i, i + 1000), { phase: "cdc", metrics })
+    for (let i = 0; i < N; i += 1000) await transformEvents(t, evs.slice(i, i + 1000), { phase: "cdc", metrics })
     best.push(N / ((performance.now() - t0) / 1000))
   }
   best.sort((a, b) => b - a)
@@ -60,4 +64,6 @@ async function run(label: string, quality: unknown[] | undefined) {
 const none = await run("tanpa aturan", undefined)
 const one = await run("1 aturan", RULES.slice(0, 1))
 const five = await run("5 aturan", RULES)
-console.log(`biaya: 1 aturan ${(((none - one) / none) * 100).toFixed(1)}%, 5 aturan ${(((none - five) / none) * 100).toFixed(1)}% dari tanpa aturan`)
+const hist = await run("riwayat", undefined, true)
+const pct = (x: number) => (((none - x) / none) * 100).toFixed(1)
+console.log(`biaya transform: 1 aturan ${pct(one)}%, 5 aturan ${pct(five)}%, riwayat ${pct(hist)}% dari tanpa fitur (riwayat juga menambah satu baris tulis per event)`)

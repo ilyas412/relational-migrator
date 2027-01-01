@@ -2,6 +2,7 @@ import type { CanonicalType, ColumnDef, TableSchema } from "./canonical.js"
 import type { ArrayTableConfig, ColumnMapping, EmbedConfig, IdentityStrategy, PipelineDefinition, TableMapping } from "./definition.js"
 import { compileProcessors, type CompiledProcessor } from "./processors.js"
 import { compileQualityRules, type CompiledQualityRule } from "./quality.js"
+import { beforeImageNote, buildHistoryPlan, type CompiledHistory } from "./history.js"
 import { applyBulkRules } from "./bulk-rules.js"
 import { splitPath } from "./paths.js"
 import { isMysqlBoolean } from "./draft.js"
@@ -46,6 +47,8 @@ export interface CompiledTable {
   processors: CompiledProcessor[]
   /** Aturan kualitas data (empty = none: no evaluation at all). */
   quality: CompiledQualityRule[]
+  /** Riwayat perubahan (null = off: nothing extra per event). */
+  history: CompiledHistory | null
   columns: ResolvedColumn[]
   /** Identity columns as target columns, same order as identityColumns. */
   keyTargets: ResolvedColumn[]
@@ -443,6 +446,19 @@ export function compilePipeline(
         action,
       }
     }
+    let history: CompiledHistory | null = null
+    if (mapping.history?.enabled) {
+      if (!plan) errors.push({ table: tk, message: "Riwayat perubahan tidak tersedia untuk tabel embed; aktifkan di tabel induknya" })
+      else if (strategy === "fullRefresh") warnings.push({ table: tk, message: "Riwayat perubahan: tabel full refresh tidak punya CDC, jadi riwayat tetap kosong." })
+      else {
+        history = buildHistoryPlan(mapping.history, plan, target.type, target.nativeTypeFor)
+        if (nameLimit && history.plan.name.length > nameLimit) {
+          errors.push({ table: tk, message: `Nama tabel riwayat ${history.plan.name} lebih dari ${nameLimit} karakter` })
+        }
+        const note = beforeImageNote(sourceType, source.replicaIdentity, `${source.namespace}.${source.name}`)
+        if (note) warnings.push({ table: tk, message: note })
+      }
+    }
     const shadowPlan =
       plan && strategy === "fullRefresh"
         ? { ...plan, id: `${plan.namespace ?? ""}.${plan.name}__rm_shadow`, name: `${plan.name}__rm_shadow`, action: "recreate" as const }
@@ -490,6 +506,7 @@ export function compilePipeline(
       hasKey: hasKey || sourceIsMongo,
       processors,
       quality,
+      history,
       columns,
       keyTargets,
       plan,
@@ -578,6 +595,7 @@ export function compilePipeline(
     }
     if (t.plan) addPlan(t.plan, t.key)
     for (const a of t.arrays) addPlan(a.plan, t.key)
+    if (t.history) addPlan(t.history.plan, t.key)
   }
 
   return { tables, byKey, plans, errors, warnings }

@@ -86,6 +86,8 @@ export interface ChangeEvent {
   before?: Row | null
   /** Key columns of the row (delete/update without full before image). */
   key?: Row | null
+  /** Set by the engine for tables with change history: deterministic event id and source commit time. */
+  rm?: { id: string; commitMs: number | null }
 }
 
 export interface CdcTransaction {
@@ -349,6 +351,8 @@ export interface TargetConnector {
   /** Changes the type of existing target columns (source column widened while CDC runs). */
   alterColumnTypes?(plan: TargetTablePlan, columns: TargetColumn[]): Promise<void>
   clearTable(plan: TargetTablePlan): Promise<void>
+  /** Riwayat perubahan: deletes rows whose `column` (timestamp) is older than `cutoff`; returns how many. */
+  deleteOlderThan?(plan: TargetTablePlan, column: string, cutoff: Date): Promise<number>
   /** Replaces `plan` with the fully loaded `shadow` table atomically (fullRefresh). */
   swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void>
   /** Writes ops in order (one transaction for relational targets). */
