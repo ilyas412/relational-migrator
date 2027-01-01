@@ -1673,6 +1673,7 @@ export class JobRunner {
       resources: checkpoint.resources ?? {},
       onTransaction,
       onIdle,
+      exactTables: this.compiled.tables.filter((t) => t.history).map((t) => t.source.key),
     })
     cdc.connectedAt = new Date().toISOString()
     cdc.state = "streaming"

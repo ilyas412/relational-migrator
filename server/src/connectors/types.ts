@@ -224,6 +224,11 @@ export interface SourceConnector {
      * `position` (when given) is a later, safe resume point: an idle job can checkpoint it so the source frees its log.
      */
     onIdle?: (info: { position?: CdcPosition }) => void
+    /**
+     * Source tables (keys) whose events must carry the row state of their own commit, not a later one (change
+     * history). A source that batches several commits into one read (Oracle) reads these per commit.
+     */
+    exactTables?: string[]
   }): Promise<CdcStream>
   /** Measures the source log ahead of the job; `read` is the last position delivered, `applied` the last checkpoint. */
   cdcBacklog?(ctx: { resources: CdcResources; read: CdcPosition | null; applied: CdcPosition | null }): Promise<CdcBacklog>
