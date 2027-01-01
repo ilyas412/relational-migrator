@@ -8,6 +8,7 @@ import { compilePipeline, type CompiledPipeline, type CompiledTable } from "../c
 import { conflictsForCompiled, sameTableMessage } from "./same-table.js"
 import type { JobSettings, TableMapping } from "../core/definition.js"
 import { transformEvents } from "../core/transform.js"
+import { ACTION_LABEL, QUALITY_STAGE, thresholdReached } from "../core/quality.js"
 import { decodeStorable, encodeStorable } from "../core/serde.js"
 import { createConnector, isPermissionError, isTransientError, type Connector } from "../connectors/registry.js"
 import type { CdcPosition, CdcStream, CdcTransaction, ChangeEvent, ChunkState, SnapshotPoint } from "../connectors/types.js"
@@ -83,6 +84,9 @@ export class JobRunner {
   private finished = false
   private cancelling: Promise<void> | null = null
   private stopReason: "pause" | "cancel" | "stop" | "restart" | "shutdown" | null = null
+  /** Aturan kualitas: ambang yang sudah ditangani di run ini, dan ringkasan log terakhir per aturan. */
+  private qualityFired = new Set<string>()
+  private qualitySummary = new Map<string, { at: number; errors: number }>()
   readonly metrics = new JobMetrics()
   private readonly keyMap: PgKeyMap
   private source!: Connector
@@ -1136,6 +1140,7 @@ export class JobRunner {
       while (j < items.length && items[j].table === table) j++
       const events = items.slice(i, j).map((x) => x.event)
       const res = await transformEvents(table, events, { phase, metrics: this.metrics, keyMap: this.keyMap, useShadow })
+      if (table.quality.length) await this.checkQuality(table)
       for (const o of res.ops) ops.push({ op: o.op, eventIndex: i + o.eventIndex })
       for (const e of res.errors) failed.set(i + e.eventIndex, { stage: e.stage, message: e.message })
       // events with neither ops nor errors were dropped by a filter or ignored
@@ -1149,9 +1154,11 @@ export class JobRunner {
     // A type change at the source (e.g. int → bigint) is not visible in the change events themselves; when values
     // stop fitting the mapping, read the source table again (at most every 30 s per table) and follow the change.
     // Nothing has been written yet, so the batch is simply transformed again with the new mapping.
-    if (phase === "cdc" && failed.size && items.every((x) => KEYED.has(x.table.strategy))) {
+    // a quality rule rejecting rows is not a type change at the source
+    const typeFailures = [...failed].filter(([, f]) => f.stage !== QUALITY_STAGE).map(([idx]) => idx)
+    if (phase === "cdc" && typeFailures.length && items.every((x) => KEYED.has(x.table.strategy))) {
       let changed = false
-      for (const key of new Set([...failed.keys()].map((idx) => items[idx].table.key))) {
+      for (const key of new Set(typeFailures.map((idx) => items[idx].table.key))) {
         const t = this.compiled.byKey.get(key)
         const last = this.typeRecheckAt.get(key) ?? 0
         if (!t || Date.now() - last < 30_000) continue
@@ -1210,6 +1217,51 @@ export class JobRunner {
       }
       const sample = errors[0]
       await this.log("warn", `${errors.length} baris gagal dan masuk daftar Baris gagal`, { table: sample.tableKey, stage: sample.stage, error: sample.message })
+    }
+  }
+
+  /**
+   * Aturan kualitas (docs/rancangan/aturan-kualitas.md): sekali per aturan per run saat ambang tercapai: log,
+   * notifikasi (maks sekali per jam per job + aturan), dan jeda bila aksinya jeda. Sesudahnya ringkasan log paling
+   * sering sekali per menit.
+   */
+  private async checkQuality(table: CompiledTable) {
+    for (const r of table.quality) {
+      const c = this.metrics.stage(table.key, r.stageId)
+      if (!c.errors) continue
+      const id = `${table.key}\u0000${r.id}`
+      if (!this.qualityFired.has(id)) {
+        if (!thresholdReached(r, c)) continue
+        this.qualityFired.add(id)
+        this.qualitySummary.set(id, { at: Date.now(), errors: c.errors })
+        const paused = r.action === "pause"
+        await this.log("warn", `Aturan kualitas "${r.name}" (${ACTION_LABEL[r.action]}) di ${table.key}: ${c.errors} dari ${c.in} baris melanggar${paused ? "; job dijeda" : ""}`, {
+          table: table.key,
+          rule: r.id,
+          evaluated: c.in,
+          violated: c.errors,
+        })
+        const { rows } = await pool.query(
+          `SELECT 1 FROM notification_events WHERE kind = 'quality.violated' AND job_id = $1 AND data->>'rule' = $2 AND data->>'table' = $3
+             AND created_at > now() - interval '1 hour' LIMIT 1`,
+          [this.job.id, r.id, table.key]
+        )
+        if (!rows.length) {
+          await emitEvent(messages.qualityViolated({ id: this.job.id, name: this.job.name, mode: this.job.mode }, table.key, r, c.in, c.errors, paused))
+        }
+        if (paused) await pool.query("UPDATE jobs SET desired_state = COALESCE(desired_state, 'pause'), updated_at = now() WHERE id = $1 AND status = 'running'", [this.job.id])
+        continue
+      }
+      const last = this.qualitySummary.get(id)!
+      if (c.errors > last.errors && Date.now() - last.at >= 60_000) {
+        this.qualitySummary.set(id, { at: Date.now(), errors: c.errors })
+        await this.log("warn", `Aturan kualitas "${r.name}" di ${table.key}: ${c.errors} dari ${c.in} baris melanggar sejak job berjalan`, {
+          table: table.key,
+          rule: r.id,
+          evaluated: c.in,
+          violated: c.errors,
+        })
+      }
     }
   }
 

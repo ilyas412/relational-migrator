@@ -167,6 +167,16 @@ export type IdentityStrategy =
   | "appendOnly"
   | "fullRefresh"
 
+export interface QualityRule {
+  id: string
+  name: string
+  expression: string
+  action: "log" | "reject" | "pause"
+  thresholdCount: number
+  thresholdPercent?: number
+  minRows: number
+}
+
 export interface TableMapping {
   source: string
   enabled: boolean
@@ -185,6 +195,8 @@ export interface TableMapping {
   }
   columns: ColumnMapping[]
   processors: ProcessorConfig[]
+  /** Aturan kualitas data (docs/rancangan/aturan-kualitas.md); absent on pipelines without rules. */
+  quality?: QualityRule[]
   extraColumn?: string
   arrayTables: {
     field: string
@@ -625,6 +637,7 @@ export type NotificationSubscription =
   | "validation.failed"
   | "schedule.skipped"
   | "table.new"
+  | "quality.violated"
 
 export type ChannelType = "telegram" | "email" | "webhook"
 

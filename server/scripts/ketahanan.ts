@@ -815,13 +815,15 @@ interface Cmp {
   diffs: number
   examples: unknown[]
 }
-async function compare(table: string, cols: string[], tgtTable = table, colMap: Record<string, string> = {}): Promise<Cmp> {
+async function compare(table: string, cols: string[], tgtTable = table, colMap: Record<string, string> = {}, skip?: (key: string) => boolean): Promise<Cmp> {
   const [src, tgt] = await Promise.all([readAll(srcEng, SRC_DB, table), readAll(tgtEng, TGT_DB, tgtTable)])
   const tmap = new Map(tgt.map((r) => [keyOf(r[tgtKey]), r]))
   const res: Cmp = { same: true, sourceCount: src.length, targetCount: tgt.length, missing: 0, extra: 0, diffs: 0, examples: [] }
   const seen = new Set<string>()
   for (const s of src) {
     const k = keyOf(s[srcKey])
+    // baris yang sengaja tidak ditulis (mis. ditolak aturan kualitas): harus tidak ada di target
+    if (skip?.(k)) continue
     seen.add(k)
     const t = tmap.get(k)
     if (!t) {
@@ -848,12 +850,12 @@ async function compare(table: string, cols: string[], tgtTable = table, colMap: 
   res.same = !res.missing && !res.extra && !res.diffs
   return res
 }
-async function waitSame(table: string, cols: string[], timeoutMs: number, tgtTable = table, colMap: Record<string, string> = {}) {
+async function waitSame(table: string, cols: string[], timeoutMs: number, tgtTable = table, colMap: Record<string, string> = {}, skip?: (key: string) => boolean) {
   const start = Date.now()
   let last: Cmp | { error: string } | null = null
   while (Date.now() - start < timeoutMs) {
     try {
-      last = await compare(table, cols, tgtTable, colMap)
+      last = await compare(table, cols, tgtTable, colMap, skip)
       if (last.same) return { ok: true, ms: Date.now() - start, cmp: last }
     } catch (err) {
       last = { error: redact((err as Error).message) }
@@ -1507,6 +1509,188 @@ async function rulesScenario(disturb: "none" | "jeda" | "putus" | "mati"): Promi
       ? `aturan massal berlaku di snapshot dan CDC${what}: kt_logs_arsip termasking penuh, kt_items.c_note sama dengan sumber; ${rounds} putaran tulis`
       : `hasil aturan massal tidak sesuai${what}${rm.ok ? "" : `: ${rm.note}`}`,
     { r, rl, rm, rounds }
+  )
+}
+
+/**
+ * Profil data (docs/rancangan/profil-data.md): profil seluruh kt_items lewat API dibandingkan dengan isi sumber yang
+ * dibaca skrip (kosong, unik, panjang maks, nilai qty di luar int16). Gangguan di tengah profil: job di sumber yang
+ * sama dijeda/dilanjutkan, koneksi sumber diputus, atau API dibunuh. Sesudahnya profil ulang harus tepat dan job
+ * CDC di sumber yang sama tidak terganggu.
+ */
+async function profileScenario(disturb: "none" | "jeda" | "putus" | "mati"): Promise<Outcome> {
+  const ctx = await setupJob({ rows: 20000 })
+  const RISKY = 7
+  await insertRows(srcEng, SRC_DB, "kt_items", newIds(RISKY).map((i) => item(i, { qty: 40000 })))
+  const def = JSON.parse(JSON.stringify(ctx.definition))
+  const itemsKey = tableKey(srcEng, SRC_DB, "kt_items")
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  const qtyMap = def.tables.find((t: any) => t.source === itemsKey).columns.find((c: any) => same(c.source, "qty"))
+  qtyMap.type = "int16"
+  // kebenaran dari sumber
+  const src = await readAll(srcEng, SRC_DB, "kt_items")
+  const get = (r: Row, k: string) => r[Object.keys(r).find((x) => same(x, k)) ?? k]
+  const notes = src.map((r) => get(r, "note"))
+  const truth = {
+    rows: src.length,
+    noteNulls: notes.filter((v) => v === null || v === undefined).length,
+    noteDistinct: new Set(notes.filter((v) => v !== null && v !== undefined).map(String)).size,
+    noteMaxLen: Math.max(...notes.filter((v) => typeof v === "string").map((v) => [...(v as string)].length)),
+    qtyRisky: src.filter((r) => Math.abs(Number(get(r, "qty"))) > 32767).length,
+  }
+  const srcBody = connBody(srcEng, "src", SRC_DB, ctx.srcCreds)
+  const setRps = (n: number) => api("PUT", `/api/connections/${ctx.ids.src}`, { ...srcBody, rowsPerSecond: n })
+  const profile = () =>
+    api("POST", "/api/pipelines/profile", { sourceConnectionId: ctx.ids.src, targetConnectionId: ctx.ids.tgt, definition: def, table: itemsKey, mode: "full", maxRows: 1_000_000 })
+  const check = (p: any) => {
+    const col = (k: string) => p.columns.find((c: any) => same(c.source, k))
+    const note = col("note")
+    const qty = col("qty")
+    const problems: string[] = []
+    if (p.rowsProfiled !== truth.rows || p.truncated) problems.push(`baris ${p.rowsProfiled}/${truth.rows} terpotong=${p.truncated}`)
+    if (note?.nulls !== truth.noteNulls) problems.push(`note kosong ${note?.nulls}/${truth.noteNulls}`)
+    if (note?.distinct !== truth.noteDistinct) problems.push(`note unik ${note?.distinct}/${truth.noteDistinct}`)
+    if (note?.maxLength !== truth.noteMaxLen) problems.push(`note panjang ${note?.maxLength}/${truth.noteMaxLen}`)
+    // target MongoDB tidak punya int16 sendiri; risiko jangkauan hanya dinilai untuk target relasional
+    if (isRel(tgtEng) && qty?.risky !== truth.qtyRisky) problems.push(`qty berisiko ${qty?.risky}/${truth.qtyRisky}`)
+    return problems
+  }
+  let first: { ok: boolean; note: string }
+  // batas baris/detik supaya profil berlangsung ~10 dtk dan gangguan jatuh di tengahnya
+  if (disturb !== "none") await setRps(2000)
+  const t0 = Date.now()
+  const running = profile().then(
+    (p) => ({ ok: true, p }),
+    (e) => ({ ok: false, e: (e as Error).message })
+  )
+  if (disturb !== "none") await sleep(3000)
+  if (disturb === "jeda") {
+    await api("POST", `/api/jobs/${ctx.jobId}/pause`)
+    await waitFor("job dijeda", 120_000, async () => (await jobDetail(ctx.jobId)).job.status === "paused")
+    await api("POST", `/api/jobs/${ctx.jobId}/resume`)
+  } else if (disturb === "putus") await cutSourceConnections()
+  else if (disturb === "mati") await killApi()
+  const r1: any = await running
+  const ms = Date.now() - t0
+  if (r1.ok) {
+    const pr = check(r1.p)
+    first = { ok: pr.length === 0, note: pr.length ? `profil pertama salah: ${pr.join("; ")}` : `profil pertama tepat (${ms} ms)` }
+    if (disturb !== "none" && ms < 8000) first = { ok: false, note: `batas 2000 baris/dtk tidak ditaati: ${truth.rows} baris dalam ${ms} ms` }
+  } else {
+    // putus/mati: permintaan yang terputus boleh gagal, asal pesannya jelas dan bukan hasil salah
+    first = { ok: disturb === "putus" || disturb === "mati", note: `profil pertama gagal: ${String(r1.e).slice(0, 300)}` }
+  }
+  if (disturb !== "none") await setRps(0)
+  await waitCdc(ctx.jobId)
+  let again: string[] = []
+  if (disturb !== "none") again = check(await profile())
+  await churn(5, "profil-akhir")
+  const d = await waitSame("kt_items", ITEM_COLS, 5 * 60_000)
+  const h = await health(ctx.jobId)
+  const ok = first.ok && again.length === 0 && d.ok
+  const what = disturb === "none" ? "" : disturb === "jeda" ? " (job dijeda saat profil)" : disturb === "putus" ? " (koneksi sumber diputus saat profil)" : " (API dibunuh saat profil)"
+  return judge(
+    ok,
+    h,
+    ok
+      ? `profil seluruh tabel tepat${what}: ${first.note}; ${truth.rows} baris, note kosong ${truth.noteNulls}, qty berisiko ${truth.qtyRisky}; job CDC di sumber yang sama tetap sama`
+      : `profil tidak sesuai${what}: ${first.note}${again.length ? `; profil ulang: ${again.join("; ")}` : ""}${d.ok ? "" : "; data job tidak sama"}`,
+    { truth, first, again, d }
+  )
+}
+
+/**
+ * Aturan kualitas (docs/rancangan/aturan-kualitas.md): kt_items menolak baris ber-id akhiran 07 (Baris gagal; varian
+ * jeda memakai aksi "jeda job" sehingga aturan itu sendiri yang menjeda job dan skrip melanjutkannya), ditambah satu
+ * aturan "catat saja". Sumber terus ditulis. Akhirnya target = sumber tanpa baris yang melanggar, dan setiap baris
+ * melanggar yang masih ada di sumber tercatat di Baris gagal.
+ */
+async function qualityScenario(disturb: "none" | "jeda" | "putus" | "mati"): Promise<Outcome> {
+  const idField = srcEng === "ora" ? "ID" : srcKey
+  const qtyField = srcEng === "ora" ? "QTY" : "qty"
+  const itemsKey = tableKey(srcEng, SRC_DB, "kt_items")
+  const action = disturb === "jeda" ? "pause" : "reject"
+  const violates = (k: string) => Number(k) % 100 === 7
+  let pauses = 0
+  // aksi jeda: aturan menjeda job; lanjutkan setiap kali dijeda supaya penyalinan selesai
+  const resumeIfPaused = async (jobId: string) => {
+    if (action !== "pause") return
+    if ((await jobDetail(jobId)).job.status === "paused") {
+      pauses++
+      await api("POST", `/api/jobs/${jobId}/resume`)
+    }
+  }
+  const ctx = await setupJob({
+    rows: 3000,
+    waitCdcPhase: false,
+    editDefinition: (def) => {
+      const t = def.tables.find((x: any) => x.source === itemsKey)
+      t.quality = [
+        { id: "id07", name: "id tidak berakhiran 07", expression: `${idField} % 100 != 7`, action, thresholdCount: 1 },
+        { id: "qty", name: "qty di bawah 990", expression: `${qtyField} < 990`, action: "log", thresholdCount: 5 },
+      ]
+    },
+  })
+  await waitFor("snapshot selesai + CDC berjalan", 10 * 60_000, async () => {
+    await resumeIfPaused(ctx.jobId)
+    const x = (await jobDetail(ctx.jobId)).job
+    if (x.status === "failed") throw fatal(`job gagal: ${x.error}`)
+    return x.snapshotCompletedAt && x.phase === "cdc" && x.status === "running"
+  }, 2000)
+  let writing = true
+  let rounds = 0
+  const writer = (async () => {
+    while (writing) {
+      await churn(5, `kualitas${rounds++}`)
+      await sleep(300)
+    }
+  })()
+  try {
+    await sleep(2000)
+    if (disturb === "putus") await cutSourceConnections()
+    else if (disturb === "mati") await killApi()
+    const until = Date.now() + 8000
+    while (Date.now() < until) {
+      await resumeIfPaused(ctx.jobId)
+      await sleep(1000)
+    }
+  } finally {
+    writing = false
+    await writer.catch(() => {})
+  }
+  await churn(5, "kualitas-akhir")
+  let d: Awaited<ReturnType<typeof waitSame>> = { ok: false, ms: 0, cmp: null }
+  const until = Date.now() + 10 * 60_000
+  while (Date.now() < until) {
+    await resumeIfPaused(ctx.jobId)
+    d = await waitSame("kt_items", ITEM_COLS, 10_000, "kt_items", {}, violates)
+    if (d.ok) break
+  }
+  // setiap baris melanggar yang masih ada di sumber harus tercatat di Baris gagal (tahap kualitas)
+  const src = await readAll(srcEng, SRC_DB, "kt_items")
+  const mustReject = new Set(src.map((r) => keyOf(r[srcKey])).filter(violates))
+  const rejected = new Set<string>()
+  for (let offset = 0; ; offset += 500) {
+    const page = (await api("GET", `/api/jobs/${ctx.jobId}/errors?limit=500&offset=${offset}`)).errors as any[]
+    for (const e of page) {
+      if (e.stage !== "kualitas" || e.table_key !== itemsKey) continue
+      const row = e.payload?.after ?? e.payload?.key ?? {}
+      const k = row[idField] ?? row[srcKey]
+      if (k !== undefined) rejected.add(keyOf(k))
+    }
+    if (page.length < 500) break
+  }
+  const notRejected = [...mustReject].filter((k) => !rejected.has(k))
+  const h = await health(ctx.jobId)
+  const ok = d.ok && notRejected.length === 0 && (action !== "pause" || pauses > 0)
+  const what = disturb === "none" ? "" : disturb === "jeda" ? ` (aturan menjeda job ${pauses}×, dilanjutkan)` : disturb === "putus" ? " (koneksi sumber diputus saat CDC)" : " (proses dibunuh saat CDC)"
+  return judge(
+    ok,
+    h,
+    ok
+      ? `aturan kualitas${what}: target = sumber tanpa ${mustReject.size} baris melanggar; semuanya di Baris gagal; ${rounds} putaran tulis`
+      : `aturan kualitas tidak sesuai${what}: ${d.ok ? "" : "target ≠ sumber tanpa baris melanggar; "}${notRejected.length} baris melanggar tidak ada di Baris gagal${action === "pause" && !pauses ? "; job tidak pernah dijeda aturan" : ""}`,
+    { d, mustReject: mustReject.size, notRejected: notRejected.slice(0, 10), pauses, rounds }
   )
 }
 
@@ -2247,6 +2431,46 @@ const scenarios: Scenario[] = [
     id: "aturan_massal_mati",
     title: "Aturan massal: proses aplikasi dibunuh (kill -9) saat CDC",
     run: () => rulesScenario("mati"),
+  },
+  {
+    id: "kualitas",
+    title: "Aturan kualitas: baris melanggar masuk Baris gagal di snapshot dan CDC, sumber terus ditulis",
+    run: () => qualityScenario("none"),
+  },
+  {
+    id: "kualitas_jeda",
+    title: "Aturan kualitas aksi jeda: aturan menjeda job, lalu dilanjutkan berulang tanpa hilang/ganda",
+    run: () => qualityScenario("jeda"),
+  },
+  {
+    id: "kualitas_putus",
+    title: "Aturan kualitas: koneksi sumber diputus paksa saat CDC",
+    run: () => qualityScenario("putus"),
+  },
+  {
+    id: "kualitas_mati",
+    title: "Aturan kualitas: proses aplikasi dibunuh (kill -9) saat CDC",
+    run: () => qualityScenario("mati"),
+  },
+  {
+    id: "profil_data",
+    title: "Profil data seluruh tabel: angka sama dengan isi sumber, nilai berisiko di tipe target",
+    run: () => profileScenario("none"),
+  },
+  {
+    id: "profil_data_jeda",
+    title: "Profil data: job di sumber yang sama dijeda dan dilanjutkan saat profil berjalan",
+    run: () => profileScenario("jeda"),
+  },
+  {
+    id: "profil_data_putus",
+    title: "Profil data: koneksi sumber diputus paksa saat profil berjalan",
+    run: () => profileScenario("putus"),
+  },
+  {
+    id: "profil_data_mati",
+    title: "Profil data: proses aplikasi dibunuh (kill -9) saat profil berjalan",
+    run: () => profileScenario("mati"),
   },
   {
     id: "tulis_saat_snapshot",

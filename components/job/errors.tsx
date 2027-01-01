@@ -25,6 +25,7 @@ const STAGE_LABEL: Record<string, string> = {
   writer: "Penulis",
   processor: "Processor",
   transform: "Transformasi",
+  kualitas: "Aturan kualitas",
 }
 const OP_LABEL: Record<string, string> = {
   insert: "insert",

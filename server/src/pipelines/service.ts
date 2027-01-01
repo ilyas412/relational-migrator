@@ -5,6 +5,8 @@ import { createConnector } from "../connectors/registry.js"
 import type { DbType, Prerequisite } from "../connectors/types.js"
 import { getConnection, getConnectionConfig, getSchemaFor, toConfig } from "../connections/repo.js"
 import { mapRecord, rowHash } from "../core/transform.js"
+import { TableProfiler } from "../core/profile.js"
+import { throttle } from "../engine/support.js"
 import { toDisplay } from "../core/serde.js"
 import { canonicalToPg } from "../connectors/postgres/types.js"
 import { canonicalToMysql } from "../connectors/mysql/types.js"
@@ -180,4 +182,86 @@ export async function previewTable(
   })
   stages.push({ id: "target", label: t.embed ? `Elemen ${t.embed.config.field}` : "Target", rows: mapped.map((r) => (r ? toDisplay(r) : null)) })
   return { stages, errors: perRowErrors }
+}
+
+const PROFILE_DEADLINE_MS = 240_000 // di bawah proxy_read_timeout nginx 300 dtk
+class ProfileStop extends Error {}
+
+/**
+ * Profil data satu tabel dari sumber: sampel acak (bawaan) atau seluruh tabel sampai maxRows/240 dtk. Hanya membaca
+ * sumber dan ikut batas baris per detik koneksi (ember yang sama dengan job di proses ini).
+ */
+export async function profileTable(
+  def: PipelineDefinition,
+  sourceConnectionId: string,
+  targetConnectionId: string,
+  tableKey: string,
+  opts: { mode: "sample" | "full"; sampleSize: number; maxRows: number }
+) {
+  const { compiled } = await compileFor(def, sourceConnectionId, targetConnectionId)
+  const t = compiled.byKey.get(tableKey)
+  if (!t || t.embed) throw new Error(t ? "Tabel embed belum bisa diprofil; profil tabel asalnya sendiri" : "Tabel tidak aktif di pipeline")
+  const cfg = await getConnectionConfig(sourceConnectionId)
+  const rps = cfg.rowsPerSecond ?? 0
+  const source = createConnector(cfg)
+  const profiler = new TableProfiler(t)
+  const deadline = new AbortController()
+  const timer = setTimeout(() => deadline.abort(), PROFILE_DEADLINE_MS)
+  const started = Date.now()
+  let truncated: "rows" | "time" | null = null
+  try {
+    if (opts.mode === "sample") {
+      await throttle(sourceConnectionId, rps, opts.sampleSize, deadline.signal)
+      if (deadline.signal.aborted) throw new Error("Batas baris per detik koneksi terlalu rendah untuk sampel ini dalam 240 dtk")
+      const rows = source.sampleRandom
+        ? await source.sampleRandom(t.source, opts.sampleSize, t.source.estimatedRows)
+        : await source.sampleRows(t.source, opts.sampleSize)
+      profiler.add(rows)
+    } else {
+      // by key, like a job snapshot: SQL Server reads keyed tables in TOP (n) batches; without keys it streams a paused
+      // tedious request, which crashed the whole process when the source connection dropped (QA profil-data temuan 2)
+      const reader = await source.openTableReader(t.source, t.hasKey ? t.identityColumns : [], { consistent: false, readers: 1 })
+      let read = 0
+      try {
+        await reader.readChunk(
+          { id: "profil", lower: null, upper: null, lastKey: null, done: false, rowsRead: 0 },
+          1000,
+          async (rows) => {
+            const take = rows.slice(0, opts.maxRows - read)
+            await throttle(sourceConnectionId, rps, take.length, deadline.signal)
+            if (deadline.signal.aborted) {
+              truncated = "time"
+              throw new ProfileStop()
+            }
+            profiler.add(take)
+            read += take.length
+            if (read >= opts.maxRows) {
+              truncated = "rows"
+              throw new ProfileStop()
+            }
+          },
+          deadline.signal
+        )
+      } catch (err) {
+        if (!(err instanceof ProfileStop)) {
+          if (!deadline.signal.aborted) throw err
+          truncated = "time"
+        }
+      } finally {
+        await reader.close().catch(() => {})
+      }
+    }
+  } finally {
+    clearTimeout(timer)
+    await source.close().catch(() => {})
+  }
+  return {
+    ...profiler.result(),
+    mode: opts.mode,
+    sampled: opts.mode === "sample" ? (source.sampleRandom ? "random" : "first") : null,
+    truncated,
+    rowsPerSecond: rps,
+    estimatedRows: t.source.estimatedRows,
+    ms: Date.now() - started,
+  }
 }

@@ -73,7 +73,7 @@ function FieldInput({
   )
 }
 
-function ExpressionHelp() {
+export function ExpressionHelp() {
   const [open, setOpen] = React.useState(false)
   return (
     <div className="text-xs">

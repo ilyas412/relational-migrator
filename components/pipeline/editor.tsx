@@ -50,6 +50,8 @@ import {
 import { IdentityEditor } from "./identity"
 import { ProcessorCanvas } from "./processors"
 import { PreviewPanel } from "./preview"
+import { ProfilePanel, type ProfileSnapshot } from "./profile"
+import { QualityEditor } from "./quality"
 import { PlanView } from "./plan"
 import { BulkRulesDialog, ruleCount } from "./bulk-rules"
 import {
@@ -73,7 +75,7 @@ export interface EmbedSuggestion {
   field: string
 }
 
-type Tab = "mapping" | "identity" | "processors" | "arrays" | "preview"
+type Tab = "mapping" | "identity" | "processors" | "quality" | "arrays" | "preview" | "profile"
 
 /** Problems the server's schema validation would reject (so saving would fail). */
 function mappingProblems(m: TableMapping): string[] {
@@ -145,6 +147,8 @@ export function PipelineEditor({
     initial.definition.tables[0]?.source ?? ""
   )
   const [tab, setTab] = React.useState<Tab>("mapping")
+  // hasil profil per tabel sumber: bertahan saat pindah tab, jadi peringatan basi bisa tampil
+  const [profiles, setProfiles] = React.useState<Record<string, ProfileSnapshot>>({})
   const [suggestions, setSuggestions] =
     React.useState<EmbedSuggestion[]>(initialSuggestions)
   const [planOpen, setPlanOpen] = React.useState(false)
@@ -450,6 +454,7 @@ export function PipelineEditor({
       label: "Processor",
       count: mapping?.processors.length,
     },
+    { value: "quality", label: "Kualitas", count: mapping?.quality?.length },
     ...(showArrays
       ? [
           {
@@ -461,6 +466,8 @@ export function PipelineEditor({
       : []),
     // viewer tidak boleh melihat isi baris (API menjawab 403); tab pratinjau disembunyikan
     ...(canEdit ? [{ value: "preview" as Tab, label: "Pratinjau" }] : []),
+    // viewer boleh: API membuang nilai (min/maks, contoh) untuk viewer
+    { value: "profile", label: "Profil data" },
   ]
 
   return (
@@ -905,6 +912,37 @@ export function PipelineEditor({
                       updateMapping(mapping.source, { arrayTables })
                     }
                     disabled={!canEdit}
+                  />
+                )}
+
+                {tab === "quality" && (
+                  <QualityEditor
+                    rules={mapping.quality ?? []}
+                    onChange={(quality) =>
+                      updateMapping(mapping.source, { quality })
+                    }
+                    disabled={!canEdit}
+                  />
+                )}
+
+                {tab === "profile" && (
+                  <ProfilePanel
+                    key={mapping.source}
+                    sourceConnectionId={draft.sourceConnectionId}
+                    targetConnectionId={draft.targetConnectionId}
+                    definition={draft.definition}
+                    table={mapping.source}
+                    saved={profiles[mapping.source]}
+                    onSaved={(snap) =>
+                      setProfiles((p) => ({ ...p, [mapping.source]: snap }))
+                    }
+                    disabledReason={
+                      !mapping.enabled
+                        ? "Tabel ini nonaktif. Aktifkan untuk membuat profil."
+                        : allProblems.length
+                          ? `Lengkapi dulu isian yang kosong: ${allProblems[0].table} — ${allProblems[0].message}`
+                          : null
+                    }
                   />
                 )}
 

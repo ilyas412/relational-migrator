@@ -3,6 +3,7 @@ import type { Row } from "./canonical.js"
 import { coerce, normalizeForCompare, normalizeRecord, toPlainJson } from "./canonical.js"
 import type { CompiledTable, ResolvedColumn } from "./compile.js"
 import { readPath, splitPath, deletePath } from "./paths.js"
+import { QUALITY_STAGE, evaluateQuality } from "./quality.js"
 import { toBson } from "../connectors/mongodb/types.js"
 import type { ChangeEvent, WriteOp } from "../connectors/types.js"
 
@@ -59,7 +60,7 @@ export function rowHash(table: CompiledTable, row: Row): string {
 }
 
 /** Converts one value for the target column (canonical for relational, BSON for MongoDB). */
-function convertValue(table: CompiledTable, col: ResolvedColumn, value: unknown): unknown {
+export function convertValue(table: CompiledTable, col: ResolvedColumn, value: unknown): unknown {
   if (value === null || value === undefined) return null
   if (table.targetType === "mongodb") {
     return toBson(value, col.type, { precision: col.precision, scale: col.scale, elementType: col.elementType })
@@ -205,6 +206,12 @@ function childRows(table: CompiledTable, rec: Row, parentKey: unknown): { table:
   })
 }
 
+/** Aturan kualitas: dinilai sesudah processor, sebelum pemetaan; dipanggil hanya bila tabel punya aturan. */
+function checkQuality(table: CompiledTable, rec: Row, metrics: StageMetrics) {
+  const rejected = evaluateQuality(table.quality, rec, (r) => metrics.stage(table.key, r.stageId))
+  if (rejected) throw new StageError(QUALITY_STAGE, rejected)
+}
+
 /**
  * Turns change events of one table into target write operations.
  * Errors are collected per event (the record goes to error records); other events continue.
@@ -251,6 +258,7 @@ export async function transformEvents(table: CompiledTable, events: ChangeEvent[
             result.dropped++
             return
           }
+          if (table.quality.length) checkQuality(table, rec, ctx.metrics)
           mapping.in++
           const mapped = mapRecord(table, rec)
           mapping.out++
@@ -317,6 +325,7 @@ export async function transformEvents(table: CompiledTable, events: ChangeEvent[
         }
         continue
       }
+      if (table.quality.length) checkQuality(table, rec, ctx.metrics)
       mapping.in++
       const mapped = mapRecord(table, rec)
       mapping.out++
