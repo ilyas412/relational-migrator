@@ -218,7 +218,9 @@ export async function profileTable(
         : await source.sampleRows(t.source, opts.sampleSize)
       profiler.add(rows)
     } else {
-      const reader = await source.openTableReader(t.source, [], { consistent: false, readers: 1 })
+      // by key, like a job snapshot: SQL Server reads keyed tables in TOP (n) batches; without keys it streams a paused
+      // tedious request, which crashed the whole process when the source connection dropped (QA profil-data temuan 2)
+      const reader = await source.openTableReader(t.source, t.hasKey ? t.identityColumns : [], { consistent: false, readers: 1 })
       let read = 0
       try {
         await reader.readChunk(
