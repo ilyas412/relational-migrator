@@ -15,6 +15,8 @@ export const MY = { host: "127.0.0.1", port: 3306, user: "root", password: "root
 
 export async function pgAdmin<T>(fn: (c: pg.Client) => Promise<T>, database = "postgres"): Promise<T> {
   const c = new pg.Client({ ...PG, database })
+  // A terminated backend must reject the pending query, not raise an uncaught 'error' that fails the whole file.
+  c.on("error", () => {})
   await c.connect()
   try {
     return await fn(c)
@@ -38,15 +40,24 @@ export async function recreatePgDb(name: string) {
  * jobs, and an abandoned slot keeps the server's WAL forever. A walsender still attached is terminated first.
  */
 export async function dropTestSlots(databases: string[]) {
-  await pgAdmin(async (c) => {
-    await c.query(`SELECT pg_terminate_backend(active_pid) FROM pg_replication_slots WHERE database = ANY($1) AND active_pid IS NOT NULL`, [databases])
-    for (let i = 0; i < 20; i++) {
-      const { rows } = await c.query(`SELECT slot_name, active FROM pg_replication_slots WHERE database = ANY($1)`, [databases])
-      if (!rows.length) return
-      for (const r of rows.filter((r) => !r.active)) await c.query("SELECT pg_drop_replication_slot($1)", [r.slot_name]).catch(() => {})
-      await new Promise((r) => setTimeout(r, 250))
+  // The app's own CDC cleanup may terminate the same walsender at the same moment; a lost admin connection is
+  // retried with a fresh one instead of failing the test.
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await pgAdmin(async (c) => {
+        await c.query(`SELECT pg_terminate_backend(active_pid) FROM pg_replication_slots WHERE database = ANY($1) AND active_pid IS NOT NULL AND active_pid <> pg_backend_pid()`, [databases])
+        for (let i = 0; i < 20; i++) {
+          const { rows } = await c.query(`SELECT slot_name, active FROM pg_replication_slots WHERE database = ANY($1)`, [databases])
+          if (!rows.length) return
+          for (const r of rows.filter((r) => !r.active)) await c.query("SELECT pg_drop_replication_slot($1)", [r.slot_name]).catch(() => {})
+          await new Promise((r) => setTimeout(r, 250))
+        }
+      })
+    } catch (e) {
+      if (attempt >= 3) throw e
+      await new Promise((r) => setTimeout(r, 500))
     }
-  })
+  }
 }
 
 export async function myAdmin<T>(fn: (c: mysql.Connection) => Promise<T>, database?: string): Promise<T> {
