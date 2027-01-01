@@ -92,9 +92,16 @@ describe("Aturan kualitas: PostgreSQL → PostgreSQL", () => {
       const ev = await events(id)
       for (const e of ev) expect(`${e.title} ${e.body}`).not.toMatch(/rahasia|@contoh/)
 
-      // metrik per tahap
-      const d = await detail(id)
-      const stages = d.metrics?.stages?.["public.pesanan"] ?? {}
+      // metrik per tahap: disimpan ke meta tiap 2 dtk (Baris gagal langsung), jadi tunggu simpanan berikutnya
+      let stages: any = {}
+      await waitFor(
+        async () => {
+          stages = (await detail(id)).metrics?.stages?.["public.pesanan"] ?? {}
+          return stages["kualitas:total"]?.errors === 25
+        },
+        slow(15_000),
+        "metrik kualitas:total tersimpan = 25"
+      )
       expect(stages["kualitas:total"].errors).toBe(25)
       expect(stages["kualitas:email"].errors).toBe(25)
 

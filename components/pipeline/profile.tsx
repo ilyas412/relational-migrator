@@ -214,13 +214,12 @@ export function ProfilePanel({
             <thead className="sticky top-0">
               <tr>
                 <th>Kolom target</th>
+                <th>Berisiko</th>
                 <th className="text-right">Kosong</th>
                 <th className="text-right">Unik</th>
                 <th className="text-right">Duplikat</th>
-                <th>Min</th>
-                <th>Maks</th>
+                <th>Min / maks</th>
                 <th className="text-right">Panjang maks</th>
-                <th>Berisiko</th>
               </tr>
             </thead>
             <tbody>
@@ -234,29 +233,7 @@ export function ProfilePanel({
                       {c.source !== c.target && ` · dari ${c.source}`}
                     </div>
                   </td>
-                  <td className="tabular text-right">
-                    {c.nullPct}%
-                    <div className="text-xs text-muted-foreground">
-                      {formatNumber(c.nulls)}
-                    </div>
-                  </td>
-                  <td className="tabular text-right">
-                    {formatNumber(c.distinct)}
-                    {c.distinctCapped && "+"}
-                  </td>
-                  <td className="tabular text-right">
-                    {c.distinctCapped ? "—" : formatNumber(c.duplicates)}
-                  </td>
-                  <td className="max-w-48 truncate font-mono text-xs" title={c.min ?? undefined}>
-                    {c.min ?? <span className="text-muted-foreground/60">—</span>}
-                  </td>
-                  <td className="max-w-48 truncate font-mono text-xs" title={c.max ?? undefined}>
-                    {c.max ?? <span className="text-muted-foreground/60">—</span>}
-                  </td>
-                  <td className="tabular text-right">
-                    {c.maxLength == null ? "—" : formatNumber(c.maxLength)}
-                  </td>
-                  <td className="max-w-72 text-xs">
+                  <td className="min-w-44 max-w-64 text-xs">
                     {c.risky > 0 ? (
                       <>
                         <span className="font-medium text-destructive">
@@ -271,6 +248,31 @@ export function ProfilePanel({
                     ) : (
                       <span className="text-muted-foreground">0</span>
                     )}
+                  </td>
+                  <td className="tabular text-right">
+                    {c.nullPct}%
+                    <div className="text-xs text-muted-foreground">
+                      {formatNumber(c.nulls)}
+                    </div>
+                  </td>
+                  <td className="tabular text-right">
+                    {formatNumber(c.distinct)}
+                    {c.distinctCapped && "+"}
+                  </td>
+                  <td className="tabular text-right">
+                    {c.distinctCapped ? "—" : formatNumber(c.duplicates)}
+                  </td>
+                  <td className="font-mono text-xs">
+                    {/* div, bukan td: truncate hanya memotong elemen blok berlebar tetap */}
+                    <div className="max-w-40 truncate" title={c.min ?? undefined}>
+                      {c.min ?? <span className="text-muted-foreground/60">—</span>}
+                    </div>
+                    <div className="max-w-40 truncate text-muted-foreground" title={c.max ?? undefined}>
+                      {c.max ?? <span className="text-muted-foreground/60">—</span>}
+                    </div>
+                  </td>
+                  <td className="tabular text-right">
+                    {c.maxLength == null ? "—" : formatNumber(c.maxLength)}
                   </td>
                 </tr>
               ))}
