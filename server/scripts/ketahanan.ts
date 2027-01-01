@@ -686,6 +686,8 @@ async function seed(rows: number, logs = 100) {
   }
 }
 
+/** target SQL Server: tabel → kolom berjenis json/array/document menurut rencana job terakhir (setupJob) */
+const msJsonCols = new Map<string, Set<string>>()
 async function readAll(eng: Eng, db: string, table: string): Promise<Row[]> {
   if (eng === "pg") return pgDo(db, async (c) => (await c.query(`SELECT * FROM "${table}"`)).rows)
   if (eng === "my") return myDo(db, async (c) => (await c.query(`SELECT * FROM \`${table}\``))[0] as Row[])
@@ -706,7 +708,24 @@ async function readAll(eng: Eng, db: string, table: string): Promise<Row[]> {
       }
       return (r.rows ?? []).map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [oraKey(k), val(k, v)])))
     })
-  if (eng === "sql") return msDo(db, async (p) => (await p.request().query(`SELECT ${await msSelectList(p, table)} FROM dbo.${msQ(table)}`)).recordset as Row[])
+  if (eng === "sql")
+    return msDo(db, async (p) => {
+      const rows = (await p.request().query(`SELECT ${await msSelectList(p, table)} FROM dbo.${msQ(table)}`)).recordset as Row[]
+      // kolom JSON di target SQL Server adalah nvarchar berisi teks JSON (tanpa penanda di skema): dekode seperti Oracle,
+      // dengan jenis kolom dari rencana job (inferensi Mongo bersampel, jadi jenisnya bisa beda antar-run)
+      const js = db === TGT_DB ? msJsonCols.get(table) : undefined
+      if (!js?.size) return rows
+      for (const r of rows)
+        for (const k of js) {
+          if (typeof r[k] !== "string") continue
+          try {
+            r[k] = JSON.parse(r[k] as string)
+          } catch {
+            /* bukan JSON: biarkan */
+          }
+        }
+      return rows
+    })
   return (await (await mongo()).db(db).collection(table).find({}).toArray()) as Row[]
 }
 
@@ -1031,6 +1050,9 @@ async function setupJob(opts: { rows?: number; settings?: Row; tables?: string[]
   ctx.definition = draft.definition
   const plan = await api("POST", "/api/pipelines/plan", { sourceConnectionId: ctx.ids.src, targetConnectionId: ctx.ids.tgt, definition: draft.definition })
   if (plan.errors?.length) throw Object.assign(new Error(`rencana pipeline error: ${JSON.stringify(plan.errors).slice(0, 800)}`), { planErrors: plan.errors })
+  msJsonCols.clear()
+  for (const t of plan.tables ?? [])
+    msJsonCols.set(String(t.target).split(".").pop()!, new Set(t.columns.filter((c: any) => ["json", "array", "document"].includes(c.type)).map((c: any) => c.name)))
   const { pipeline } = await api("POST", "/api/pipelines", { name: `kt ${arah} ${current}`, sourceConnectionId: ctx.ids.src, targetConnectionId: ctx.ids.tgt, definition: draft.definition })
   ctx.ids.pipeline = pipeline.id
   if (opts.preJob) await opts.preJob()
