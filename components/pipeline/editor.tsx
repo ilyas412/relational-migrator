@@ -50,7 +50,7 @@ import {
 import { IdentityEditor } from "./identity"
 import { ProcessorCanvas } from "./processors"
 import { PreviewPanel } from "./preview"
-import { ProfilePanel } from "./profile"
+import { ProfilePanel, type ProfileSnapshot } from "./profile"
 import { QualityEditor } from "./quality"
 import { HistoryEditor } from "./history"
 import { PlanView } from "./plan"
@@ -148,6 +148,8 @@ export function PipelineEditor({
     initial.definition.tables[0]?.source ?? ""
   )
   const [tab, setTab] = React.useState<Tab>("mapping")
+  // hasil profil per tabel sumber: bertahan saat pindah tab, jadi peringatan basi bisa tampil
+  const [profiles, setProfiles] = React.useState<Record<string, ProfileSnapshot>>({})
   const [suggestions, setSuggestions] =
     React.useState<EmbedSuggestion[]>(initialSuggestions)
   const [planOpen, setPlanOpen] = React.useState(false)
@@ -943,6 +945,10 @@ export function PipelineEditor({
                     targetConnectionId={draft.targetConnectionId}
                     definition={draft.definition}
                     table={mapping.source}
+                    saved={profiles[mapping.source]}
+                    onSaved={(snap) =>
+                      setProfiles((p) => ({ ...p, [mapping.source]: snap }))
+                    }
                     disabledReason={
                       !mapping.enabled
                         ? "Tabel ini nonaktif. Aktifkan untuk membuat profil."
