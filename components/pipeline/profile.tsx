@@ -233,7 +233,7 @@ export function ProfilePanel({
                       {c.source !== c.target && ` · dari ${c.source}`}
                     </div>
                   </td>
-                  <td className="min-w-44 max-w-64 text-xs">
+                  <td className="min-w-32 max-w-56 text-xs">
                     {c.risky > 0 ? (
                       <>
                         <span className="font-medium text-destructive">
@@ -264,10 +264,10 @@ export function ProfilePanel({
                   </td>
                   <td className="font-mono text-xs">
                     {/* div, bukan td: truncate hanya memotong elemen blok berlebar tetap */}
-                    <div className="max-w-40 truncate" title={c.min ?? undefined}>
+                    <div className="max-w-32 truncate" title={c.min ?? undefined}>
                       {c.min ?? <span className="text-muted-foreground/60">—</span>}
                     </div>
-                    <div className="max-w-40 truncate text-muted-foreground" title={c.max ?? undefined}>
+                    <div className="max-w-32 truncate text-muted-foreground" title={c.max ?? undefined}>
                       {c.max ?? <span className="text-muted-foreground/60">—</span>}
                     </div>
                   </td>
