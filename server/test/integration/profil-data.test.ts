@@ -80,8 +80,9 @@ describe("Profil data: PostgreSQL → PostgreSQL", () => {
     expect(col(p, "nama")).toMatchObject({ nulls: 2000, nullPct: 10, distinct: 45, duplicates: 18000 - 45, maxLength: 9 })
     expect(col(p, "id")).toMatchObject({ distinct: 20000, duplicates: 0, min: "1", max: "20000" })
     expect(col(p, "harga")).toMatchObject({ min: "0.25", max: "5000.00" })
-    const first = (await sql(SRC, "SELECT min(dibuat) AS m FROM barang")).rows[0].m as Date
-    expect(col(p, "dibuat").min).toBe(first.toISOString())
+    // bentuk kanonik konektor PostgreSQL: UTC, 6 digit mikrodetik
+    const first = (await sql(SRC, `SELECT to_char(min(dibuat) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS m FROM barang`)).rows[0].m as string
+    expect(col(p, "dibuat").min).toBe(first)
     expect(col(p, "kode").risky).toBe(20)
     expect(col(p, "kode").riskExamples[0]).toMatch(/melebihi panjang kolom 8/)
     expect(col(p, "stok").risky).toBe(3)
