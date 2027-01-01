@@ -63,6 +63,13 @@ Proyek: **Portage**, alat migrasi DB dua arah antar 5 database: PostgreSQL, MySQ
     - Hanya nilai bawaan yang diubah: pengaturan per tabel menang. Kolom kunci dan kolom non-teks (untuk masking) dilewati.
     - `POST /api/pipelines/rules-preview` dan dialog **Aturan massal** di editor (terapkan hanya sesudah pratinjau).
     - Skenario ketahanan `aturan_massal`, `aturan_massal_jeda`, `aturan_massal_putus`, `aturan_massal_mati`; integrasi `aturan-massal.test.ts`.
+- **Phase 2 (1 Januari 2027, permintaan pemilik; rancangan di `docs/rancangan/`):**
+  - `fitur/profil-data`: tab **Profil data** di editor pipeline dan `POST /api/pipelines/profile` (satu tabel per panggilan).
+    - Sampel acak 1.000 baris (bawaan), atau seluruh tabel sampai `maxRows` (100 rb / 1 jt) dan 240 dtk.
+    - Hanya membaca sumber: `sampleRandom`/`sampleRows` atau satu `readChunk`. Ikut `throttle` per koneksi, ember yang sama dengan job di proses ini.
+    - `core/profile.ts` menjalankan prosesor dan `convertValue` yang sama dengan saat migrasi. Panjang/presisi dari tipe native eksplisit (`varchar(8)`, `number(10,2)`) ikut dicek; konversi aplikasi sendiri tidak memakainya.
+    - Viewer: jumlah saja (`redactProfile`: min/maks dan contoh dibuang).
+    - Tanpa migrasi. Skenario ketahanan `profil_data`, `profil_data_jeda`, `profil_data_putus`, `profil_data_mati`; integrasi `profil-data.test.ts`.
   - Diagnosis MongoDB lokal (hanya baca), lalu atas permintaan pemilik MongoDB lokal dipensiunkan 23 Desember: lihat `laporan/deploy-fase5/LAPORAN.md`.
 - Tes: `npm run lint`, `npm run typecheck`, dan `npm test --prefix server` (unit + integrasi). Di VM pakai `TEST_SLOW_FACTOR=4`. Oracle dan SQL Server tidak hidup bersamaan, jadi `oracle.test.ts` dijalankan terpisah saat Oracle hidup.
 

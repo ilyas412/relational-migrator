@@ -1,4 +1,4 @@
-import { assertCanSeeRowValues } from "../security/row-values.js"
+import { assertCanSeeRowValues, canSeeRowValues, maskRowValues } from "../security/row-values.js"
 import { allowedConnectionIds, assertConnectionAccess, scopeCondition, visibleJobIds } from "../auth/access.js"
 import type { FastifyInstance } from "fastify"
 import { z } from "zod"
@@ -9,7 +9,8 @@ import { audit } from "../audit.js"
 import { pipelineDefinitionSchema, type PipelineDefinition } from "../core/definition.js"
 import { draftMapping, suggestEmbeds } from "../core/draft.js"
 import { getConnection, getSchemaFor } from "../connections/repo.js"
-import { buildPlan, compileFor, previewTable } from "./service.js"
+import { buildPlan, compileFor, previewTable, profileTable } from "./service.js"
+import { redactProfile } from "../core/profile.js"
 import { applyBulkRules } from "../core/bulk-rules.js"
 
 const upsertSchema = z.object({
@@ -233,5 +234,31 @@ export async function pipelineRoutes(app: FastifyInstance) {
     )
     await assertConnectionAccess(user, body.sourceConnectionId, body.targetConnectionId)
     return previewTable(body.definition, body.sourceConnectionId, body.targetConnectionId, body.table, body.limit)
+  })
+
+  // Profil data satu tabel (docs/rancangan/profil-data.md). Viewer boleh, tetapi tanpa nilai (min/maks, contoh).
+  app.post("/api/pipelines/profile", async (req) => {
+    const user = requireUser(req)
+    const body = parseBody(
+      z.object({
+        sourceConnectionId: z.string().uuid(),
+        targetConnectionId: z.string().uuid(),
+        definition: pipelineDefinitionSchema,
+        table: z.string(),
+        mode: z.enum(["sample", "full"]).default("sample"),
+        sampleSize: z.number().int().min(100).max(1000).default(1000),
+        maxRows: z.number().int().min(1000).max(1_000_000).default(100_000),
+      }),
+      req.body
+    )
+    await assertConnectionAccess(user, body.sourceConnectionId, body.targetConnectionId)
+    let result: Awaited<ReturnType<typeof profileTable>>
+    try {
+      result = await profileTable(body.definition, body.sourceConnectionId, body.targetConnectionId, body.table, body)
+    } catch (err) {
+      const msg = (err as Error).message || String(err)
+      throw badRequest(`Gagal membuat profil: ${canSeeRowValues(user) ? msg : maskRowValues(msg)}`)
+    }
+    return canSeeRowValues(user) ? result : redactProfile(result)
   })
 }

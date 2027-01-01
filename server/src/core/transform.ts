@@ -59,7 +59,7 @@ export function rowHash(table: CompiledTable, row: Row): string {
 }
 
 /** Converts one value for the target column (canonical for relational, BSON for MongoDB). */
-function convertValue(table: CompiledTable, col: ResolvedColumn, value: unknown): unknown {
+export function convertValue(table: CompiledTable, col: ResolvedColumn, value: unknown): unknown {
   if (value === null || value === undefined) return null
   if (table.targetType === "mongodb") {
     return toBson(value, col.type, { precision: col.precision, scale: col.scale, elementType: col.elementType })

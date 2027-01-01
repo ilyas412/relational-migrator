@@ -1480,6 +1480,93 @@ async function rulesScenario(disturb: "none" | "jeda" | "putus" | "mati"): Promi
   )
 }
 
+/**
+ * Profil data (docs/rancangan/profil-data.md): profil seluruh kt_items lewat API dibandingkan dengan isi sumber yang
+ * dibaca skrip (kosong, unik, panjang maks, nilai qty di luar int16). Gangguan di tengah profil: job di sumber yang
+ * sama dijeda/dilanjutkan, koneksi sumber diputus, atau API dibunuh. Sesudahnya profil ulang harus tepat dan job
+ * CDC di sumber yang sama tidak terganggu.
+ */
+async function profileScenario(disturb: "none" | "jeda" | "putus" | "mati"): Promise<Outcome> {
+  const ctx = await setupJob({ rows: 20000 })
+  const RISKY = 7
+  await insertRows(srcEng, SRC_DB, "kt_items", newIds(RISKY).map((i) => item(i, { qty: 40000 })))
+  const def = JSON.parse(JSON.stringify(ctx.definition))
+  const itemsKey = tableKey(srcEng, SRC_DB, "kt_items")
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  const qtyMap = def.tables.find((t: any) => t.source === itemsKey).columns.find((c: any) => same(c.source, "qty"))
+  qtyMap.type = "int16"
+  // kebenaran dari sumber
+  const src = await readAll(srcEng, SRC_DB, "kt_items")
+  const get = (r: Row, k: string) => r[Object.keys(r).find((x) => same(x, k)) ?? k]
+  const notes = src.map((r) => get(r, "note"))
+  const truth = {
+    rows: src.length,
+    noteNulls: notes.filter((v) => v === null || v === undefined).length,
+    noteDistinct: new Set(notes.filter((v) => v !== null && v !== undefined).map(String)).size,
+    noteMaxLen: Math.max(...notes.filter((v) => typeof v === "string").map((v) => [...(v as string)].length)),
+    qtyRisky: src.filter((r) => Math.abs(Number(get(r, "qty"))) > 32767).length,
+  }
+  const srcBody = connBody(srcEng, "src", SRC_DB, ctx.srcCreds)
+  const setRps = (n: number) => api("PUT", `/api/connections/${ctx.ids.src}`, { ...srcBody, rowsPerSecond: n })
+  const profile = () =>
+    api("POST", "/api/pipelines/profile", { sourceConnectionId: ctx.ids.src, targetConnectionId: ctx.ids.tgt, definition: def, table: itemsKey, mode: "full", maxRows: 1_000_000 })
+  const check = (p: any) => {
+    const col = (k: string) => p.columns.find((c: any) => same(c.source, k))
+    const note = col("note")
+    const qty = col("qty")
+    const problems: string[] = []
+    if (p.rowsProfiled !== truth.rows || p.truncated) problems.push(`baris ${p.rowsProfiled}/${truth.rows} terpotong=${p.truncated}`)
+    if (note?.nulls !== truth.noteNulls) problems.push(`note kosong ${note?.nulls}/${truth.noteNulls}`)
+    if (note?.distinct !== truth.noteDistinct) problems.push(`note unik ${note?.distinct}/${truth.noteDistinct}`)
+    if (note?.maxLength !== truth.noteMaxLen) problems.push(`note panjang ${note?.maxLength}/${truth.noteMaxLen}`)
+    // target MongoDB tidak punya int16 sendiri; risiko jangkauan hanya dinilai untuk target relasional
+    if (isRel(tgtEng) && qty?.risky !== truth.qtyRisky) problems.push(`qty berisiko ${qty?.risky}/${truth.qtyRisky}`)
+    return problems
+  }
+  let first: { ok: boolean; note: string }
+  // batas baris/detik supaya profil berlangsung ~10 dtk dan gangguan jatuh di tengahnya
+  if (disturb !== "none") await setRps(2000)
+  const t0 = Date.now()
+  const running = profile().then(
+    (p) => ({ ok: true, p }),
+    (e) => ({ ok: false, e: (e as Error).message })
+  )
+  if (disturb !== "none") await sleep(3000)
+  if (disturb === "jeda") {
+    await api("POST", `/api/jobs/${ctx.jobId}/pause`)
+    await waitFor("job dijeda", 120_000, async () => (await jobDetail(ctx.jobId)).job.status === "paused")
+    await api("POST", `/api/jobs/${ctx.jobId}/resume`)
+  } else if (disturb === "putus") await cutSourceConnections()
+  else if (disturb === "mati") await killApi()
+  const r1: any = await running
+  const ms = Date.now() - t0
+  if (r1.ok) {
+    const pr = check(r1.p)
+    first = { ok: pr.length === 0, note: pr.length ? `profil pertama salah: ${pr.join("; ")}` : `profil pertama tepat (${ms} ms)` }
+    if (disturb !== "none" && ms < 8000) first = { ok: false, note: `batas 2000 baris/dtk tidak ditaati: ${truth.rows} baris dalam ${ms} ms` }
+  } else {
+    // putus/mati: permintaan yang terputus boleh gagal, asal pesannya jelas dan bukan hasil salah
+    first = { ok: disturb === "putus" || disturb === "mati", note: `profil pertama gagal: ${String(r1.e).slice(0, 300)}` }
+  }
+  if (disturb !== "none") await setRps(0)
+  await waitCdc(ctx.jobId)
+  let again: string[] = []
+  if (disturb !== "none") again = check(await profile())
+  await churn(5, "profil-akhir")
+  const d = await waitSame("kt_items", ITEM_COLS, 5 * 60_000)
+  const h = await health(ctx.jobId)
+  const ok = first.ok && again.length === 0 && d.ok
+  const what = disturb === "none" ? "" : disturb === "jeda" ? " (job dijeda saat profil)" : disturb === "putus" ? " (koneksi sumber diputus saat profil)" : " (API dibunuh saat profil)"
+  return judge(
+    ok,
+    h,
+    ok
+      ? `profil seluruh tabel tepat${what}: ${first.note}; ${truth.rows} baris, note kosong ${truth.noteNulls}, qty berisiko ${truth.qtyRisky}; job CDC di sumber yang sama tetap sama`
+      : `profil tidak sesuai${what}: ${first.note}${again.length ? `; profil ulang: ${again.join("; ")}` : ""}${d.ok ? "" : "; data job tidak sama"}`,
+    { truth, first, again, d }
+  )
+}
+
 const scenarios: Scenario[] = [
   // ── DDL di sumber saat CDC berjalan
   {
@@ -2217,6 +2304,26 @@ const scenarios: Scenario[] = [
     id: "aturan_massal_mati",
     title: "Aturan massal: proses aplikasi dibunuh (kill -9) saat CDC",
     run: () => rulesScenario("mati"),
+  },
+  {
+    id: "profil_data",
+    title: "Profil data seluruh tabel: angka sama dengan isi sumber, nilai berisiko di tipe target",
+    run: () => profileScenario("none"),
+  },
+  {
+    id: "profil_data_jeda",
+    title: "Profil data: job di sumber yang sama dijeda dan dilanjutkan saat profil berjalan",
+    run: () => profileScenario("jeda"),
+  },
+  {
+    id: "profil_data_putus",
+    title: "Profil data: koneksi sumber diputus paksa saat profil berjalan",
+    run: () => profileScenario("putus"),
+  },
+  {
+    id: "profil_data_mati",
+    title: "Profil data: proses aplikasi dibunuh (kill -9) saat profil berjalan",
+    run: () => profileScenario("mati"),
   },
   {
     id: "tulis_saat_snapshot",

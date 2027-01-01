@@ -11,7 +11,7 @@ Cara memasang Portage di server ada di [PEMASANGAN.md](PEMASANGAN.md). Panduan i
 1. [Istilah singkat](#1-istilah-singkat)
 2. [Membuat akun admin pertama](#2-membuat-akun-admin-pertama)
 3. [Menambah koneksi database](#3-menambah-koneksi-database)
-4. [Membuat pipeline: tabel, masking, filter](#4-membuat-pipeline-tabel-masking-filter)
+4. [Membuat pipeline: tabel, masking, filter](#4-membuat-pipeline-tabel-masking-filter) (termasuk profil data)
 5. [Menjalankan job Snapshot + CDC](#5-menjalankan-job-snapshot--cdc)
 6. [Membaca status job dan lag](#6-membaca-status-job-dan-lag)
 7. [Menjeda dan melanjutkan job](#7-menjeda-dan-melanjutkan-job)
@@ -127,6 +127,27 @@ Beberapa batasan aturan massal:
 - Kolom kunci tidak dimasking dan tidak diubah tipenya.
 - Masking hanya berlaku untuk kolom teks.
 - Nama di tab pemetaan tetap nama asal. Nama yang benar-benar dipakai tampil di pratinjau aturan dan di **Cek rencana**.
+
+**Profil data (sebelum migrasi).** Buka tab **Profil data** untuk tabel terpilih, lalu klik **Buat profil**. Per
+kolom target tampil:
+
+- persentase kosong
+- jumlah nilai unik dan duplikat
+- nilai terkecil dan terbesar
+- panjang maksimum
+- jumlah nilai yang **berisiko gagal** di tipe target, beserta alasannya. Contohnya teks lebih panjang dari
+  `varchar(8)`, angka di luar jangkauan `int16`, desimal melebihi presisi, JSON rusak, atau nilai kosong ke kolom
+  NOT NULL.
+
+Bawaannya **sampel acak 1.000 baris**. Pilih **Seluruh tabel (maks 100.000 / 1.000.000 baris)** untuk angka yang
+tepat. Pembacaan seluruh tabel berhenti di batas itu atau sesudah 4 menit.
+
+Profil hanya membaca sumber dan mengikuti **Batas baris per detik** koneksi sumber, jadi job yang sedang berjalan
+di koneksi itu ikut dihitung. Angka unik dan duplikat dari sampel hanya berlaku untuk sampel. Peran Viewer melihat
+jumlah dan persentase saja, tanpa nilai terkecil/terbesar dan tanpa contoh nilai.
+
+Belum dicek: batas khusus database target yang baru ketahuan saat menulis (misalnya rentang `datetime` SQL Server,
+`TIMESTAMP` MySQL 1970–2038, byte NUL di teks PostgreSQL), tabel array MongoDB, dan tabel embed.
 
 **Cek rencana.** Klik **Cek rencana** sebelum menyimpan. Portage memeriksa pemetaan, tipe kolom, perintah pembuatan tabel di target, dan prasyarat sumber. Nyalakan **Periksa prasyarat CDC** bila pipeline akan dipakai dengan CDC.
 
