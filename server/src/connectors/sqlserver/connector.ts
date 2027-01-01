@@ -1507,7 +1507,10 @@ export function streamRows(req: sql.Request, text: string, batchSize: number, si
       chain = chain
         .then(() => onBatch(rows))
         .then(() => {
-          req.resume()
+          // never after an error: tedious clears the request on a socket error but keeps the parser's resume
+          // listener, so resuming drains the buffer into onEndOfMessage with no request and throws uncaught
+          // (TypeError "reading 'callback'"), killing the process (QA profil-data-ulang)
+          if (!failed) req.resume()
         })
         .catch((err) => {
           failed = true
