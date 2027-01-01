@@ -51,6 +51,7 @@ import { IdentityEditor } from "./identity"
 import { ProcessorCanvas } from "./processors"
 import { PreviewPanel } from "./preview"
 import { ProfilePanel } from "./profile"
+import { QualityEditor } from "./quality"
 import { PlanView } from "./plan"
 import { BulkRulesDialog, ruleCount } from "./bulk-rules"
 import {
@@ -74,7 +75,7 @@ export interface EmbedSuggestion {
   field: string
 }
 
-type Tab = "mapping" | "identity" | "processors" | "arrays" | "preview" | "profile"
+type Tab = "mapping" | "identity" | "processors" | "quality" | "arrays" | "preview" | "profile"
 
 /** Problems the server's schema validation would reject (so saving would fail). */
 function mappingProblems(m: TableMapping): string[] {
@@ -451,6 +452,7 @@ export function PipelineEditor({
       label: "Processor",
       count: mapping?.processors.length,
     },
+    { value: "quality", label: "Kualitas", count: mapping?.quality?.length },
     ...(showArrays
       ? [
           {
@@ -906,6 +908,16 @@ export function PipelineEditor({
                     table={table}
                     onChange={(arrayTables) =>
                       updateMapping(mapping.source, { arrayTables })
+                    }
+                    disabled={!canEdit}
+                  />
+                )}
+
+                {tab === "quality" && (
+                  <QualityEditor
+                    rules={mapping.quality ?? []}
+                    onChange={(quality) =>
+                      updateMapping(mapping.source, { quality })
                     }
                     disabled={!canEdit}
                   />

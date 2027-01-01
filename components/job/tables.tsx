@@ -369,7 +369,9 @@ function StageBox({
   )
 }
 
-/** Per-stage counters: source → processors → mapping → writer. */
+const QUALITY_ACTION_LABEL = { log: "catat saja", reject: "Baris gagal", pause: "jeda job" } as const
+
+/** Per-stage counters: source → processors → quality rules → mapping → writer. */
 export function JobStages({ detail }: { detail: JobDetail }) {
   const { metrics, job } = detail
   if (!metrics)
@@ -418,6 +420,19 @@ export function JobStages({ detail }: { detail: JobDetail }) {
                     />
                   </React.Fragment>
                 ))}
+              {(m.quality ?? []).map((q) => (
+                <React.Fragment key={q.id}>
+                  <ArrowRightIcon className="size-4 shrink-0 self-center text-muted-foreground" />
+                  <StageBox
+                    title={q.name}
+                    subtitle={`Kualitas · ${QUALITY_ACTION_LABEL[q.action]}`}
+                    facts={[
+                      ["dinilai", stages[`kualitas:${q.id}`]?.in ?? 0],
+                      ["melanggar", stages[`kualitas:${q.id}`]?.errors ?? 0],
+                    ]}
+                  />
+                </React.Fragment>
+              ))}
               <ArrowRightIcon className="size-4 shrink-0 self-center text-muted-foreground" />
               <StageBox title="Pemetaan" counter={stages.mapping} />
               <ArrowRightIcon className="size-4 shrink-0 self-center text-muted-foreground" />

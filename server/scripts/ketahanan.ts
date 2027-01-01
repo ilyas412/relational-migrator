@@ -791,13 +791,15 @@ interface Cmp {
   diffs: number
   examples: unknown[]
 }
-async function compare(table: string, cols: string[], tgtTable = table, colMap: Record<string, string> = {}): Promise<Cmp> {
+async function compare(table: string, cols: string[], tgtTable = table, colMap: Record<string, string> = {}, skip?: (key: string) => boolean): Promise<Cmp> {
   const [src, tgt] = await Promise.all([readAll(srcEng, SRC_DB, table), readAll(tgtEng, TGT_DB, tgtTable)])
   const tmap = new Map(tgt.map((r) => [keyOf(r[tgtKey]), r]))
   const res: Cmp = { same: true, sourceCount: src.length, targetCount: tgt.length, missing: 0, extra: 0, diffs: 0, examples: [] }
   const seen = new Set<string>()
   for (const s of src) {
     const k = keyOf(s[srcKey])
+    // baris yang sengaja tidak ditulis (mis. ditolak aturan kualitas): harus tidak ada di target
+    if (skip?.(k)) continue
     seen.add(k)
     const t = tmap.get(k)
     if (!t) {
@@ -824,12 +826,12 @@ async function compare(table: string, cols: string[], tgtTable = table, colMap: 
   res.same = !res.missing && !res.extra && !res.diffs
   return res
 }
-async function waitSame(table: string, cols: string[], timeoutMs: number, tgtTable = table, colMap: Record<string, string> = {}) {
+async function waitSame(table: string, cols: string[], timeoutMs: number, tgtTable = table, colMap: Record<string, string> = {}, skip?: (key: string) => boolean) {
   const start = Date.now()
   let last: Cmp | { error: string } | null = null
   while (Date.now() - start < timeoutMs) {
     try {
-      last = await compare(table, cols, tgtTable, colMap)
+      last = await compare(table, cols, tgtTable, colMap, skip)
       if (last.same) return { ok: true, ms: Date.now() - start, cmp: last }
     } catch (err) {
       last = { error: redact((err as Error).message) }
@@ -1564,6 +1566,101 @@ async function profileScenario(disturb: "none" | "jeda" | "putus" | "mati"): Pro
       ? `profil seluruh tabel tepat${what}: ${first.note}; ${truth.rows} baris, note kosong ${truth.noteNulls}, qty berisiko ${truth.qtyRisky}; job CDC di sumber yang sama tetap sama`
       : `profil tidak sesuai${what}: ${first.note}${again.length ? `; profil ulang: ${again.join("; ")}` : ""}${d.ok ? "" : "; data job tidak sama"}`,
     { truth, first, again, d }
+  )
+}
+
+/**
+ * Aturan kualitas (docs/rancangan/aturan-kualitas.md): kt_items menolak baris ber-id akhiran 07 (Baris gagal; varian
+ * jeda memakai aksi "jeda job" sehingga aturan itu sendiri yang menjeda job dan skrip melanjutkannya), ditambah satu
+ * aturan "catat saja". Sumber terus ditulis. Akhirnya target = sumber tanpa baris yang melanggar, dan setiap baris
+ * melanggar yang masih ada di sumber tercatat di Baris gagal.
+ */
+async function qualityScenario(disturb: "none" | "jeda" | "putus" | "mati"): Promise<Outcome> {
+  const idField = srcEng === "ora" ? "ID" : srcKey
+  const qtyField = srcEng === "ora" ? "QTY" : "qty"
+  const itemsKey = tableKey(srcEng, SRC_DB, "kt_items")
+  const action = disturb === "jeda" ? "pause" : "reject"
+  const violates = (k: string) => Number(k) % 100 === 7
+  let pauses = 0
+  // aksi jeda: aturan menjeda job; lanjutkan setiap kali dijeda supaya penyalinan selesai
+  const resumeIfPaused = async (jobId: string) => {
+    if (action !== "pause") return
+    if ((await jobDetail(jobId)).job.status === "paused") {
+      pauses++
+      await api("POST", `/api/jobs/${jobId}/resume`)
+    }
+  }
+  const ctx = await setupJob({
+    rows: 3000,
+    waitCdcPhase: false,
+    editDefinition: (def) => {
+      const t = def.tables.find((x: any) => x.source === itemsKey)
+      t.quality = [
+        { id: "id07", name: "id tidak berakhiran 07", expression: `${idField} % 100 != 7`, action, thresholdCount: 1 },
+        { id: "qty", name: "qty di bawah 990", expression: `${qtyField} < 990`, action: "log", thresholdCount: 5 },
+      ]
+    },
+  })
+  await waitFor("snapshot selesai + CDC berjalan", 10 * 60_000, async () => {
+    await resumeIfPaused(ctx.jobId)
+    const x = (await jobDetail(ctx.jobId)).job
+    if (x.status === "failed") throw fatal(`job gagal: ${x.error}`)
+    return x.snapshotCompletedAt && x.phase === "cdc" && x.status === "running"
+  }, 2000)
+  let writing = true
+  let rounds = 0
+  const writer = (async () => {
+    while (writing) {
+      await churn(5, `kualitas${rounds++}`)
+      await sleep(300)
+    }
+  })()
+  try {
+    await sleep(2000)
+    if (disturb === "putus") await cutSourceConnections()
+    else if (disturb === "mati") await killApi()
+    const until = Date.now() + 8000
+    while (Date.now() < until) {
+      await resumeIfPaused(ctx.jobId)
+      await sleep(1000)
+    }
+  } finally {
+    writing = false
+    await writer.catch(() => {})
+  }
+  await churn(5, "kualitas-akhir")
+  let d: Awaited<ReturnType<typeof waitSame>> = { ok: false, ms: 0, cmp: null }
+  const until = Date.now() + 10 * 60_000
+  while (Date.now() < until) {
+    await resumeIfPaused(ctx.jobId)
+    d = await waitSame("kt_items", ITEM_COLS, 10_000, "kt_items", {}, violates)
+    if (d.ok) break
+  }
+  // setiap baris melanggar yang masih ada di sumber harus tercatat di Baris gagal (tahap kualitas)
+  const src = await readAll(srcEng, SRC_DB, "kt_items")
+  const mustReject = new Set(src.map((r) => keyOf(r[srcKey])).filter(violates))
+  const rejected = new Set<string>()
+  for (let offset = 0; ; offset += 500) {
+    const page = (await api("GET", `/api/jobs/${ctx.jobId}/errors?limit=500&offset=${offset}`)).errors as any[]
+    for (const e of page) {
+      if (e.stage !== "kualitas" || e.table_key !== itemsKey) continue
+      const row = e.payload?.after ?? e.payload?.key ?? {}
+      const k = row[idField] ?? row[srcKey]
+      if (k !== undefined) rejected.add(keyOf(k))
+    }
+    if (page.length < 500) break
+  }
+  const notRejected = [...mustReject].filter((k) => !rejected.has(k))
+  const h = await health(ctx.jobId)
+  const ok = d.ok && notRejected.length === 0 && (action !== "pause" || pauses > 0)
+  const what = disturb === "none" ? "" : disturb === "jeda" ? ` (aturan menjeda job ${pauses}×, dilanjutkan)` : disturb === "putus" ? " (koneksi sumber diputus saat CDC)" : " (proses dibunuh saat CDC)"
+  return judge(
+    ok,
+    h,
+    ok
+      ? `aturan kualitas${what}: target = sumber tanpa ${mustReject.size} baris melanggar; semuanya di Baris gagal; ${rounds} putaran tulis`
+      : `aturan kualitas tidak sesuai${what}: ${d.ok ? "" : "target ≠ sumber tanpa baris melanggar; "}${notRejected.length} baris melanggar tidak ada di Baris gagal${action === "pause" && !pauses ? "; job tidak pernah dijeda aturan" : ""}`,
+    { d, mustReject: mustReject.size, notRejected: notRejected.slice(0, 10), pauses, rounds }
   )
 }
 
@@ -2304,6 +2401,26 @@ const scenarios: Scenario[] = [
     id: "aturan_massal_mati",
     title: "Aturan massal: proses aplikasi dibunuh (kill -9) saat CDC",
     run: () => rulesScenario("mati"),
+  },
+  {
+    id: "kualitas",
+    title: "Aturan kualitas: baris melanggar masuk Baris gagal di snapshot dan CDC, sumber terus ditulis",
+    run: () => qualityScenario("none"),
+  },
+  {
+    id: "kualitas_jeda",
+    title: "Aturan kualitas aksi jeda: aturan menjeda job, lalu dilanjutkan berulang tanpa hilang/ganda",
+    run: () => qualityScenario("jeda"),
+  },
+  {
+    id: "kualitas_putus",
+    title: "Aturan kualitas: koneksi sumber diputus paksa saat CDC",
+    run: () => qualityScenario("putus"),
+  },
+  {
+    id: "kualitas_mati",
+    title: "Aturan kualitas: proses aplikasi dibunuh (kill -9) saat CDC",
+    run: () => qualityScenario("mati"),
   },
   {
     id: "profil_data",

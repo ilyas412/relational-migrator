@@ -1,6 +1,7 @@
 import type { CanonicalType, ColumnDef, TableSchema } from "./canonical.js"
 import type { ArrayTableConfig, ColumnMapping, EmbedConfig, IdentityStrategy, PipelineDefinition, TableMapping } from "./definition.js"
 import { compileProcessors, type CompiledProcessor } from "./processors.js"
+import { compileQualityRules, type CompiledQualityRule } from "./quality.js"
 import { applyBulkRules } from "./bulk-rules.js"
 import { splitPath } from "./paths.js"
 import { isMysqlBoolean } from "./draft.js"
@@ -43,6 +44,8 @@ export interface CompiledTable {
   identityColumns: string[]
   hasKey: boolean
   processors: CompiledProcessor[]
+  /** Aturan kualitas data (empty = none: no evaluation at all). */
+  quality: CompiledQualityRule[]
   columns: ResolvedColumn[]
   /** Identity columns as target columns, same order as identityColumns. */
   keyTargets: ResolvedColumn[]
@@ -340,6 +343,17 @@ export function compilePipeline(
     } catch (err) {
       errors.push({ table: tk, message: `Processor tidak valid: ${(err as Error).message}` })
     }
+    let quality: CompiledQualityRule[] = []
+    try {
+      quality = compileQualityRules(mapping.quality)
+    } catch (err) {
+      errors.push({ table: tk, message: `Aturan kualitas tidak valid: ${(err as Error).message}` })
+    }
+    const qids = new Set<string>()
+    for (const q of mapping.quality ?? []) {
+      if (qids.has(q.id)) errors.push({ table: tk, message: `ID aturan kualitas ganda: ${q.id}` })
+      qids.add(q.id)
+    }
     const ids = new Set<string>()
     for (const p of mapping.processors) {
       if (ids.has(p.id)) errors.push({ table: tk, message: `ID processor ganda: ${p.id}` })
@@ -475,6 +489,7 @@ export function compilePipeline(
       identityColumns,
       hasKey: hasKey || sourceIsMongo,
       processors,
+      quality,
       columns,
       keyTargets,
       plan,

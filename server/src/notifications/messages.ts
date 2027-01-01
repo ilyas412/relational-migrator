@@ -1,13 +1,13 @@
 /** What can be subscribed to, and how each event reads. Pure: no database, no network. */
 
-export const SUBSCRIPTIONS = ["job.failed", "job.retrying", "job.completed", "cdc.lag", "validation.failed", "schedule.skipped", "table.new"] as const
+export const SUBSCRIPTIONS = ["job.failed", "job.retrying", "job.completed", "cdc.lag", "validation.failed", "schedule.skipped", "table.new", "quality.violated"] as const
 export type Subscription = (typeof SUBSCRIPTIONS)[number]
 
 /** Event kinds; a recovery is sent to whoever subscribed to the problem it ends. */
 export type EventKind = Subscription | "cdc.lag_recovered" | "test"
 export type Severity = "info" | "success" | "warning" | "critical"
 
-export const DEFAULT_SUBSCRIPTIONS: Subscription[] = ["job.failed", "job.retrying", "cdc.lag", "validation.failed", "table.new"]
+export const DEFAULT_SUBSCRIPTIONS: Subscription[] = ["job.failed", "job.retrying", "cdc.lag", "validation.failed", "table.new", "quality.violated"]
 
 export function subscriptionOf(kind: EventKind): Subscription | null {
   if (kind === "cdc.lag_recovered") return "cdc.lag"
@@ -76,6 +76,27 @@ export const messages = {
   /** Tabel baru saat CDC: found, added automatically, waiting for a DBA, or not addable. */
   tableNew(job: JobRef, severity: Severity, title: string, lines: string[], data: Record<string, unknown>): NotificationEvent {
     return { kind: "table.new", severity, jobId: job.id, title: `Job "${job.name}": ${title}`, body: [jobLine(job), ...lines].join("\n"), data }
+  },
+  /** Aturan kualitas: ambang tercapai (sekali per aturan per run, maks sekali per jam). Tanpa nilai baris. */
+  qualityViolated(job: JobRef, table: string, rule: { id: string; name: string; action: string }, evaluated: number, violated: number, paused: boolean): NotificationEvent {
+    const pct = evaluated ? ((violated / evaluated) * 100).toFixed(violated / evaluated >= 0.1 ? 0 : 1) : "0"
+    const what = rule.action === "log" ? "Baris tetap ditulis ke target." : "Baris yang melanggar masuk daftar Baris gagal."
+    return {
+      kind: "quality.violated",
+      severity: paused ? "critical" : "warning",
+      jobId: job.id,
+      title: `Job "${job.name}": aturan kualitas "${rule.name}" dilanggar${paused ? ", job dijeda" : ""}`,
+      body: [
+        jobLine(job),
+        `Tabel: ${table}`,
+        `${num(violated)} dari ${num(evaluated)} baris (${pct}%) melanggar sejak job berjalan.`,
+        what,
+        paused ? 'Job dijeda. Perbaiki data atau aturannya, lalu klik "Lanjutkan".' : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      data: { table, rule: rule.id, ruleName: rule.name, action: rule.action, evaluated, violated },
+    }
   },
   jobFailed(job: JobRef, error: string, retriesUsed: number): NotificationEvent {
     return {

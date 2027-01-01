@@ -11,7 +11,7 @@ Cara memasang Portage di server ada di [PEMASANGAN.md](PEMASANGAN.md). Panduan i
 1. [Istilah singkat](#1-istilah-singkat)
 2. [Membuat akun admin pertama](#2-membuat-akun-admin-pertama)
 3. [Menambah koneksi database](#3-menambah-koneksi-database)
-4. [Membuat pipeline: tabel, masking, filter](#4-membuat-pipeline-tabel-masking-filter) (termasuk profil data)
+4. [Membuat pipeline: tabel, masking, filter](#4-membuat-pipeline-tabel-masking-filter) (termasuk profil data dan aturan kualitas)
 5. [Menjalankan job Snapshot + CDC](#5-menjalankan-job-snapshot--cdc)
 6. [Membaca status job dan lag](#6-membaca-status-job-dan-lag)
 7. [Menjeda dan melanjutkan job](#7-menjeda-dan-melanjutkan-job)
@@ -148,6 +148,27 @@ jumlah dan persentase saja, tanpa nilai terkecil/terbesar dan tanpa contoh nilai
 
 Belum dicek: batas khusus database target yang baru ketahuan saat menulis (misalnya rentang `datetime` SQL Server,
 `TIMESTAMP` MySQL 1970–2038, byte NUL di teks PostgreSQL), tabel array MongoDB, dan tabel embed.
+
+**Aturan kualitas data.** Buka tab **Kualitas** untuk tabel terpilih, lalu klik **+ Aturan**. Tulis syarat yang harus
+benar untuk setiap baris, dengan bahasa yang sama dengan processor Filter. Contohnya `total >= 0` atau
+`email != null && length(email) > 3`. Syarat dinilai sesudah processor dan sebelum pemetaan. Insert dan update
+dinilai; delete tidak.
+
+Pilih yang terjadi bila syarat dilanggar:
+
+- **Catat saja**: baris tetap ditulis. Pelanggaran dihitung dan dicatat di log.
+- **Masuk Baris gagal**: baris tidak ditulis dan masuk daftar Baris gagal. Baris itu bisa dicoba ulang setelah
+  aturannya diubah, atau diabaikan.
+- **Jeda job**: seperti Baris gagal, lalu job dijeda saat ambang tercapai. Klik **Lanjutkan** setelah data atau
+  aturannya diperbaiki.
+
+**Ambang jumlah** menentukan kapan notifikasi "Aturan kualitas dilanggar" dikirim (dan kapan job dijeda). Kalau
+**ambang persen** juga diisi, ambang itu harus tercapai juga, setelah minimal sejumlah baris dinilai. Notifikasi
+dikirim sekali per aturan setiap job berjalan, dan paling sering sekali per jam. Jumlah dinilai dan melanggar tampil
+di detail job, tab **Tabel → Metrik per tahap**.
+
+Update yang ditolak tidak ditulis, jadi target tetap menyimpan versi sebelumnya. Aturan hanya melihat satu baris;
+syarat antarbaris (misalnya unik) belum bisa.
 
 **Cek rencana.** Klik **Cek rencana** sebelum menyimpan. Portage memeriksa pemetaan, tipe kolom, perintah pembuatan tabel di target, dan prasyarat sumber. Nyalakan **Periksa prasyarat CDC** bila pipeline akan dipakai dengan CDC.
 
