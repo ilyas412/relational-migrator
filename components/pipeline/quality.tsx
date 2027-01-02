@@ -23,10 +23,13 @@ const newId = (rules: QualityRule[]) => {
 
 /** Aturan kualitas data per tabel (docs/rancangan/aturan-kualitas.md). */
 export function QualityEditor({
+  tableName,
   rules,
   onChange,
   disabled,
 }: {
+  /** source table the rules belong to, shown next to "+ Aturan" so rules are not added to the wrong table */
+  tableName: string
   rules: QualityRule[]
   /** undefined when the last rule is removed, so a pipeline without rules keeps its definition unchanged */
   onChange: (rules: QualityRule[] | undefined) => void
@@ -48,12 +51,19 @@ export function QualityEditor({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="max-w-prose text-sm text-muted-foreground">
+          Aturan untuk tabel{" "}
+          <span className="font-mono text-foreground break-all">{tableName}</span>.{" "}
           Syarat yang harus dipenuhi setiap baris, dinilai sesudah processor
           dan sebelum pemetaan (nama kolom sumber). Berlaku untuk snapshot dan
           CDC; baris yang dihapus tidak dinilai.
         </p>
         {!disabled && (
-          <Button variant="outline" onClick={add} disabled={rules.length >= 50}>
+          <Button
+            variant="outline"
+            onClick={add}
+            disabled={rules.length >= 50}
+            aria-label={`Aturan baru untuk tabel ${tableName}`}
+          >
             <PlusIcon />
             Aturan
           </Button>
