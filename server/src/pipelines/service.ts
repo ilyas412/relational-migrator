@@ -67,6 +67,22 @@ export interface PlanResult {
   prerequisitesError?: string
 }
 
+/**
+ * DDL preview. When the plan already has errors (e.g. a history table name the target cannot quote), the target may
+ * refuse to build DDL for it: the plan errors explain that, so the preview is left empty instead of a 500.
+ */
+export async function planStatements(
+  describe: () => Promise<string[]>,
+  hasPlanErrors: boolean
+): Promise<{ statements: string[]; skipped?: string }> {
+  try {
+    return { statements: await describe() }
+  } catch (err) {
+    if (!hasPlanErrors) throw err
+    return { statements: [], skipped: `Perintah DDL target belum bisa dibuat: ${err instanceof Error ? err.message : String(err)}` }
+  }
+}
+
 export async function buildPlan(
   def: PipelineDefinition,
   sourceConnectionId: string,
@@ -79,7 +95,9 @@ export async function buildPlan(
   let statements: string[] = []
   let collation: string[] = []
   try {
-    statements = await target.describeEnsure(compiled.plans)
+    const ddl = await planStatements(() => target.describeEnsure(compiled.plans), compiled.errors.length > 0)
+    statements = ddl.statements
+    if (ddl.skipped) compiled.warnings.push({ message: ddl.skipped })
     if (target.keyCollationIssues) collation = await target.keyCollationIssues(compiled.plans).catch(() => [])
   } finally {
     await target.close().catch(() => {})

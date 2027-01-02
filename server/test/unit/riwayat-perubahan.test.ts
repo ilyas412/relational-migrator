@@ -6,6 +6,7 @@ import { compilePipeline } from "../../src/core/compile.js"
 import { draftMapping } from "../../src/core/draft.js"
 import { pipelineDefinitionSchema } from "../../src/core/definition.js"
 import { beforeImageNote, historyNameIssues, historyEventId } from "../../src/core/history.js"
+import { planStatements } from "../../src/pipelines/service.js"
 import { transformEvents } from "../../src/core/transform.js"
 import type { ChangeEvent, DbType } from "../../src/connectors/types.js"
 import { JobMetrics } from "../../src/engine/support.js"
@@ -78,6 +79,16 @@ describe("riwayat perubahan", () => {
     // riwayat mati atau tabel mati: tidak dicek
     expect(historyNameIssues({ tables: [{ source: "public.x", enabled: false, history: { enabled: true, retentionDays: 30, table: "a b" } }] }, "mysql")).toEqual([])
     expect(historyNameIssues({ tables: [{ source: "public.x", enabled: true, history: { enabled: false, retentionDays: 30, table: "a b" } }] }, "mysql")).toEqual([])
+  })
+
+  it("Cek rencana: DDL target gagal karena nama yang sudah jadi galat rencana → tanpa DDL, bukan 500", async () => {
+    const boom = async () => { throw new Error('Nama Oracle tidak boleh berisi tanda kutip ganda: riwayat"x') }
+    const r = await planStatements(boom, true)
+    expect(r.statements).toEqual([])
+    expect(r.skipped).toMatch(/belum bisa dibuat.*tanda kutip ganda/) // penyebab tetap terlihat sebagai peringatan
+    // tanpa galat rencana, kegagalan DDL tetap dilempar seperti dulu
+    await expect(planStatements(boom, false)).rejects.toThrow(/tanda kutip ganda/)
+    await expect(planStatements(async () => ["CREATE TABLE x"], true)).resolves.toEqual({ statements: ["CREATE TABLE x"] })
   })
 
   it("job lama dengan nama tabel riwayat yang kini ditolak tetap bisa dikompilasi runner", () => {
