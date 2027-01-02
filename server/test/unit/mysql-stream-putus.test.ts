@@ -6,6 +6,7 @@ import { Readable } from "node:stream"
 import { describe, expect, it } from "vitest"
 import type { TableSchema } from "../../src/core/canonical.js"
 import { MysqlConnector } from "../../src/connectors/mysql/connector.js"
+import { isTransientError } from "../../src/connectors/registry.js"
 import type { ConnectionConfig } from "../../src/connectors/types.js"
 
 const table: TableSchema = {
@@ -99,6 +100,10 @@ describe("MySQL stream tabel tanpa kunci: koneksi putus", () => {
     const p = streamWholeTable(f.conn, "SELECT", table, 100, async () => {}, new AbortController().signal)
     f.connection.emit("end")
     await expect(within(p)).rejects.toThrow(/koneksi MySQL tertutup/)
+    // gagal/mysql-stream-putus Temuan 1: restart mysqld memicu "end" lebih dulu; harus dicoba ulang seperti tabel berkunci
+    const err = await within(p).catch((e: unknown) => e)
+    expect((err as { code?: string }).code).toBe("PROTOCOL_CONNECTION_LOST")
+    expect(isTransientError(err)).toBe(true)
   })
 
   it("batal (signal) saat menunggu baris → ditolak dan stream dihentikan", async () => {

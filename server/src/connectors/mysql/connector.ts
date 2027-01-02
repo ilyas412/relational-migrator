@@ -869,7 +869,8 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
         if (!ended) fail(err) // all rows already read: only the final flush is left, it does not need the source
       }
       const onConnEnd = () => {
-        if (!ended) fail(new Error("koneksi MySQL tertutup saat membaca tabel"))
+        // same code mysql2 gives a lost connection, so the job retries it (isTransientError) like a keyed table does
+        if (!ended) fail(Object.assign(new Error("koneksi MySQL tertutup saat membaca tabel"), { code: "PROTOCOL_CONNECTION_LOST" }))
       }
       const onAbort = () => fail(new Error("dibatalkan"))
       const done = (err?: Error) => {
