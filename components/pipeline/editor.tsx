@@ -919,6 +919,7 @@ export function PipelineEditor({
 
                 {tab === "quality" && (
                   <QualityEditor
+                    tableName={mapping.source}
                     rules={mapping.quality ?? []}
                     onChange={(quality) =>
                       updateMapping(mapping.source, { quality })
