@@ -82,6 +82,13 @@ Proyek: **Portage**, alat migrasi DB dua arah antar 5 database: PostgreSQL, MySQ
     - Masa simpan: `TargetConnector.deleteOlderThan` (5 konektor), saat CDC mulai dan tiap `RM_HISTORY_PURGE_MINUTES` (60).
     - Peringatan nilai sebelum per sumber di Cek rencana. Tab **Riwayat** di editor.
     - Tanpa migrasi. Skenario ketahanan `riwayat`, `riwayat_jeda`, `riwayat_putus`, `riwayat_mati`; integrasi `riwayat-perubahan.test.ts`.
+  - `fitur/konversi-sql-ai` (di atas `fitur/riwayat-perubahan`): `server/src/ai/` (settings, convert, routes).
+    - `SourceConnector.listSqlObjects`/`sqlObjectDefinition` di PG/MySQL/Oracle/SQL Server.
+    - `app_settings.ai` {enabled, model, keySealed} (bawaan mati; kunci `encryptSecret`).
+    - Rute: `/api/settings/ai` (admin), `/api/ai/status`, `/api/ai/objects`, `/api/ai/preview`, `/api/ai/convert` (operator). Convert butuh `approvedHash` = sha256 payload pratinjau.
+    - SDK `@anthropic-ai/sdk` 1.25, model bawaan `claude-opus-5-5`, fallback sisi server. `RM_AI_BASE_URL` untuk server tiruan.
+    - UI: Pengaturan → AI, kartu di halaman koneksi. Tanpa migrasi.
+    - **Uji ke layanan asli belum dilakukan (belum ada kunci).**
   - Diagnosis MongoDB lokal (hanya baca), lalu atas permintaan pemilik MongoDB lokal dipensiunkan 23 Desember: lihat `laporan/deploy-fase5/LAPORAN.md`.
 - Tes: `npm run lint`, `npm run typecheck`, dan `npm test --prefix server` (unit + integrasi). Di VM pakai `TEST_SLOW_FACTOR=4`. Oracle dan SQL Server tidak hidup bersamaan, jadi `oracle.test.ts` dijalankan terpisah saat Oracle hidup.
 

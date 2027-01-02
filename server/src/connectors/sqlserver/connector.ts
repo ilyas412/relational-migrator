@@ -22,6 +22,7 @@ import type {
   TargetConnector,
   TargetTablePlan,
   WriteOp,
+  SqlObject,
 } from "../types.js"
 import { SnapshotSchemaChangedError } from "../types.js"
 import {
@@ -1187,6 +1188,29 @@ export class SqlServerConnector implements SourceConnector, TargetConnector {
       { type: sql.DateTimeOffset(7), value: cutoff },
     ])
     return Number(r?.N ?? 0)
+  }
+
+  async listSqlObjects(): Promise<SqlObject[]> {
+    const schemas = (this.cfg.options.schemas ?? []).map((s) => s.trim()).filter(Boolean)
+    const params = schemas.map((s) => ({ type: sql.NVarChar(128), value: s }))
+    const filter = schemas.length ? ` AND s.name IN (${schemas.map((_, i) => `@p${i}`).join(", ")})` : ""
+    const rows = await this.query<{ ID: number; T: string; S: string; N: string }>(
+      `SELECT o.object_id AS ID, RTRIM(o.type) AS T, s.name AS S, o.name AS N
+         FROM sys.objects o JOIN sys.schemas s ON s.schema_id = o.schema_id JOIN sys.sql_modules m ON m.object_id = o.object_id
+        WHERE o.type IN ('V', 'P', 'FN', 'IF', 'TF') AND o.is_ms_shipped = 0 AND s.name NOT IN (N'cdc', N'sys', N'INFORMATION_SCHEMA')${filter}
+        ORDER BY s.name, o.name`,
+      params
+    )
+    return rows.map((r) => ({ id: String(r.ID), kind: r.T === "V" ? "view" : r.T === "P" ? "procedure" : "function", namespace: r.S, name: r.N }))
+  }
+
+  async sqlObjectDefinition(obj: SqlObject): Promise<string | null> {
+    if (!/^-?\d+$/.test(obj.id)) return null
+    const [r] = await this.query<{ D: string | null }>(
+      "SELECT m.definition AS D FROM sys.sql_modules m JOIN sys.objects o ON o.object_id = m.object_id WHERE m.object_id = @p0 AND o.is_ms_shipped = 0",
+      [{ type: sql.Int, value: Number(obj.id) }]
+    )
+    return r?.D ?? null
   }
 
   async swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void> {

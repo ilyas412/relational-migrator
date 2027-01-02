@@ -28,6 +28,7 @@ import type {
   TargetConnector,
   TargetTablePlan,
   WriteOp,
+  SqlObject,
 } from "../types.js"
 import { canonicalMysqlRow, canonicalToMysql, takeZeroDates, mysqlSelectList, mysqlToCanonical, qualifiedMy, quoteId, toMysqlParam } from "./types.js"
 import { startMysqlStream } from "./cdc.js"
@@ -1179,6 +1180,35 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     // session time zone is UTC; canonical timestamps are stored as UTC DATETIME(6)
     const [r] = await this.getPool().query(`DELETE FROM ${ref} WHERE ${quoteId(column)} < ?`, [cutoff.toISOString().replace("T", " ").replace("Z", "")])
     return (r as { affectedRows?: number }).affectedRows ?? 0
+  }
+
+  async listSqlObjects(): Promise<SqlObject[]> {
+    const db = this.cfg.database
+    const [rows] = await this.getPool().query<RowDataPacket[]>(
+      `SELECT 'view' AS kind, TABLE_NAME AS name FROM information_schema.VIEWS WHERE TABLE_SCHEMA = ?
+       UNION ALL
+       SELECT LOWER(ROUTINE_TYPE), ROUTINE_NAME FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA = ?
+       ORDER BY 2`,
+      [db, db]
+    )
+    return rows.map((r) => ({ id: `${r.kind}:${r.name}`, kind: r.kind as SqlObject["kind"], namespace: db, name: String(r.name) }))
+  }
+
+  async sqlObjectDefinition(obj: SqlObject): Promise<string | null> {
+    const i = obj.id.indexOf(":")
+    const kind = obj.id.slice(0, i)
+    const what = kind === "view" ? "VIEW" : kind === "procedure" ? "PROCEDURE" : kind === "function" ? "FUNCTION" : null
+    if (!what) return null
+    try {
+      const [rows] = await this.getPool().query<RowDataPacket[]>(`SHOW CREATE ${what} ${qualifiedMy(this.cfg.database, obj.id.slice(i + 1))}`)
+      const r = rows[0]
+      const def = r?.[`Create ${what[0]}${what.slice(1).toLowerCase()}`]
+      // the definer (user@host) is not needed for a conversion and is not sent
+      return typeof def === "string" ? def.replace(/\s*DEFINER\s*=\s*`[^`]*`@`[^`]*`/i, "") : null
+    } catch (err) {
+      if (/ER_SP_DOES_NOT_EXIST|ER_NO_SUCH_TABLE|doesn't exist/i.test((err as Error).message)) return null
+      throw err
+    }
   }
 
   async swapShadow(plan: TargetTablePlan, shadow: TargetTablePlan): Promise<void> {

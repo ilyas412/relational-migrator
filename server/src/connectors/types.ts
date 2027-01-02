@@ -167,6 +167,14 @@ export interface SourceObjects {
   identity: string | null
 }
 
+/** View, prosedur, atau fungsi di sumber (konversi SQL dengan AI); `id` hanya dimengerti konektor yang membuatnya. */
+export interface SqlObject {
+  id: string
+  kind: "view" | "materialized_view" | "procedure" | "function" | "package"
+  namespace: string
+  name: string
+}
+
 export interface SourceConnector {
   readonly type: DbType
   test(): Promise<{ version: string; latencyMs: number }>
@@ -180,6 +188,10 @@ export interface SourceConnector {
    * full introspect is expensive (MongoDB samples documents); others omit it and `introspect` is used.
    */
   listTables?(): Promise<TableSchema[]>
+  /** Konversi SQL dengan AI: daftar view/prosedur/fungsi milik pengguna (bukan objek sistem). Hanya membaca katalog. */
+  listSqlObjects?(): Promise<SqlObject[]>
+  /** Teks DDL satu objek dari listSqlObjects, atau null bila sudah tidak ada. */
+  sqlObjectDefinition?(obj: SqlObject): Promise<string | null>
   /** QA Q14: up to `limit` rows picked at random across the whole table (`total`: its row count). */
   sampleRandom?(table: TableSchema, limit: number, total: number): Promise<Row[]>
   sampleRows(table: TableSchema, limit: number): Promise<Row[]>
