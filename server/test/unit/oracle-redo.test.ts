@@ -110,5 +110,6 @@ describe("Oracle: galat sementara", () => {
     )
     expect(isTransientError(naik)).toBe(true)
     expect(isTransientError(new Error("ORA-00604: Error occurred at recursive SQL level 1.\nORA-01031: insufficient privileges"))).toBe(false)
+    expect(isTransientError(new Error("ORA-003760: x"))).toBe(false) // batas kata: tidak melebar ke kode lain
   })
 })
