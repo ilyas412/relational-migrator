@@ -151,10 +151,13 @@ export async function getSchemaFor(connectionId: string, tables: string[], refre
   const toRead = refresh ? wanted : wanted.filter((k) => !have.has(k))
   if (rows[0] && !toRead.length) return { tables: cached, refreshedAt: rows[0].refreshed_at }
   const cfg = await getConnectionConfig(connectionId)
+  // only the source's answer is marked (not config/connector creation or the metadata DB): see source-error.ts
   const read = toRead.length
-    ? await withConnector(cfg, (c) => c.introspect({ tables: toRead })).catch((err: unknown) => {
-        throw markSourceRead(err)
-      })
+    ? await withConnector(cfg, (c) =>
+        c.introspect({ tables: toRead }).catch((err: unknown) => {
+          throw markSourceRead(err)
+        })
+      )
     : []
   await mergeSchemaCache(connectionId, read)
   const fresh = await pool.query("SELECT schema, refreshed_at FROM schema_cache WHERE connection_id = $1", [connectionId])

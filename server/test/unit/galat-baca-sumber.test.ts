@@ -17,6 +17,7 @@ describe("galat baca sumber", () => {
     expect(isSourceReadError(new Error("x"))).toBe(false)
     expect(isSourceReadError(null)).toBe(false)
     expect(markSourceRead("teks")).toBe("teks")
+    expect(isSourceReadError(markSourceRead(Object.freeze(new Error("x"))))).toBe(false) // beku: tetap 500 seperti dulu
   })
   it("rute draf: galat sumber → 400 dengan pesan; lainnya tidak diubah", () => {
     const e = schemaReadHttpError(markSourceRead(new Error("Cannot continue the execution because the session is in the kill state.")))
