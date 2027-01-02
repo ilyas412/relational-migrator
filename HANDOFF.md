@@ -64,6 +64,7 @@ Proyek: **Portage**, alat migrasi DB dua arah antar 5 database: PostgreSQL, MySQ
     - `POST /api/pipelines/rules-preview` dan dialog **Aturan massal** di editor (terapkan hanya sesudah pratinjau).
     - Skenario ketahanan `aturan_massal`, `aturan_massal_jeda`, `aturan_massal_putus`, `aturan_massal_mati`; integrasi `aturan-massal.test.ts`.
 - **Phase 2 (1 Januari 2027, permintaan pemilik; rancangan di `docs/rancangan/`):**
+  - Status 2 Januari 2027: keempat fitur di `main` dan terpasang di VM (`main` **9f179b2**, PR #93–#97). Tiap fitur lolos uji cabang dan cek terpasang lewat antrean `~/antrian` (bukti di `~/antrian/lolos/*-terpasang/`). Batasan dan yang belum diuji: bagian "Belum dikerjakan" di bawah, "Dari Phase 2".
   - `fitur/profil-data`: tab **Profil data** di editor pipeline dan `POST /api/pipelines/profile` (satu tabel per panggilan).
     - Sampel acak 1.000 baris (bawaan), atau seluruh tabel sampai `maxRows` (100 rb / 1 jt) dan 240 dtk.
     - Hanya membaca sumber: `sampleRandom`/`sampleRows` atau satu `readChunk`. Ikut `throttle` per koneksi, ember yang sama dengan job di proses ini.
@@ -165,6 +166,13 @@ Semua 25 arah lolos penuh uji matriks (snapshot, validasi, CDC, validasi CDC, je
 - Jangan force push dan jangan push langsung ke `main`; perubahan lewat cabang dan PR.
 
 ## Belum dikerjakan dan butuh keputusan
+
+**Dari Phase 2 (batasan yang dinyatakan dan yang belum diuji):**
+- Konversi SQL dengan AI: **uji ke layanan Claude asli belum dilakukan** (tidak ada kunci API di VM; semua uji memakai server tiruan `RM_AI_BASE_URL`). Di produksi hanya pratinjau, 409, hak akses, dan penyimpanan kunci yang dicek. Tidak mendukung MongoDB, trigger, dan tipe buatan pengguna. Pengecualian objek ekstensi PG tidak teruji (hanya `plpgsql` di VM). Draf tidak disimpan.
+- Profil data: hasil hanya di layar (tidak disimpan); tidak ada profil tabel array/embed MongoDB; dibatasi `maxRows` dan 240 dtk. Min/maks kolom angka MongoDB kosong (usulan Testing).
+- Aturan kualitas: hanya aturan satu baris; penghitung per run; UPDATE CDC yang ditolak meninggalkan versi lama di target, dan validasi sampel tidak bisa mendeteksinya. Evaluator peka huruf besar/kecil (Oracle: `QTY`, bukan `qty`). Pipeline dengan galat rencana tetap bisa disimpan sebagai draf; pembuatan job yang menolak.
+- Riwayat perubahan: tanpa nilai sebelum untuk PostgreSQL tanpa `REPLICA IDENTITY FULL`, MongoDB, dan Oracle. Oracle mencatat efek bersih per transaksi dan tabel riwayat dibaca per transaksi (lebih lambat). Throughput transform turun sekitar 56% saat riwayat dinyalakan, tanpa riwayat setara main (bench pengembang `scripts/bench-kualitas.ts`, tidak diulang sesi uji). Baris snapshot tidak dicatat.
+- Usulan Testing yang belum dikerjakan: pesan "socket hang up" saat koneksi putus di profil terlalu teknis; nama aturan kualitas ikut disamarkan untuk viewer (padahal bukan nilai baris); nama tabel riwayat tidak dibatasi; hitungan Baris gagal bisa ganda sesudah coba ulang; pesan validasi penuh untuk update yang ditolak aturan.
 
 **Dari Fase 5:**
 - Ops Manager (192.168.0.198) dan agent di 192.168.0.60 masih merujuk mongod `training3:28018` yang kini mati (backup oplog datastore). Admin Ops Manager perlu menghapusnya dari konfigurasi.
