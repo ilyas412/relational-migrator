@@ -54,7 +54,7 @@ export function JobSettingsPanel({
     const pr = Number(priority)
     if (!Number.isInteger(pr) || pr < -100 || pr > 100)
       errs.priority = "-100 sampai 100"
-    const parsed = parseSettingsForm(settings)
+    const parsed = parseSettingsForm(settings, job.mode)
     Object.assign(errs, parsed.errors)
     setErrors(errs)
     if (Object.keys(errs).length || !parsed.settings) return

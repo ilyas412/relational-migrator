@@ -138,6 +138,33 @@ const targetExists = async (t: string) => (await sql(TGT, "SELECT 1 FROM pg_tabl
 
 describe("Tabel baru saat CDC: PostgreSQL → PostgreSQL", () => {
   it(
+    "mode otomatis untuk job CDC saja ditolak 400 (buat dan ubah); job lama dengan auto tersimpan tetap bisa diubah",
+    async () => {
+      await seed()
+      const src = (await api.post("/api/connections", conn(`s${port}${Math.random()}`, SRC))).connection.id
+      const tgt = (await api.post("/api/connections", conn(`t${port}${Math.random()}`, TGT))).connection.id
+      const { definition } = await api.post("/api/pipelines/draft", { sourceConnectionId: src, targetConnectionId: tgt, tables: ["public.a"] })
+      const name = `pc${Math.random().toString(36).slice(2, 8)}`
+      const { pipeline } = await api.post("/api/pipelines", { name, sourceConnectionId: src, targetConnectionId: tgt, definition })
+      const before = (await meta("SELECT count(*)::int AS n FROM jobs")).rows[0].n
+      const res = await api.post("/api/jobs", { name, pipelineId: pipeline.id, mode: "cdc", settings: { newTables: { mode: "auto", patterns: [] } } }, 400)
+      expect(JSON.stringify(res)).toMatch(/Tambahkan otomatis butuh mode Snapshot \+ CDC/)
+      expect((await meta("SELECT count(*)::int AS n FROM jobs")).rows[0].n).toBe(before)
+
+      const { job } = await api.post("/api/jobs", { name: `${name}-n`, pipelineId: pipeline.id, mode: "cdc", settings: { newTables: { mode: "notify", patterns: [] } } })
+      await api.patch(`/api/jobs/${job.id}`, { settings: { newTables: { mode: "auto", patterns: [] } } }, 400)
+      // job lama (sebelum aturan ini) dengan auto tersimpan: ubah pengaturan lain tetap boleh, auto tidak disentuh
+      await meta(`UPDATE jobs SET settings = jsonb_set(settings, '{newTables}', '{"mode":"auto","patterns":[]}') WHERE id = $1`, [job.id])
+      await api.patch(`/api/jobs/${job.id}`, { settings: { batchSize: 700 } })
+      const stored = (await meta("SELECT settings FROM jobs WHERE id = $1", [job.id])).rows[0].settings
+      expect(stored.batchSize).toBe(700)
+      expect(stored.newTables.mode).toBe("auto")
+      await api.del(`/api/jobs/${job.id}`)
+    },
+    slow(120_000)
+  )
+
+  it(
     "otomatis: tabel baru dibuat, disalin, dan diikuti tanpa celah; tabel lama dan yang tidak cocok pola diabaikan; tanpa PK menunggu DBA",
     async () => {
       await seed()

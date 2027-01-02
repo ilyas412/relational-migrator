@@ -70,7 +70,11 @@ const LIMITS: Record<string, [number, number]> = {
   maxRetries: [0, 100],
 }
 
-export function parseSettingsForm(f: SettingsForm): {
+export function parseSettingsForm(
+  f: SettingsForm,
+  /** job mode: a CDC-only job shows and saves "auto" as "notify" (the API rejects auto there) */
+  jobMode?: string,
+): {
   settings: Partial<JobSettings> | null
   errors: Record<string, string>
 } {
@@ -95,7 +99,11 @@ export function parseSettingsForm(f: SettingsForm): {
     .filter(Boolean)
   if (patterns.length > 50 || patterns.some((p) => p.length > 200))
     errors.newTablesPatterns = "Maksimal 50 pola, masing-masing 200 karakter"
-  else out.newTables = { mode: f.newTablesMode, patterns }
+  else
+    out.newTables = {
+      mode: jobMode === "cdc" && f.newTablesMode === "auto" ? "notify" : f.newTablesMode,
+      patterns,
+    }
   return { settings: Object.keys(errors).length ? null : out, errors }
 }
 
@@ -116,6 +124,9 @@ export function SettingsFields({
 }) {
   const set = (k: keyof SettingsForm, v: string) =>
     onChange({ ...form, [k]: v } as SettingsForm)
+  // a CDC-only job never copies new tables: stored/leftover "auto" is shown (and saved) as "notify"
+  const shownNewTablesMode =
+    mode === "cdc" && form.newTablesMode === "auto" ? "notify" : form.newTablesMode
   const num =
     (k: keyof SettingsForm) => (e: React.ChangeEvent<HTMLInputElement>) =>
       set(k, e.target.value.replace(/[^0-9]/g, ""))
@@ -231,16 +242,16 @@ export function SettingsFields({
           label="Tabel baru saat CDC"
           htmlFor="s-newt"
           hint={
-            form.newTablesMode === "auto"
+            shownNewTablesMode === "auto"
               ? "Dibuat di target, disalin, lalu diikuti CDC"
-              : form.newTablesMode === "notify"
+              : shownNewTablesMode === "notify"
                 ? "Log + notifikasi, tidak disalin"
                 : "Tabel yang dibuat di sumber tidak diperiksa"
           }
         >
           <Select
             id="s-newt"
-            value={mode === "cdc" && form.newTablesMode === "auto" ? "notify" : form.newTablesMode}
+            value={shownNewTablesMode}
             onChange={(e) => set("newTablesMode", e.target.value)}
           >
             <option value="ignore">Abaikan</option>
@@ -359,7 +370,7 @@ function JobCreateBody({
       errs.priority = "-100 sampai 100"
     if (useCron && mode === "snapshot" && !cron.trim())
       errs.cron = "Isi ekspresi cron"
-    const parsed = parseSettingsForm(settings)
+    const parsed = parseSettingsForm(settings, mode)
     Object.assign(errs, parsed.errors)
     setErrors(errs)
     if (Object.keys(parsed.errors).length) setShowAdvanced(true)

@@ -299,6 +299,9 @@ Di pengaturan job Snapshot + CDC atau CDC saja, pilih **Tabel baru saat CDC**:
   - Tabel baru dibuat di target, isinya disalin, lalu diikuti CDC tanpa celah. Perubahan yang terjadi selama itu tidak
     hilang dan tidak ganda.
   - Job berhenti sebentar dan antre lagi, sama seperti **Ulangi tabel terpilih**. Tabel lain melanjutkan dari checkpoint.
+  - Job CDC saja tidak bisa memakainya karena tidak menyalin isi tabel: API menolak `auto` untuk job CDC dengan galat
+    400, dan formulir menyimpannya sebagai **Beri tahu**. Job CDC lama yang tersimpan dengan `auto` tetap berjalan sebagai
+    **Beri tahu**.
 
 **Pola nama tabel baru** memakai `*` (apa saja) dan `?` (satu huruf), tanpa membedakan huruf besar/kecil. Pisahkan
 beberapa pola dengan koma.

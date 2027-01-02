@@ -9,7 +9,7 @@ import { longQuery, pool, withTransaction } from "../db/pool.js"
 import { parseBody, requireUser, uuidParam } from "../http/context.js"
 import { badRequest, conflict, notFound } from "../http/errors.js"
 import { audit } from "../audit.js"
-import { jobSettingsSchema, type PipelineDefinition } from "../core/definition.js"
+import { jobSettingsSchema, newTablesProblem, type PipelineDefinition } from "../core/definition.js"
 import { applyBulkRules } from "../core/bulk-rules.js"
 import type { DbType } from "../connectors/types.js"
 import { decodeStorable, toDisplay } from "../core/serde.js"
@@ -188,6 +188,8 @@ export async function jobRoutes(app: FastifyInstance) {
       if (problem) throw badRequest(problem)
       if (body.mode !== "snapshot") throw badRequest("Jadwal hanya untuk job snapshot; job CDC berjalan terus-menerus")
     }
+    const newTablesError = newTablesProblem(body.mode, body.settings.newTables)
+    if (newTablesError) throw badRequest(newTablesError)
     await assertPipelineAccess(user, body.pipelineId)
     const { rows: prow } = await pool.query("SELECT * FROM pipelines WHERE id = $1", [body.pipelineId])
     const pipeline = prow[0]
@@ -361,6 +363,9 @@ export async function jobRoutes(app: FastifyInstance) {
     }
     if (body.settings && job.status === "running") throw conflict("Pengaturan tidak bisa diubah saat job berjalan; jeda dulu")
     const settings = body.settings ? jobSettingsSchema.parse({ ...(job.settings ?? {}), ...body.settings }) : null
+    // only when newTables is being changed, so a job saved earlier with auto keeps its other settings editable
+    const newTablesError = body.settings?.newTables ? newTablesProblem(job.mode, body.settings.newTables) : null
+    if (newTablesError) throw badRequest(newTablesError)
     const { rows } = await pool.query<JobRow>(
       `UPDATE jobs SET name = coalesce($2, name), priority = coalesce($3, priority), depends_on = coalesce($4, depends_on),
               schedule_cron = CASE WHEN $5::boolean THEN $6 ELSE schedule_cron END,

@@ -166,3 +166,10 @@ export const jobSettingsSchema = z.object({
     .default({ mode: "ignore", patterns: [] }),
 })
 export type JobSettings = z.infer<typeof jobSettingsSchema>
+
+/** Kombinasi tabel baru yang tidak bisa dijalankan: job CDC saja tidak pernah menyalin isi tabel, jadi "auto" ditolak. */
+export function newTablesProblem(jobMode: string, newTables: { mode?: string } | undefined): string | null {
+  if (jobMode === "cdc" && newTables?.mode === "auto")
+    return "Tambahkan otomatis butuh mode Snapshot + CDC: job CDC saja tidak menyalin isi tabel baru. Pilih Beri tahu atau Abaikan."
+  return null
+}
