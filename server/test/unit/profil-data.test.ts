@@ -1,5 +1,6 @@
 // Profil data (docs/rancangan/profil-data.md): statistik per kolom dan nilai berisiko di tipe target.
 import { describe, expect, it } from "vitest"
+import { Decimal128, Double, Int32, Long, ObjectId } from "bson"
 import type { TableSchema } from "../../src/core/canonical.js"
 import { compilePipeline } from "../../src/core/compile.js"
 import { draftMapping } from "../../src/core/draft.js"
@@ -65,6 +66,29 @@ describe("profil data", () => {
     expect(col(r, "harga")).toMatchObject({ min: "2.5", max: "1000.00" })
     expect(col(r, "tgl")).toMatchObject({ min: "2025-06-01T00:00:00.000Z", max: "2027-12-31T00:00:00.000Z", nullPct: 40 })
     expect(col(r, "id")).toMatchObject({ nulls: 0, distinct: 5, duplicates: 0, min: "1", max: "5", maxLength: null })
+  })
+
+  it("MongoDB: nilai angka berbentuk pembungkus BSON tetap punya min/maks (usulan cek terpasang 15bf04f)", () => {
+    const p = profiler()
+    p.add([
+      { id: new Int32(7), nama: "a", besar: Long.fromString("9000000000"), harga: Decimal128.fromString("10.50"), tgl: null, data: null, wajib: "x" },
+      { id: new Int32(-3), nama: "b", besar: Long.fromString("-2"), harga: Decimal128.fromString("2.5"), tgl: null, data: null, wajib: "x" },
+      { id: new Double(12), nama: "c", besar: Long.fromString("15"), harga: Decimal128.fromString("100"), tgl: null, data: null, wajib: "x" },
+    ])
+    const r = p.result()
+    expect(col(r, "id")).toMatchObject({ min: "-3", max: "12" })
+    expect(col(r, "besar")).toMatchObject({ min: "-2", max: "9000000000" })
+    expect(col(r, "harga")).toMatchObject({ min: "2.5", max: "100" })
+    // NaN dilewati; objek BSON lain (ObjectId) tetap tanpa min/maks
+    const q = profiler()
+    q.add([
+      { id: new Double(NaN), nama: "a", besar: null, harga: Decimal128.fromString("NaN"), tgl: null, data: null, wajib: "x" },
+      { id: new Int32(4), nama: "b", besar: null, harga: Decimal128.fromString("1E+3"), tgl: null, data: new ObjectId(), wajib: "x" },
+    ])
+    const r2 = q.result()
+    expect(col(r2, "id")).toMatchObject({ min: "4", max: "4" })
+    expect(col(r2, "harga")).toMatchObject({ min: "1E+3", max: "1E+3" })
+    expect(col(r2, "data")).toMatchObject({ min: null, max: null })
   })
 
   it("nilai berisiko: panjang teks, jangkauan int32, presisi decimal, JSON rusak, NULL ke NOT NULL", () => {

@@ -3,7 +3,7 @@
  * sama dengan saat migrasi. Murni: tidak membaca database. Lihat docs/rancangan/profil-data.md.
  */
 import type { Row } from "./canonical.js"
-import { stableStringify } from "./canonical.js"
+import { bsonType, stableStringify } from "./canonical.js"
 import type { CompiledTable, ResolvedColumn } from "./compile.js"
 import { isJsonNumber } from "./json.js"
 import { readPath } from "./paths.js"
@@ -43,8 +43,22 @@ export interface TableProfile {
 
 type Ord = { kind: "num"; n: number } | { kind: "time"; n: number } | { kind: "text"; s: string }
 
+/** MongoDB (promoteValues: false): Int32/Double/Long/Decimal128 wrappers; their toString() is the exact value.
+ * shortcut: compared as a double, so two Long/Decimal128 values above 2^53 that differ only in low digits may order
+ * wrongly, and a Decimal128 beyond the double range (1E+400) is left out (min/max shown are still exact values);
+ * compare as BigInt/decimal if that ever matters. */
+const BSON_NUMBERS = new Set(["Int32", "Double", "Long", "Decimal128"])
+function bsonNumber(v: unknown): number | null {
+  const t = bsonType(v)
+  if (!t || !BSON_NUMBERS.has(t)) return null
+  const n = Number(String(v))
+  return Number.isFinite(n) ? n : null
+}
+
 function ordOf(v: unknown, numericSource: boolean): Ord | null {
   if (typeof v === "number") return Number.isFinite(v) ? { kind: "num", n: v } : null
+  const bn = bsonNumber(v)
+  if (bn !== null) return { kind: "num", n: bn }
   if (typeof v === "bigint") return { kind: "num", n: Number(v) }
   if (isJsonNumber(v)) return { kind: "num", n: Number(v.text) }
   if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : { kind: "time", n: v.getTime() }
