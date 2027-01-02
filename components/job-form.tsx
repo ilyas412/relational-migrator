@@ -89,10 +89,9 @@ export function parseSettingsForm(
     else (out as Record<string, number>)[k] = n
   }
   const pub = f.pgPublication.trim()
-  if (pub) {
-    if (pub.length > 63) errors.pgPublication = "Maksimal 63 karakter"
-    else out.pgPublication = pub
-  }
+  // "" clears a stored publication: the API keeps settings that are not sent
+  if (pub.length > 63) errors.pgPublication = "Maksimal 63 karakter"
+  else out.pgPublication = pub
   const patterns = f.newTablesPatterns
     .split(/[,\n]/)
     .map((p) => p.trim())

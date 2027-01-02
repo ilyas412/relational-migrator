@@ -167,6 +167,13 @@ export const jobSettingsSchema = z.object({
 })
 export type JobSettings = z.infer<typeof jobSettingsSchema>
 
+/**
+ * PATCH body for settings: only the keys sent. Not jobSettingsSchema.partial(): in zod 4 that still fills every default,
+ * so a partial PATCH reset all other settings. The merged result is validated in full (jobs/settings-patch.ts).
+ */
+export const jobSettingsPatchSchema = z.record(z.string(), z.unknown())
+
+
 /** Kombinasi tabel baru yang tidak bisa dijalankan: job CDC saja tidak pernah menyalin isi tabel, jadi "auto" ditolak. */
 export function newTablesProblem(jobMode: string, newTables: { mode?: string } | undefined): string | null {
   if (jobMode === "cdc" && newTables?.mode === "auto")

@@ -9,7 +9,8 @@ import { longQuery, pool, withTransaction } from "../db/pool.js"
 import { parseBody, requireUser, uuidParam } from "../http/context.js"
 import { badRequest, conflict, notFound } from "../http/errors.js"
 import { audit } from "../audit.js"
-import { jobSettingsSchema, newTablesProblem, type PipelineDefinition } from "../core/definition.js"
+import { jobSettingsPatchSchema, jobSettingsSchema, newTablesProblem, type PipelineDefinition } from "../core/definition.js"
+import { parseSettingsPatch } from "./settings-patch.js"
 import { applyBulkRules } from "../core/bulk-rules.js"
 import type { DbType } from "../connectors/types.js"
 import { decodeStorable, toDisplay } from "../core/serde.js"
@@ -341,7 +342,7 @@ export async function jobRoutes(app: FastifyInstance) {
         priority: z.number().int().min(-100).max(100).optional(),
         dependsOn: z.array(z.string().uuid()).optional().transform((ids) => (ids ? [...new Set(ids)] : ids)),
         scheduleCron: z.string().trim().max(100).nullable().optional(),
-        settings: jobSettingsSchema.partial().optional(),
+        settings: jobSettingsPatchSchema.optional(),
       }),
       req.body
     )
@@ -362,9 +363,9 @@ export async function jobRoutes(app: FastifyInstance) {
       if (job.mode !== "snapshot") throw badRequest("Jadwal hanya untuk job snapshot")
     }
     if (body.settings && job.status === "running") throw conflict("Pengaturan tidak bisa diubah saat job berjalan; jeda dulu")
-    const settings = body.settings ? jobSettingsSchema.parse({ ...(job.settings ?? {}), ...body.settings }) : null
+    const settings = body.settings ? parseSettingsPatch(job.settings, body.settings) : null
     // only when newTables is being changed, so a job saved earlier with auto keeps its other settings editable
-    const newTablesError = body.settings?.newTables ? newTablesProblem(job.mode, body.settings.newTables) : null
+    const newTablesError = settings && body.settings && "newTables" in body.settings ? newTablesProblem(job.mode, settings.newTables) : null
     if (newTablesError) throw badRequest(newTablesError)
     const { rows } = await pool.query<JobRow>(
       `UPDATE jobs SET name = coalesce($2, name), priority = coalesce($3, priority), depends_on = coalesce($4, depends_on),
