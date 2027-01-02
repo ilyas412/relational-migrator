@@ -1,4 +1,5 @@
 import { pool, type Queryable } from "../db/pool.js"
+import { markSourceRead } from "./source-error.js"
 import { decryptSecret, encryptSecret } from "../security/secrets.js"
 import type { ConnectionConfig, ConnectionOptions, DbType } from "../connectors/types.js"
 import type { TableSchema } from "../core/canonical.js"
@@ -150,7 +151,11 @@ export async function getSchemaFor(connectionId: string, tables: string[], refre
   const toRead = refresh ? wanted : wanted.filter((k) => !have.has(k))
   if (rows[0] && !toRead.length) return { tables: cached, refreshedAt: rows[0].refreshed_at }
   const cfg = await getConnectionConfig(connectionId)
-  const read = toRead.length ? await withConnector(cfg, (c) => c.introspect({ tables: toRead })) : []
+  const read = toRead.length
+    ? await withConnector(cfg, (c) => c.introspect({ tables: toRead })).catch((err: unknown) => {
+        throw markSourceRead(err)
+      })
+    : []
   await mergeSchemaCache(connectionId, read)
   const fresh = await pool.query("SELECT schema, refreshed_at FROM schema_cache WHERE connection_id = $1", [connectionId])
   return { tables: fresh.rows[0].schema as TableSchema[], refreshedAt: fresh.rows[0].refreshed_at }

@@ -9,7 +9,7 @@ import { audit } from "../audit.js"
 import { pipelineDefinitionSchema, type PipelineDefinition } from "../core/definition.js"
 import { draftMapping, suggestEmbeds } from "../core/draft.js"
 import { getConnection, getSchemaFor } from "../connections/repo.js"
-import { buildPlan, compileFor, previewTable, profileErrorMessage, profileTable, sourceErrorMessage } from "./service.js"
+import { buildPlan, compileFor, previewTable, profileErrorMessage, profileTable, schemaReadHttpError } from "./service.js"
 import { redactProfile } from "../core/profile.js"
 import { applyBulkRules } from "../core/bulk-rules.js"
 
@@ -174,8 +174,9 @@ export async function pipelineRoutes(app: FastifyInstance) {
     try {
       schema = await getSchemaFor(body.sourceConnectionId, body.tables)
     } catch (err) {
-      // driver errors (session killed, connection lost, no permission) are the source's state, not a server bug
-      throw badRequest(sourceErrorMessage("membaca skema sumber", err))
+      // source driver errors (session killed, connection lost, no permission) are the source's state: 400. Anything
+      // else (connection deleted → 404, metadata DB down → 500 and logged) goes on unchanged.
+      throw schemaReadHttpError(err) ?? err
     }
     const tables = schema.tables.filter((t) => body.tables.includes(t.key))
     if (!tables.length) throw badRequest("Tabel yang dipilih tidak ada di skema sumber")

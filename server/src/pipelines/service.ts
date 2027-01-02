@@ -6,6 +6,8 @@ import type { DbType, Prerequisite } from "../connectors/types.js"
 import { getConnection, getConnectionConfig, getSchemaFor, toConfig } from "../connections/repo.js"
 import { mapRecord, rowHash } from "../core/transform.js"
 import { TableProfiler } from "../core/profile.js"
+import { isSourceReadError } from "../connections/source-error.js"
+import { badRequest, type HttpError } from "../http/errors.js"
 import { throttle } from "../engine/support.js"
 import { toDisplay } from "../core/serde.js"
 import { canonicalToPg } from "../connectors/postgres/types.js"
@@ -202,6 +204,11 @@ export function sourceErrorMessage(action: string, err: unknown): string {
 }
 
 export const profileErrorMessage = (err: unknown) => sourceErrorMessage("membuat profil", err)
+
+/** 400 for an error of the source connector while reading a schema; null = not the source's fault, rethrow as is. */
+export function schemaReadHttpError(err: unknown): HttpError | null {
+  return isSourceReadError(err) ? badRequest(sourceErrorMessage("membaca skema sumber", err)) : null
+}
 
 /**
  * Profil data satu tabel dari sumber: sampel acak (bawaan) atau seluruh tabel sampai maxRows/240 dtk. Hanya membaca
