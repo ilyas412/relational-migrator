@@ -7,7 +7,7 @@ import { pipelineDefinitionSchema } from "../../src/core/definition.js"
 import { JsonNumber } from "../../src/core/json.js"
 import { TableProfiler, redactProfile } from "../../src/core/profile.js"
 import { maskRowValues } from "../../src/security/row-values.js"
-import { profileErrorMessage, typeMapperFor } from "../../src/pipelines/service.js"
+import { profileErrorMessage, sourceErrorMessage, typeMapperFor } from "../../src/pipelines/service.js"
 import type { DbType } from "../../src/connectors/types.js"
 
 const src: TableSchema = {
@@ -167,5 +167,16 @@ describe("pesan galat profil", () => {
   })
   it("galat lain tetap apa adanya", () => {
     expect(profileErrorMessage(new Error("Tabel public.x tidak ada"))).toBe("Gagal membuat profil: Tabel public.x tidak ada")
+  })
+})
+
+describe("pesan galat baca sumber (draf pipeline)", () => {
+  it("sesi SQL Server di-KILL saat membaca skema → kalimat sementara dengan aksinya", () => {
+    const m = sourceErrorMessage("membaca skema sumber", new Error("Cannot continue the execution because the session is in the kill state."))
+    expect(m).toMatch(/^Gagal membaca skema sumber: kemungkinan gangguan sementara pada koneksi atau database\. Coba lagi/)
+    expect(m).toContain("kill state")
+  })
+  it("galat lain apa adanya dengan aksinya", () => {
+    expect(sourceErrorMessage("membaca skema sumber", new Error("permission denied for table x"))).toBe("Gagal membaca skema sumber: permission denied for table x")
   })
 })

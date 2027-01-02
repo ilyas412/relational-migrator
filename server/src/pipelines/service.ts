@@ -187,8 +187,8 @@ export async function previewTable(
 const PROFILE_DEADLINE_MS = 240_000 // di bawah proxy_read_timeout nginx 300 dtk
 class ProfileStop extends Error {}
 
-/** Pesan galat profil untuk pengguna; galat yang mungkin sementara diterangkan, detail driver tetap disertakan. */
-export function profileErrorMessage(err: unknown): string {
+/** Pesan galat baca sumber untuk pengguna; galat yang mungkin sementara diterangkan, detail driver tetap disertakan. */
+export function sourceErrorMessage(action: string, err: unknown): string {
   let msg: string
   if (err instanceof Error) msg = err.message || String((err as { code?: unknown }).code ?? err.name)
   else if (typeof err === "string") msg = err
@@ -197,9 +197,11 @@ export function profileErrorMessage(err: unknown): string {
   }
   // ELOGIN (mis. password salah di SQL Server) juga dianggap sementara oleh runner, jadi kalimatnya sengaja netral.
   return isTransientError(err)
-    ? `Gagal membuat profil: kemungkinan gangguan sementara pada koneksi atau database. Coba lagi sebentar lagi. (${msg})`
-    : `Gagal membuat profil: ${msg}`
+    ? `Gagal ${action}: kemungkinan gangguan sementara pada koneksi atau database. Coba lagi sebentar lagi. (${msg})`
+    : `Gagal ${action}: ${msg}`
 }
+
+export const profileErrorMessage = (err: unknown) => sourceErrorMessage("membuat profil", err)
 
 /**
  * Profil data satu tabel dari sumber: sampel acak (bawaan) atau seluruh tabel sampai maxRows/240 dtk. Hanya membaca

@@ -9,7 +9,7 @@ import { audit } from "../audit.js"
 import { pipelineDefinitionSchema, type PipelineDefinition } from "../core/definition.js"
 import { draftMapping, suggestEmbeds } from "../core/draft.js"
 import { getConnection, getSchemaFor } from "../connections/repo.js"
-import { buildPlan, compileFor, previewTable, profileErrorMessage, profileTable } from "./service.js"
+import { buildPlan, compileFor, previewTable, profileErrorMessage, profileTable, sourceErrorMessage } from "./service.js"
 import { redactProfile } from "../core/profile.js"
 import { applyBulkRules } from "../core/bulk-rules.js"
 
@@ -170,7 +170,13 @@ export async function pipelineRoutes(app: FastifyInstance) {
     await assertConnectionAccess(user, body.sourceConnectionId, body.targetConnectionId)
     const source = await getConnection(body.sourceConnectionId)
     const target = await getConnection(body.targetConnectionId)
-    const schema = await getSchemaFor(body.sourceConnectionId, body.tables)
+    let schema: Awaited<ReturnType<typeof getSchemaFor>>
+    try {
+      schema = await getSchemaFor(body.sourceConnectionId, body.tables)
+    } catch (err) {
+      // driver errors (session killed, connection lost, no permission) are the source's state, not a server bug
+      throw badRequest(sourceErrorMessage("membaca skema sumber", err))
+    }
     const tables = schema.tables.filter((t) => body.tables.includes(t.key))
     if (!tables.length) throw badRequest("Tabel yang dipilih tidak ada di skema sumber")
     const definition: PipelineDefinition = {
