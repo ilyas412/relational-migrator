@@ -152,7 +152,10 @@ Belum dicek: batas khusus database target yang baru ketahuan saat menulis (misal
 **Aturan kualitas data.** Buka tab **Kualitas** untuk tabel terpilih, lalu klik **+ Aturan**. Tulis syarat yang harus
 benar untuk setiap baris, dengan bahasa yang sama dengan processor Filter. Contohnya `total >= 0` atau
 `email != null && length(email) > 3`. Syarat dinilai sesudah processor dan sebelum pemetaan. Insert dan update
-dinilai; delete tidak.
+dinilai; delete tidak. Nama kolom di syarat memakai nama sesudah processor: kolom yang diganti nama dipanggil dengan
+nama barunya, dan kolom yang dihapus processor tidak bisa dipakai. Untuk sumber selain MongoDB, nama kolom yang tidak
+ada menjadi galat di **Cek rencana**. Pipeline seperti itu tetap bisa disimpan sebagai draf, tetapi job belum bisa
+dibuat sampai syaratnya diperbaiki.
 
 Pilih yang terjadi bila syarat dilanggar:
 
@@ -168,7 +171,8 @@ dikirim sekali per aturan setiap job berjalan, dan paling sering sekali per jam.
 di detail job, tab **Tabel → Metrik per tahap**.
 
 Update yang ditolak tidak ditulis, jadi target tetap menyimpan versi sebelumnya. Aturan hanya melihat satu baris;
-syarat antarbaris (misalnya unik) belum bisa.
+syarat antarbaris (misalnya unik) belum bisa. Validasi tidak menghitung baris yang ditolak aturan (Baris gagal atau
+jeda) sebagai selisih; hasil validasi menyebut bahwa tabel punya aturan yang menolak baris.
 
 **Riwayat perubahan.** Buka tab **Riwayat** untuk tabel terpilih, lalu nyalakan **Simpan riwayat perubahan**.
 Setiap insert, update, dan delete dari CDC juga ditulis ke tabel riwayat di target (bawaan `<nama target>_riwayat`):

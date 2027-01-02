@@ -10,6 +10,7 @@ import { transformEvents } from "../../src/core/transform.js"
 import { JobMetrics } from "../../src/engine/support.js"
 import { messages } from "../../src/notifications/messages.js"
 import { typeMapperFor } from "../../src/pipelines/service.js"
+import { countsAcceptable, expectedFor } from "../../src/validation/validator.js"
 
 const src = {
   key: "public.pesanan",
@@ -53,6 +54,52 @@ describe("aturan kualitas", () => {
     expect(() => rule({ expression: "total >=" })).toThrow(/Syarat tidak valid/)
     const { c } = compiled([rule({}), rule({})])
     expect(c.errors.map((e) => e.message)).toContain("ID aturan kualitas ganda: r")
+  })
+
+  it("kolom yang tidak ada di tabel sumber jadi galat rencana; kolom turunan processor boleh", () => {
+    // cek terpasang: salah ketik nama kolom lolos Cek rencana lalu menolak seluruh tabel ke Baris gagal
+    const { c } = compiled([rule({ expression: "kolom_tidak_ada > 0 && total >= 0" })])
+    expect(c.errors.map((e) => e.message)).toEqual(['Aturan kualitas "total positif": kolom kolom_tidak_ada tidak ada di tabel public.pesanan sesudah processor'])
+    const ok = compiled([rule({ expression: "besar == true && total >= 0" })], [
+      { id: "s", kind: "set", enabled: true, field: "besar", expression: "total > 100" },
+    ])
+    expect(ok.c.errors).toEqual([])
+  })
+
+  it("aturan dicek terhadap kolom sesudah processor: rename dan remove menghilangkan nama lama", () => {
+    // cek terpasang ulang: rename total -> jumlah, syarat pada total lolos Cek rencana lalu menolak seluruh tabel
+    const msg = (c: { errors: { message: string }[] }) => c.errors.map((e) => e.message)
+    const rename = [{ id: "r1", kind: "rename", enabled: true, renames: [{ from: "total", to: "jumlah" }] }]
+    expect(msg(compiled([rule({ expression: "total >= 0" })], rename).c)).toEqual([
+      'Aturan kualitas "total positif": kolom total tidak ada di tabel public.pesanan sesudah processor',
+    ])
+    expect(compiled([rule({ expression: "jumlah >= 0" })], rename).c.errors).toEqual([])
+    const remove = [{ id: "x", kind: "remove", enabled: true, fields: ["email"] }]
+    expect(msg(compiled([rule({ expression: "email != null" })], remove).c)).toHaveLength(1)
+    // processor yang dimatikan tidak berpengaruh
+    expect(compiled([rule({ expression: "email != null" })], [{ ...remove[0], enabled: false }]).c.errors).toEqual([])
+  })
+
+  it("validasi: baris yang ditolak aturan (Baris gagal / jeda) tidak diharapkan di target; catat saja tetap diharapkan", () => {
+    // cek terpasang: validasi penuh melaporkan baris yang sengaja ditolak aturan sebagai "tidak ada di target"
+    for (const action of ["reject", "pause"]) {
+      const { t } = compiled([rule({ action })])
+      expect(expectedFor(t, { id: 1, email: "a@b.id", total: -5 })).toBeNull()
+      expect(expectedFor(t, { id: 2, email: "a@b.id", total: 5 })).toMatchObject({ id: 2, total: 5 })
+    }
+    const { t } = compiled([rule({ action: "log" })])
+    expect(expectedFor(t, { id: 1, email: "a@b.id", total: -5 })).toMatchObject({ id: 1, total: -5 })
+  })
+
+  it("validasi jumlah: aturan penolak hanya membolehkan target lebih sedikit, tidak lebih banyak", () => {
+    // review: selisih ke dua arah ikut diterima, jadi target 105 vs sumber 100 lolos diam-diam
+    const reject = { filter: false, rejects: true }
+    expect(countsAcceptable(100, 100, reject)).toBe(true)
+    expect(countsAcceptable(100, 95, reject)).toBe(true)
+    expect(countsAcceptable(100, 105, reject)).toBe(false)
+    expect(countsAcceptable(100, 95, { filter: false, rejects: false })).toBe(false)
+    // filter: perilaku lama dipertahankan
+    expect(countsAcceptable(100, 105, { filter: true, rejects: false })).toBe(true)
   })
 
   it("catat saja: baris tetap ditulis, pelanggaran dihitung", async () => {
