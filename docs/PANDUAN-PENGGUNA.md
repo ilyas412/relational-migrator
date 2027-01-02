@@ -152,8 +152,10 @@ Belum dicek: batas khusus database target yang baru ketahuan saat menulis (misal
 **Aturan kualitas data.** Buka tab **Kualitas** untuk tabel terpilih, lalu klik **+ Aturan**. Tulis syarat yang harus
 benar untuk setiap baris, dengan bahasa yang sama dengan processor Filter. Contohnya `total >= 0` atau
 `email != null && length(email) > 3`. Syarat dinilai sesudah processor dan sebelum pemetaan. Insert dan update
-dinilai; delete tidak. Nama kolom di syarat memakai nama di sumber (atau kolom hasil processor). Untuk sumber
-selain MongoDB, nama kolom yang tidak ada di tabel ditolak di **Cek rencana** dan saat menyimpan.
+dinilai; delete tidak. Nama kolom di syarat memakai nama sesudah processor: kolom yang diganti nama dipanggil dengan
+nama barunya, dan kolom yang dihapus processor tidak bisa dipakai. Untuk sumber selain MongoDB, nama kolom yang tidak
+ada menjadi galat di **Cek rencana**. Pipeline seperti itu tetap bisa disimpan sebagai draf, tetapi job belum bisa
+dibuat sampai syaratnya diperbaiki.
 
 Pilih yang terjadi bila syarat dilanggar:
 

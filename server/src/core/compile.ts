@@ -88,6 +88,45 @@ export interface TargetTypeMapper {
 }
 
 /** Finds a source column by name or (MongoDB) dotted path into nested documents. */
+/**
+ * Top-level field names a record has after the enabled processors run, in order: quality rules are evaluated there,
+ * so a renamed or removed column is gone (cek terpasang: rename v -> nilai, rule on v rejected the whole table).
+ */
+export function fieldsAfterProcessors(source: TableSchema, configs: TableMapping["processors"]): { has(f: string): boolean } {
+  const names = new Set(source.columns.map((c) => c.name))
+  const prefixes: string[] = []
+  const top = (f: string) => splitPath(f)[0]
+  const isTop = (f: string) => splitPath(f).length === 1
+  for (const p of configs) {
+    if (p.enabled === false) continue
+    switch (p.kind) {
+      case "filter":
+        break
+      case "rename":
+        for (const { from, to } of p.renames) {
+          if (isTop(from)) names.delete(from)
+          names.add(top(to))
+        }
+        break
+      case "remove":
+        for (const f of p.fields) if (isTop(f)) names.delete(f)
+        break
+      case "flatten":
+        // children become "<field><separator><key>", names unknown until run time
+        prefixes.push(`${p.field}${p.separator}`)
+        if (p.removeOriginal && isTop(p.field)) names.delete(p.field)
+        break
+      case "lookup":
+      case "parseJson":
+        names.add(top(p.targetField ?? p.field))
+        break
+      default:
+        names.add(top(p.field))
+    }
+  }
+  return { has: (f) => names.has(f) || prefixes.some((x) => f.startsWith(x)) }
+}
+
 export function findColumn(table: TableSchema, path: string): ColumnDef | undefined {
   const direct = table.columns.find((c) => c.name === path)
   if (direct) return direct
@@ -356,11 +395,12 @@ export function compilePipeline(
     }
     // A misspelled column reads as null and silently fails the rule for every row (cek terpasang: a reject rule sent
     // a whole table to Baris gagal). Schemaful sources know their columns; MongoDB documents may lack a field.
-    if (!sourceIsMongo) {
+    if (!sourceIsMongo && quality.length) {
+      const fields = fieldsAfterProcessors(source, mapping.processors)
       for (const q of quality) {
         for (const f of new Set(q.expr.fields.map((p) => p[0]))) {
-          if (!findColumn(source, f) && !processors.some((p) => p.writes.some((w) => splitPath(w)[0] === f)))
-            errors.push({ table: tk, column: f, message: `Aturan kualitas "${q.name}": kolom ${f} tidak ada di tabel ${tk}` })
+          if (!fields.has(f))
+            errors.push({ table: tk, column: f, message: `Aturan kualitas "${q.name}": kolom ${f} tidak ada di tabel ${tk} sesudah processor` })
         }
       }
     }

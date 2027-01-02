@@ -59,11 +59,25 @@ describe("aturan kualitas", () => {
   it("kolom yang tidak ada di tabel sumber jadi galat rencana; kolom turunan processor boleh", () => {
     // cek terpasang: salah ketik nama kolom lolos Cek rencana lalu menolak seluruh tabel ke Baris gagal
     const { c } = compiled([rule({ expression: "kolom_tidak_ada > 0 && total >= 0" })])
-    expect(c.errors.map((e) => e.message)).toEqual(['Aturan kualitas "total positif": kolom kolom_tidak_ada tidak ada di tabel public.pesanan'])
+    expect(c.errors.map((e) => e.message)).toEqual(['Aturan kualitas "total positif": kolom kolom_tidak_ada tidak ada di tabel public.pesanan sesudah processor'])
     const ok = compiled([rule({ expression: "besar == true && total >= 0" })], [
       { id: "s", kind: "set", enabled: true, field: "besar", expression: "total > 100" },
     ])
     expect(ok.c.errors).toEqual([])
+  })
+
+  it("aturan dicek terhadap kolom sesudah processor: rename dan remove menghilangkan nama lama", () => {
+    // cek terpasang ulang: rename total -> jumlah, syarat pada total lolos Cek rencana lalu menolak seluruh tabel
+    const msg = (c: { errors: { message: string }[] }) => c.errors.map((e) => e.message)
+    const rename = [{ id: "r1", kind: "rename", enabled: true, renames: [{ from: "total", to: "jumlah" }] }]
+    expect(msg(compiled([rule({ expression: "total >= 0" })], rename).c)).toEqual([
+      'Aturan kualitas "total positif": kolom total tidak ada di tabel public.pesanan sesudah processor',
+    ])
+    expect(compiled([rule({ expression: "jumlah >= 0" })], rename).c.errors).toEqual([])
+    const remove = [{ id: "x", kind: "remove", enabled: true, fields: ["email"] }]
+    expect(msg(compiled([rule({ expression: "email != null" })], remove).c)).toHaveLength(1)
+    // processor yang dimatikan tidak berpengaruh
+    expect(compiled([rule({ expression: "email != null" })], [{ ...remove[0], enabled: false }]).c.errors).toEqual([])
   })
 
   it("validasi: baris yang ditolak aturan (Baris gagal / jeda) tidak diharapkan di target; catat saja tetap diharapkan", () => {
