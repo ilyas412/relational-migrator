@@ -6,6 +6,7 @@ import type { DbType, Prerequisite } from "../connectors/types.js"
 import { getConnection, getConnectionConfig, getSchemaFor, toConfig } from "../connections/repo.js"
 import { mapRecord, rowHash } from "../core/transform.js"
 import { TableProfiler } from "../core/profile.js"
+import { historyNameIssues } from "../core/history.js"
 import { throttle } from "../engine/support.js"
 import { toDisplay } from "../core/serde.js"
 import { canonicalToPg } from "../connectors/postgres/types.js"
@@ -46,6 +47,7 @@ export async function compileFor(
   const schema =
     opts.schema ?? (await getSchemaFor(sourceConnectionId, def.tables.filter((t) => t.enabled).map((t) => t.source), opts.refreshSchema)).tables
   const compiled = compilePipeline(def, schema, source.type, typeMapperFor(target.type))
+  compiled.errors.push(...historyNameIssues(def, target.type))
   return { compiled, sourceType: source.type, targetType: target.type, schema }
 }
 

@@ -5,7 +5,7 @@ import type { TableSchema } from "../../src/core/canonical.js"
 import { compilePipeline } from "../../src/core/compile.js"
 import { draftMapping } from "../../src/core/draft.js"
 import { pipelineDefinitionSchema } from "../../src/core/definition.js"
-import { beforeImageNote, historyEventId } from "../../src/core/history.js"
+import { beforeImageNote, historyNameIssues, historyEventId } from "../../src/core/history.js"
 import { transformEvents } from "../../src/core/transform.js"
 import type { ChangeEvent, DbType } from "../../src/connectors/types.js"
 import { JobMetrics } from "../../src/engine/support.js"
@@ -64,6 +64,25 @@ describe("riwayat perubahan", () => {
   it("nama bentrok dengan tabel lain menjadi galat rencana", () => {
     const { c } = compiled({ history: { enabled: true, table: "pelanggan" } })
     expect(c.errors.map((e) => e.message).join(" ")).toMatch(/juga dipakai/)
+  })
+
+  it("nama tabel riwayat buatan pengguna hanya huruf, angka, garis bawah (Cek rencana/buat job)", () => {
+    const def = (table?: string) => ({ tables: [{ source: "public.pelanggan", enabled: true, history: { enabled: true, retentionDays: 30, ...(table === undefined ? {} : { table }) } }] })
+    for (const bad of ["nama tabel; drop", "a-b", "1riwayat", "riwayat.x", 'x"y'])
+      expect(historyNameIssues(def(bad), "postgresql").map((e) => e.message).join(" "), bad).toMatch(/Nama tabel riwayat .*hanya boleh huruf, angka, dan _/)
+    for (const ok of ["pelanggan_log", "_riwayat2", "Riwayat_Pelanggan", "  pelanggan_log  "])
+      expect(historyNameIssues(def(ok), "oracle"), ok).toEqual([])
+    // nama bawaan <target>_riwayat tidak dibatasi; MongoDB menerima nama koleksi lain (a-b, riwayat.x)
+    expect(historyNameIssues(def(), "postgresql")).toEqual([])
+    expect(historyNameIssues(def("a-b"), "mongodb")).toEqual([])
+    // riwayat mati atau tabel mati: tidak dicek
+    expect(historyNameIssues({ tables: [{ source: "public.x", enabled: false, history: { enabled: true, retentionDays: 30, table: "a b" } }] }, "mysql")).toEqual([])
+    expect(historyNameIssues({ tables: [{ source: "public.x", enabled: true, history: { enabled: false, retentionDays: 30, table: "a b" } }] }, "mysql")).toEqual([])
+  })
+
+  it("job lama dengan nama tabel riwayat yang kini ditolak tetap bisa dikompilasi runner", () => {
+    // runner/retry/validator memanggil compilePipeline langsung; aturan nama hanya di compileFor
+    expect(compiled({ history: { enabled: true, table: "nama tabel; drop" } }).c.errors).toEqual([])
   })
 
   it("peringatan nilai sebelum sesuai sumber", () => {

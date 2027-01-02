@@ -20,11 +20,13 @@ const BEFORE_NOTE: Partial<Record<DbType, string>> = {
 export function HistoryEditor({
   mapping,
   sourceType,
+  targetType,
   onChange,
   disabled,
 }: {
   mapping: TableMapping
   sourceType: DbType
+  targetType: DbType
   /** undefined when switched off, so a pipeline without history keeps its definition unchanged */
   onChange: (history: TableMapping["history"]) => void
   disabled: boolean
@@ -49,12 +51,13 @@ export function HistoryEditor({
         />
         {on && h && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label="Tabel riwayat" htmlFor="riwayat-tabel" hint={`Kosong = ${defaultName}. Tidak ikut dikosongkan saat snapshot diulang.`}>
+            <Field label="Tabel riwayat" htmlFor="riwayat-tabel" hint={`Kosong = ${defaultName}. ${targetType === "mongodb" ? "" : "Hanya huruf, angka, dan _. "}Tidak ikut dikosongkan saat snapshot diulang.`}>
               <Input
                 id="riwayat-tabel"
                 value={h.table ?? ""}
                 placeholder={defaultName}
                 maxLength={128}
+                aria-invalid={targetType !== "mongodb" && !!h.table && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(h.table)}
                 className="font-mono text-[13px]"
                 onChange={(e) => {
                   const v = e.target.value.trim()

@@ -931,6 +931,7 @@ export function PipelineEditor({
                   <HistoryEditor
                     mapping={mapping}
                     sourceType={source.type}
+                    targetType={target.type}
                     onChange={(history) =>
                       updateMapping(mapping.source, { history })
                     }

@@ -175,7 +175,10 @@ syarat antarbaris (misalnya unik) belum bisa. Validasi tidak menghitung baris ya
 jeda) sebagai selisih; hasil validasi menyebut bahwa tabel punya aturan yang menolak baris.
 
 **Riwayat perubahan.** Buka tab **Riwayat** untuk tabel terpilih, lalu nyalakan **Simpan riwayat perubahan**.
-Setiap insert, update, dan delete dari CDC juga ditulis ke tabel riwayat di target (bawaan `<nama target>_riwayat`):
+Setiap insert, update, dan delete dari CDC juga ditulis ke tabel riwayat di target (bawaan `<nama target>_riwayat`).
+Nama tabel riwayat yang diisi sendiri hanya boleh huruf, angka, dan `_`, dan tidak diawali angka (kecuali target
+MongoDB); nama lain jadi galat di Cek rencana dan job tidak bisa dibuat. Job lama yang sudah memakai nama lain tetap
+jalan. Isinya:
 
 - `rm_op`: operasi.
 - `rm_commit_at`: waktu commit di sumber.

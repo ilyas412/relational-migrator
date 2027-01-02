@@ -31,6 +31,24 @@ export interface CompiledHistory {
   retentionDays: number
 }
 
+/**
+ * Nama tabel riwayat yang diisi pengguna: hanya huruf, angka, dan _ (MongoDB bebas). Dicek di Cek rencana dan saat job
+ * dibuat (pipelines/service.ts compileFor), bukan di compilePipeline, supaya job lama dengan nama lain tetap jalan.
+ */
+export function historyNameIssues(
+  def: { tables: { source: string; enabled?: boolean; history?: { enabled?: boolean; table?: string } }[] },
+  targetType: DbType
+): { table: string; message: string }[] {
+  if (targetType === "mongodb") return []
+  const out: { table: string; message: string }[] = []
+  for (const t of def.tables) {
+    const name = t.history?.table?.trim()
+    if (t.enabled === false || !t.history?.enabled || !name || /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) continue
+    out.push({ table: t.source, message: `Nama tabel riwayat "${name}" hanya boleh huruf, angka, dan _ (tidak diawali angka)` })
+  }
+  return out
+}
+
 /** Nama kolom riwayat; huruf besar untuk target Oracle (nama tanpa kutip di sana huruf besar). */
 export function historyColumns(targetType: DbType): HistoryColumns {
   const c = { id: "rm_id", op: "rm_op", commitAt: "rm_commit_at", key: "rm_key", before: "rm_before", after: "rm_after" }
