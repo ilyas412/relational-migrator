@@ -102,4 +102,13 @@ describe("Oracle: galat sementara", () => {
     expect(isTransientError(new Error('ORA-16331: container "FREEPDB1" is not open'))).toBe(true)
     expect(isTransientError(new Error("ORA-01017: invalid credential or not authorized; logon denied"))).toBe(false)
   })
+
+  it("ORA-00376 (datafile belum bisa dibaca saat Oracle baru naik) dianggap sementara; ORA-00604 lain tidak", () => {
+    // dari uji ketahanan ora-mg sumber_mati (c95c740): LogMiner membaca kamus saat PDB baru dibuka
+    const naik = new Error(
+      "ORA-00604: Error occurred at recursive SQL level 1. Check subsequent errors.\nORA-00376: file 21 cannot be read at this time\nORA-01110: data file 21: '/opt/oracle/oradata/FREE/FREEPDB1/system01.dbf'\nORA-06512: at \"SYS.LOGMNR_DICT_CACHE\", line 7402"
+    )
+    expect(isTransientError(naik)).toBe(true)
+    expect(isTransientError(new Error("ORA-00604: Error occurred at recursive SQL level 1.\nORA-01031: insufficient privileges"))).toBe(false)
+  })
 })
