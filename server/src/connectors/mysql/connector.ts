@@ -847,49 +847,105 @@ export class MysqlConnector implements SourceConnector, TargetConnector {
     signal: AbortSignal
   ): Promise<void> {
     return new Promise((resolve, reject) => {
-      const raw = (conn as unknown as { connection: { query(sql: string): { stream(o: object): NodeJS.ReadableStream } } }).connection
-      // few rows buffered by the driver while paused: with large rows a high water mark of batchSize is itself ~GBs
-      const stream = raw.query(sql).stream({ highWaterMark: Math.min(batchSize, PROBE_ROWS) }) as NodeJS.ReadableStream & {
-        pause(): void
-        resume(): void
-        destroy(err?: Error): void
-      }
+      const raw = (conn as unknown as {
+        connection: NodeJS.EventEmitter & {
+          query(sql: string): { stream(o: object): NodeJS.ReadableStream }
+          destroy(): void
+          stream?: { destroy(): void }
+        }
+      }).connection
+      if (signal.aborted) return reject(new Error("dibatalkan"))
+      type RowStream = NodeJS.ReadableStream & { pause(): void; resume(): void; destroy(err?: Error): void }
+      let stream: RowStream | null = null
       const buffer = new RowAccumulator(batchSize)
-      let busy = false
+      let inflight: Promise<void> | null = null
       let ended = false
       let failed = false
-      const flush = async () => {
-        if (!buffer.rows.length) return
-        await onBatch(buffer.take(), null)
+      let settled = false
+      // a query without callback gets no error when the connection is lost: mysql2 emits it on the connection only
+      // (base/connection.js _notifyError). Without these listeners the promise never settled (profile without answer,
+      // snapshot job stuck and not cancellable). Attached before query(): a closed connection emits synchronously.
+      const onConnError = (err: Error) => {
+        if (!ended) fail(err) // all rows already read: only the final flush is left, it does not need the source
       }
-      stream.on("data", (r: unknown) => {
+      const onConnEnd = () => {
+        if (!ended) fail(new Error("koneksi MySQL tertutup saat membaca tabel"))
+      }
+      const onAbort = () => fail(new Error("dibatalkan"))
+      const done = (err?: Error) => {
+        if (settled) return
+        settled = true
+        raw.removeListener("error", onConnError)
+        raw.removeListener("end", onConnEnd)
+        signal.removeEventListener("abort", onAbort)
+        if (err) reject(err)
+        else resolve()
+      }
+      const fail = (err: Error) => {
+        if (failed || settled) return
+        failed = true
+        stream?.destroy()
+        if (!ended) {
+          // the SELECT is still running on the server: cut the socket so mysqld aborts it and nobody reuses the
+          // connection mid-result (destroy() alone is a polite half-close; a pooled connection leaves the pool)
+          raw.destroy()
+          raw.stream?.destroy()
+        }
+        // settle only after a batch in progress is done, so no late write reaches the target after a retry began
+        const wait = inflight ?? Promise.resolve()
+        wait.then(
+          () => done(err),
+          (batchErr: unknown) => {
+            // keep the target-side error visible next to the connection error that ended the read
+            if (err.cause === undefined) err.cause = batchErr
+            done(err)
+          }
+        )
+      }
+      raw.on("error", onConnError)
+      raw.on("end", onConnEnd)
+      signal.addEventListener("abort", onAbort, { once: true })
+      const flush = () => {
+        if (!buffer.rows.length) return Promise.resolve()
+        const p = onBatch(buffer.take(), null)
+        inflight = p
+        return p
+      }
+      const finish = () => flush().then(() => done(), (err: Error) => done(err))
+      // few rows buffered by the driver while paused: with large rows a high water mark of batchSize is itself ~GBs
+      const s = raw.query(sql).stream({ highWaterMark: Math.min(batchSize, PROBE_ROWS) }) as RowStream
+      stream = s
+      if (failed) {
+        s.destroy()
+        return
+      }
+      let busy = false
+      s.on("data", (r: unknown) => {
         if (failed) return
         if (buffer.push(canonicalMysqlRow(r as Row, table)) && !busy) {
           busy = true
-          stream.pause()
+          s.pause()
           flush()
             .then(() => {
               busy = false
+              inflight = null
+              if (failed) return
               if (signal.aborted) throw new Error("dibatalkan")
-              if (ended) {
-                flush().then(resolve, reject)
-              } else stream.resume()
+              if (ended) finish()
+              else s.resume()
             })
-            .catch((err) => {
-              failed = true
-              stream.destroy()
-              reject(err)
+            .catch((err: Error) => {
+              inflight = null
+              fail(err)
             })
         }
       })
-      stream.on("end", () => {
+      s.on("end", () => {
+        if (failed) return
         ended = true
-        if (!busy && !failed) flush().then(resolve, reject)
+        if (!busy) finish()
       })
-      stream.on("error", (err: Error) => {
-        failed = true
-        reject(err)
-      })
+      s.on("error", (err: Error) => fail(err))
     })
   }
 
