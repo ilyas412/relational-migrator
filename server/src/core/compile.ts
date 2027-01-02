@@ -87,7 +87,6 @@ export interface TargetTypeMapper {
   fitTable?(plan: TargetTablePlan, keep: Set<string>): string[]
 }
 
-/** Finds a source column by name or (MongoDB) dotted path into nested documents. */
 /**
  * Top-level field names a record has after the enabled processors run, in order: quality rules are evaluated there,
  * so a renamed or removed column is gone (cek terpasang: rename v -> nilai, rule on v rejected the whole table).
@@ -120,13 +119,24 @@ export function fieldsAfterProcessors(source: TableSchema, configs: TableMapping
       case "parseJson":
         names.add(top(p.targetField ?? p.field))
         break
-      default:
+      case "set":
+      case "default":
+      case "mask":
+      case "replace":
+      case "convert":
         names.add(top(p.field))
+        break
+      default: {
+        // a new processor kind must say here whether it adds, moves or removes fields
+        const unhandled: never = p
+        throw new Error(`Processor tidak dikenal: ${(unhandled as { kind: string }).kind}`)
+      }
     }
   }
   return { has: (f) => names.has(f) || prefixes.some((x) => f.startsWith(x)) }
 }
 
+/** Finds a source column by name or (MongoDB) dotted path into nested documents. */
 export function findColumn(table: TableSchema, path: string): ColumnDef | undefined {
   const direct = table.columns.find((c) => c.name === path)
   if (direct) return direct

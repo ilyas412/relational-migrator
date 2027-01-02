@@ -39,6 +39,15 @@ function keyLabel(t: CompiledTable, row: Row): unknown {
 const qualityCounter = () => ({ in: 0, errors: 0 })
 
 /**
+ * Whether a source/target count difference is acceptable. A filter keeps its old tolerance (either way); a quality rule
+ * that rejects rows explains only fewer target rows, never more.
+ */
+export function countsAcceptable(sourceCount: number | null, targetCount: number | null, why: { filter: boolean; rejects: boolean }): boolean {
+  if (sourceCount === targetCount || why.filter) return true
+  return why.rejects && sourceCount !== null && targetCount !== null && targetCount < sourceCount
+}
+
+/**
  * Expected target row (what the pipeline writes) for a source row; null when filtered out or rejected by a quality
  * rule (the job sends that row to Baris gagal on purpose, so it is not missing from the target).
  */
@@ -208,8 +217,9 @@ async function validateTable(
     examples: [],
   }
   const rejects = t.quality.some((q) => q.action !== "log")
-  // rows left out on purpose (filter, or a quality rule sending them to Baris gagal): fewer target rows is expected
-  const hasFilter = rejects || t.processors.some((p) => p.kind === "filter")
+  const filter = t.processors.some((p) => p.kind === "filter")
+  // rows left out on purpose (filter, or a quality rule sending them to Baris gagal)
+  const hasFilter = rejects || filter
   if (cdcRunning) res.notes.push("CDC sedang berjalan: selisih kecil bisa terjadi karena data masih berubah.")
   try {
     res.sourceCount = await source.countRows(t.source)
@@ -219,13 +229,13 @@ async function validateTable(
       const n = await target.countRows(a.plan)
       res.notes.push(`Tabel anak ${a.plan.name}: ${n} baris`)
     }
-    const countsMatch = res.sourceCount === res.targetCount
-    if (t.processors.some((p) => p.kind === "filter")) res.notes.push("Tabel punya filter: jumlah baris target memang bisa lebih sedikit.")
+    const countsOk = countsAcceptable(res.sourceCount, res.targetCount, { filter, rejects })
+    if (filter) res.notes.push("Tabel punya filter: jumlah baris target memang bisa lebih sedikit.")
     if (rejects)
       res.notes.push("Tabel punya aturan kualitas yang menolak baris: baris yang melanggar ada di Baris gagal, bukan di target, jadi jumlah baris target bisa lebih sedikit.")
 
     if (mode === "count") {
-      if (!countsMatch && !hasFilter) res.status = "failed"
+      if (!countsOk) res.status = "failed"
       return res
     }
     if (!t.hasKey) {
@@ -263,8 +273,8 @@ async function validateTable(
       }
     }
     const bad = res.mismatched + res.missing + res.extra
-    if (bad > 0 || (!countsMatch && !hasFilter && mode === "full")) res.status = "failed"
-    else if (!countsMatch && !hasFilter) {
+    if (bad > 0 || (!countsOk && mode === "full")) res.status = "failed"
+    else if (!countsOk) {
       res.status = "failed"
       res.notes.push("Jumlah baris berbeda walaupun sampel cocok.")
     }

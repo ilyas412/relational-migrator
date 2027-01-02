@@ -10,7 +10,7 @@ import { transformEvents } from "../../src/core/transform.js"
 import { JobMetrics } from "../../src/engine/support.js"
 import { messages } from "../../src/notifications/messages.js"
 import { typeMapperFor } from "../../src/pipelines/service.js"
-import { expectedFor } from "../../src/validation/validator.js"
+import { countsAcceptable, expectedFor } from "../../src/validation/validator.js"
 
 const src = {
   key: "public.pesanan",
@@ -89,6 +89,17 @@ describe("aturan kualitas", () => {
     }
     const { t } = compiled([rule({ action: "log" })])
     expect(expectedFor(t, { id: 1, email: "a@b.id", total: -5 })).toMatchObject({ id: 1, total: -5 })
+  })
+
+  it("validasi jumlah: aturan penolak hanya membolehkan target lebih sedikit, tidak lebih banyak", () => {
+    // review: selisih ke dua arah ikut diterima, jadi target 105 vs sumber 100 lolos diam-diam
+    const reject = { filter: false, rejects: true }
+    expect(countsAcceptable(100, 100, reject)).toBe(true)
+    expect(countsAcceptable(100, 95, reject)).toBe(true)
+    expect(countsAcceptable(100, 105, reject)).toBe(false)
+    expect(countsAcceptable(100, 95, { filter: false, rejects: false })).toBe(false)
+    // filter: perilaku lama dipertahankan
+    expect(countsAcceptable(100, 105, { filter: true, rejects: false })).toBe(true)
   })
 
   it("catat saja: baris tetap ditulis, pelanggaran dihitung", async () => {
