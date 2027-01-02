@@ -6,7 +6,8 @@ import { draftMapping } from "../../src/core/draft.js"
 import { pipelineDefinitionSchema } from "../../src/core/definition.js"
 import { JsonNumber } from "../../src/core/json.js"
 import { TableProfiler, redactProfile } from "../../src/core/profile.js"
-import { typeMapperFor } from "../../src/pipelines/service.js"
+import { maskRowValues } from "../../src/security/row-values.js"
+import { profileErrorMessage, typeMapperFor } from "../../src/pipelines/service.js"
 import type { DbType } from "../../src/connectors/types.js"
 
 const src: TableSchema = {
@@ -140,5 +141,31 @@ describe("profil data", () => {
       expect(c.riskExamples).toEqual([])
     }
     expect(col(v, "nama")).toMatchObject({ nulls: 1, distinct: 3, duplicates: 1, risky: 1, maxLength: 9 })
+  })
+})
+
+describe("pesan galat profil", () => {
+  it("koneksi putus diterangkan dan disarankan coba lagi, detail driver tetap ada", () => {
+    const m = profileErrorMessage(new Error("socket hang up"))
+    expect(m).toMatch(/^Gagal membuat profil: kemungkinan gangguan sementara pada koneksi atau database\. Coba lagi/)
+    expect(m).toContain("(socket hang up)")
+  })
+  it("galat sementara tanpa pesan memakai kode, bukan kosong", () => {
+    const m = profileErrorMessage(Object.assign(new Error(""), { code: "ECONNRESET" }))
+    expect(m).toContain("(ECONNRESET)")
+  })
+  it("lemparan bukan Error tidak membuat galat baru", () => {
+    expect(profileErrorMessage("putus")).toBe("Gagal membuat profil: putus")
+    expect(profileErrorMessage(null)).toBe("Gagal membuat profil: galat tidak dikenal")
+    expect(() => profileErrorMessage(Object.create(null))).not.toThrow()
+  })
+  it("viewer: nilai dalam pesan gabungan tetap disamarkan", () => {
+    const m = maskRowValues(profileErrorMessage(new Error('Key (id)=(42) nilai "rahasia" socket hang up')))!
+    expect(m).not.toContain("rahasia")
+    expect(m).not.toContain("(42)")
+    expect(m).toMatch(/^Gagal membuat profil: kemungkinan gangguan sementara/)
+  })
+  it("galat lain tetap apa adanya", () => {
+    expect(profileErrorMessage(new Error("Tabel public.x tidak ada"))).toBe("Gagal membuat profil: Tabel public.x tidak ada")
   })
 })

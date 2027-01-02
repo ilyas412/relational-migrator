@@ -9,7 +9,7 @@ import { audit } from "../audit.js"
 import { pipelineDefinitionSchema, type PipelineDefinition } from "../core/definition.js"
 import { draftMapping, suggestEmbeds } from "../core/draft.js"
 import { getConnection, getSchemaFor } from "../connections/repo.js"
-import { buildPlan, compileFor, previewTable, profileTable } from "./service.js"
+import { buildPlan, compileFor, previewTable, profileErrorMessage, profileTable } from "./service.js"
 import { redactProfile } from "../core/profile.js"
 import { applyBulkRules } from "../core/bulk-rules.js"
 
@@ -256,8 +256,8 @@ export async function pipelineRoutes(app: FastifyInstance) {
     try {
       result = await profileTable(body.definition, body.sourceConnectionId, body.targetConnectionId, body.table, body)
     } catch (err) {
-      const msg = (err as Error).message || String(err)
-      throw badRequest(`Gagal membuat profil: ${canSeeRowValues(user) ? msg : maskRowValues(msg)}`)
+      const msg = profileErrorMessage(err)
+      throw badRequest(canSeeRowValues(user) ? msg : (maskRowValues(msg) ?? "Gagal membuat profil"))
     }
     return canSeeRowValues(user) ? result : redactProfile(result)
   })

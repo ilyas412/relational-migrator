@@ -1,7 +1,7 @@
 import type { TableSchema } from "../core/canonical.js"
 import { compilePipeline, type CompiledPipeline, type PlanIssue } from "../core/compile.js"
 import type { PipelineDefinition } from "../core/definition.js"
-import { createConnector } from "../connectors/registry.js"
+import { createConnector, isTransientError } from "../connectors/registry.js"
 import type { DbType, Prerequisite } from "../connectors/types.js"
 import { getConnection, getConnectionConfig, getSchemaFor, toConfig } from "../connections/repo.js"
 import { mapRecord, rowHash } from "../core/transform.js"
@@ -186,6 +186,20 @@ export async function previewTable(
 
 const PROFILE_DEADLINE_MS = 240_000 // di bawah proxy_read_timeout nginx 300 dtk
 class ProfileStop extends Error {}
+
+/** Pesan galat profil untuk pengguna; galat yang mungkin sementara diterangkan, detail driver tetap disertakan. */
+export function profileErrorMessage(err: unknown): string {
+  let msg: string
+  if (err instanceof Error) msg = err.message || String((err as { code?: unknown }).code ?? err.name)
+  else if (typeof err === "string") msg = err
+  else {
+    try { msg = err == null ? "galat tidak dikenal" : (JSON.stringify(err) ?? "galat tidak dikenal") } catch { msg = "galat tidak dikenal" }
+  }
+  // ELOGIN (mis. password salah di SQL Server) juga dianggap sementara oleh runner, jadi kalimatnya sengaja netral.
+  return isTransientError(err)
+    ? `Gagal membuat profil: kemungkinan gangguan sementara pada koneksi atau database. Coba lagi sebentar lagi. (${msg})`
+    : `Gagal membuat profil: ${msg}`
+}
 
 /**
  * Profil data satu tabel dari sumber: sampel acak (bawaan) atau seluruh tabel sampai maxRows/240 dtk. Hanya membaca
